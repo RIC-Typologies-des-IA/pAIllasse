@@ -289,7 +289,9 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       await refreshConversations();
       const credential = await credentialForProfile(database, productId, profile);
       const requestMessages = [];
-      if (product.content?.systemPrompt) requestMessages.push({ role: "system", content: product.content.systemPrompt });
+      const activePrompt = workspaceState.promptLibrary.find(prompt => prompt.id === effectivePromptId() && prompt.task !== "scoring");
+      const systemPrompt = activePrompt ? activePrompt.content : product.content?.systemPrompt;
+      if (systemPrompt) requestMessages.push({ role: "system", content: systemPrompt });
       for (const message of history) {
         if (["user", "assistant"].includes(message.role) && message.status === "complete") {
           requestMessages.push({ role: message.role, content: message.content });
@@ -326,6 +328,17 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         }, { actorId });
       }
     }
+    setStatus("");
+  });
+
+  promptSelect.addEventListener("change", async () => {
+    const promptId = promptSelect.value || null;
+    if (activeConversation) {
+      activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, promptId, { actorId });
+    } else {
+      workspaceState = await saveWorkspace(database, productId, null, { ...workspaceState, activePromptId: promptId });
+    }
+    refreshPromptSelect();
     setStatus("");
   });
 
