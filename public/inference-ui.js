@@ -21,12 +21,12 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
     byId("inference-status").classList.toggle("error", error);
   };
 
-  const persist = async () => {
+  const persist = async (candidate = config) => {
     if (!writable) throw new Error("Le stockage local est indisponible : la configuration est en lecture seule.");
-    const validation = validateInferenceConfiguration(config, tasks);
+    const validation = validateInferenceConfiguration(candidate, tasks);
     if (!validation.valid) throw new Error(validation.errors.join(" "));
     await put(database, "settings", {
-      id: storageKey, productId, value: config, updatedAt: new Date().toISOString()
+      id: storageKey, productId, value: candidate, updatedAt: new Date().toISOString()
     });
   };
 
@@ -90,16 +90,17 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       select.disabled = !writable;
       select.addEventListener("change", async () => {
         try {
+          let next;
           if (!select.value) {
-            const next = createInferenceConfiguration(config);
+            next = createInferenceConfiguration(config);
             delete next.routes[task.id];
-            config = next;
           } else {
             const [kind, id] = select.value.split(":", 2);
-            config = assignTaskRoute(config, task.id,
+            next = assignTaskRoute(config, task.id,
               kind === "provider" ? { kind, providerId: id } : { kind, gatewayId: id }, tasks);
           }
-          await persist();
+          await persist(next);
+          config = next;
           renderRoutes();
           setStatus("Route enregistrée pour « " + (task.label || task.id) + " ».");
         } catch (error) { setStatus(error.message, true); renderRoutes(); }
@@ -121,7 +122,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         (kind === "gateway" && route.kind === "gateway" && route.gatewayId === id)) && !model.trim()) {
       delete next.routes[taskId];
     }
-    config = next;
+    return next;
   }
 
   async function discoverModels({ kind, id, taskId, input, datalist, status }) {
@@ -193,8 +194,9 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         }));
         input.addEventListener("change", async () => {
           try {
-            updateTaskModel("provider", provider.id, taskId, input.value);
-            await persist();
+            const next = updateTaskModel("provider", provider.id, taskId, input.value);
+            await persist(next);
+            config = next;
             renderRoutes();
             setStatus("Modèle enregistré.");
           } catch (error) { setStatus(error.message, true); }
@@ -232,13 +234,14 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       remove.addEventListener("click", async () => {
         if (!window.confirm("Retirer ce fournisseur et ses routes associées ?")) return;
         try {
-          config = createInferenceConfiguration(config);
-          config.providers = config.providers.filter(item => item.id !== provider.id);
-          for (const [taskId, route] of Object.entries(config.routes)) {
-            if (route.kind === "provider" && route.providerId === provider.id) delete config.routes[taskId];
+          const next = createInferenceConfiguration(config);
+          next.providers = next.providers.filter(item => item.id !== provider.id);
+          for (const [taskId, route] of Object.entries(next.routes)) {
+            if (route.kind === "provider" && route.providerId === provider.id) delete next.routes[taskId];
           }
+          await persist(next);
+          config = next;
           await deleteCredential(database, provider.credentialId || provider.id);
-          await persist();
           render();
           setStatus("Fournisseur retiré.");
         } catch (error) { setStatus(error.message, true); }
@@ -293,8 +296,9 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         }));
         input.addEventListener("change", async () => {
           try {
-            updateTaskModel("gateway", gateway.id, taskId, input.value);
-            await persist();
+            const next = updateTaskModel("gateway", gateway.id, taskId, input.value);
+            await persist(next);
+            config = next;
             renderRoutes();
             setStatus("Modèle de Gateway enregistré.");
           } catch (error) { setStatus(error.message, true); }
@@ -353,8 +357,12 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         if (!validation.valid) throw new Error(validation.errors.join(" "));
         const apiKey = byId("provider-api-key").value;
         if (apiKey) await saveCredential(database, id, apiKey);
+        try { await persist(next); }
+        catch (error) {
+          if (apiKey) await deleteCredential(database, id).catch(() => {});
+          throw error;
+        }
         config = next;
-        await persist();
         event.target.reset();
         render();
         setStatus("Fournisseur ajouté. Définissez ses modèles puis choisissez les routes des tâches.");
@@ -378,8 +386,8 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         next.gateways.push(gateway);
         const validation = validateInferenceConfiguration(next, tasks);
         if (!validation.valid) throw new Error(validation.errors.join(" "));
+        await persist(next);
         config = next;
-        await persist();
         event.target.reset();
         render();
         setStatus("Gateway ajoutée. Définissez ses modèles puis choisissez les routes des tâches.");
@@ -389,16 +397,15 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
 
   makeTaskCheckboxes("provider-task-options-list");
   makeTaskCheckboxes("gateway-task-options-list");
+  let configurationWarning = null;
   if (writable) {
     const stored = await get(database, "settings", storageKey);
     if (stored?.value) {
       const candidate = createInferenceConfiguration(stored.value);
       const validation = validateInferenceConfiguration(candidate, tasks);
       if (validation.valid) config = candidate;
-      else setStatus("Configuration locale invalide : " + validation.errors.join(" "), true);
+      else configurationWarning = validation.errors.join(" ");
     }
-  } else {
-    setStatus("Stockage local indisponible : configuration en lecture seule.", true);
   }
 
   bindForms();
@@ -406,5 +413,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
     for (const field of form.querySelectorAll("input, select, button")) field.disabled = !writable;
   }
   render();
-  if (writable) setStatus("Configuration des moteurs prête. Les routes sont indépendantes pour chaque tâche.");
+  if (configurationWarning) setStatus("Configuration locale invalide : " + configurationWarning, true);
+  else if (!writable) setStatus("Stockage local indisponible : configuration en lecture seule.", true);
+  else setStatus("Configuration des moteurs prête. Les routes sont indépendantes pour chaque tâche.");
 }
