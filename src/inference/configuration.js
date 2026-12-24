@@ -53,7 +53,7 @@ function validateGateway(gateway, taskIds, errors) {
   try { parsed = new URL(gateway.url); }
   catch { errors.push(`URL invalide pour la Gateway ${gateway.id}.`); return; }
   if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
-    errors.push(`La Gateway ${gateway.id} doit utiliser HTTPS sans identifiants intégrés à l'URL.`);
+    errors.push(`La Gateway ${gateway.id} doit utiliser HTTPS sans identifiants, paramètres ni fragments dans l'URL.`);
   }
   if (!Array.isArray(gateway.enabledTasks) || new Set(gateway.enabledTasks).size !== gateway.enabledTasks.length) {
     errors.push(`Les tâches activées de la Gateway ${gateway.id} doivent être une liste sans doublons.`);
