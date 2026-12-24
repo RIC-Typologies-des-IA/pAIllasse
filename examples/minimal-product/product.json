@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "product": {
+    "id": "sample-lab",
+    "name": "Sample Lab",
+    "shortName": "Sample",
+    "description": "A generic experimental product."
+  },
+  "presentation": {
+    "workspaceTitle": "Workspace",
+    "laboratoryTitle": "Experiment library"
+  },
+  "capabilities": {
+    "experiments": true,
+    "collaboration": true,
+    "promptLibrary": true,
+    "workflowEditor": true,
+    "transcription": false,
+    "scoring": true,
+    "documents": true,
+    "comments": true
+  },
+  "inference": {
+    "tasks": [
+      {
+        "id": "conversation",
+        "kind": "llm"
+      },
+      {
+        "id": "quality-evaluation",
+        "kind": "scoring"
+      }
+    ]
+  },
+  "scoringProfiles": [
+    {
+      "id": "quality",
+      "taskId": "quality-evaluation",
+      "dimensions": [
+        {
+          "id": "clarity",
+          "label": "Clarity",
+          "instructions": "Evaluate how clear the response is.",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "evidence",
+          "label": "Evidence",
+          "instructions": "Evaluate how well claims are supported.",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    }
+  ],
+  "workflows": [
+    {
+      "id": "default",
+      "resource": "resources/workflow.json"
+    }
+  ],
+  "resources": {
+    "workflow": "resources/workflow.json",
+    "systemPrompt": "resources/system-prompt.md"
+  },
+  "storage": {
+    "productId": "sample-lab",
+    "legacySources": []
+  },
+  "compatibility": {
+    "runtime": ">=0.1.0 <1.0.0"
+  },
+  "prompts": []
+}
