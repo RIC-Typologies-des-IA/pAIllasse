@@ -33,7 +33,9 @@ jobs:
           find src test public scripts -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
       - name: Run unit tests
         run: npm test
-      - name: Build the static PWA
+      - name: Assemble an external product configuration
+        run: PAILLASSE_PRODUCT_DIR=examples/minimal-product npm run build
+      - name: Build the default pAIllasse product
         run: npm run build
       - name: Install Chromium for browser smoke tests
         run: npx playwright install --with-deps chromium
