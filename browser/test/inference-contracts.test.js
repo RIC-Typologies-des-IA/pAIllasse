@@ -89,5 +89,6 @@ test("le registre découvre les modèles uniquement si le fournisseur l'expose",
   const registry = createInferenceProviderRegistry();
   registry.register({ id: "catalog", tasks: ["llm"], execute: async () => null, discoverModels: async () => ["model-a"] });
   assert.deepEqual(await registry.discover({ providerId: "catalog", task: "llm" }), ["model-a"]);
-  assert.throws(() => registry.discover({ providerId: "catalog", task: "llm" }), /ne propose pas/);
+  registry.register({ id: "no-catalog", tasks: ["llm"], execute: async () => null });
+  await assert.rejects(() => registry.discover({ providerId: "no-catalog", task: "llm" }), /ne propose pas/);
 });
