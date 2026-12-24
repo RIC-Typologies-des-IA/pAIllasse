@@ -253,7 +253,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
       const requestMessages = [];
       if (product.content?.systemPrompt) requestMessages.push({ role: "system", content: product.content.systemPrompt });
       for (const message of history) {
-        if (["user", "assistant"].includes(message.role) && ["complete", "stopped"].includes(message.status)) {
+        if (["user", "assistant"].includes(message.role) && message.status === "complete") {
           requestMessages.push({ role: message.role, content: message.content });
         }
       }
