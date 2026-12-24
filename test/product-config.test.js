@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import {
   isSafeProductResourcePath,
   loadProductConfig,
@@ -25,6 +26,11 @@ const minimalProduct = () => ({
 
 test("accepts a product config without ICARE-specific vocabulary", () => {
   assert.deepEqual(validateProductConfig(minimalProduct()), { valid: true, errors: [] });
+});
+
+test("validates the actual pAIllasse default product descriptor", async () => {
+  const config = JSON.parse(await readFile(new URL("../public/product.json", import.meta.url), "utf8"));
+  assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
 });
 
 test("rejects unknown capabilities rather than silently ignoring them", () => {
