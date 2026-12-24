@@ -156,6 +156,30 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     }
   }
 
+  const documentValue = config.documents ?? [];
+  const documents = Array.isArray(documentValue) ? documentValue : [];
+  if (!Array.isArray(documentValue)) errors.push("documents doit être un tableau.");
+  if (!uniqueBy(documents, "id")) errors.push("Les identifiants de documents doivent être uniques.");
+  for (const [index, document] of documents.entries()) {
+    if (!isRecord(document) || !nonEmpty(document.id) || !/^[a-z0-9][a-z0-9.-]*$/.test(document.id) ||
+        !nonEmpty(document.title) || !isSafeProductResourcePath(document.resource)) {
+      errors.push(`documents[${index}] doit définir id, title et une ressource relative valide.`);
+    } else if (!Object.values(resources).includes(document.resource)) {
+      errors.push(`Le document ${document.id} référence une ressource non déclarée.`);
+    }
+    if (document?.format !== undefined && !["markdown", "json", "text"].includes(document.format)) {
+      errors.push(`documents[${index}].format doit être markdown, json ou text.`);
+    }
+    for (const field of ["category", "usage", "impact"]) {
+      if (document?.[field] !== undefined && typeof document[field] !== "string") {
+        errors.push(`documents[${index}].${field} doit être une chaîne.`);
+      }
+    }
+    if (document?.editable !== undefined && typeof document.editable !== "boolean") {
+      errors.push(`documents[${index}].editable doit être booléen.`);
+    }
+  }
+
   const workflowValue = config.workflows ?? [];
   const workflows = Array.isArray(workflowValue) ? workflowValue : [];
   if (!Array.isArray(workflowValue)) errors.push("workflows doit être un tableau.");
@@ -204,4 +228,24 @@ export async function loadProductConfig({
   const validation = validateProductConfig(config, { runtimeVersion });
   if (!validation.valid) throw new Error("Configuration produit invalide : " + validation.errors.join(" "));
   return config;
+}
+
+
+export async function loadProductDocuments(config, { fetchImpl = globalThis.fetch } = {}) {
+  if (typeof fetchImpl !== "function") throw new Error("Fetch n'est pas disponible pour charger les documents produit.");
+  const documents = Array.isArray(config?.documents) ? config.documents : [];
+  const loaded = [];
+  for (const document of documents) {
+    const response = await fetchImpl("./" + document.resource, { cache: "no-cache" });
+    if (!response.ok) throw new Error(`Document produit indisponible (${response.status}) : ${document.id}.`);
+    const content = await response.text();
+    const format = document.format || (document.resource.endsWith(".json") ? "json" :
+      document.resource.endsWith(".md") ? "markdown" : "text");
+    if (format === "json") {
+      try { JSON.parse(content); }
+      catch { throw new Error(`Le document JSON ${document.id} est invalide.`); }
+    }
+    loaded.push({ ...document, format, content });
+  }
+  return loaded;
 }
