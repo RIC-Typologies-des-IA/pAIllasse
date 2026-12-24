@@ -1,6 +1,6 @@
 # Données existantes et stratégie de migration
 
-Statut : inventaire initial et stratégie. Aucun transfert, renommage ou effacement de données n'est effectué par ce document.
+Statut : inventaire et stratégie de référence. Un premier adaptateur de copie non destructive est maintenant implémenté dans `browser/src/storage/legacy-icare-migration.js`. Il n'est pas encore raccordé au démarrage de l'application.
 
 ## Objectif
 
@@ -73,15 +73,13 @@ Lire la base historique sans la modifier. Relever les stores, volumes, clés, ve
 
 ### Étape 2 — Nouveau stockage pAIllasse
 
-Définir un schéma générique avec un espace de noms par produit et par projet. Le stockage générique ne doit pas interpréter les dimensions ICARE ni les objets de son ontologie.
-
-Les objets métier propres au produit sont conservés dans un espace de données versionné et isolé. Les secrets restent dans un coffre distinct.
+Le contrat v1 est implémenté dans `docs/storage-contract.md` et `browser/src/storage/indexeddb.js`. Les clés composées isolent les données par produit. Les objets métier restent opaques dans `payload` ou `value`; le socle n'interprète pas les dimensions ICARE ni les objets de son ontologie.
 
 ### Étape 3 — Adaptateur de reprise
 
-Créer un adaptateur de lecture pour `icare-browser` version 1. Il convertit les enregistrements vers les contrats pAIllasse sans écrire dans la base source.
+L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit `icare-browser` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source.
 
-La reprise est idempotente. Un marqueur de migration et une empreinte des sources permettent de reprendre une migration interrompue sans dupliquer les projets.
+La reprise est idempotente magasin par magasin. Un marqueur est écrit dans la même transaction que les données copiées. Une migration interrompue peut reprendre sans dupliquer les enregistrements.
 
 ### Étape 4 — Vérification
 
