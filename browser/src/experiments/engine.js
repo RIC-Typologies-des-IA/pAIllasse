@@ -182,8 +182,14 @@ export function getExperimentLineage(state, branchId) {
 }
 
 function sideScores(run, side) {
-  const scores = run?.scores?.[side] ?? run?.scores ?? {};
-  return scores && typeof scores === "object" && !Array.isArray(scores) ? scores : {};
+  const scores = run?.scores;
+  if (!scores || typeof scores !== "object" || Array.isArray(scores)) return {};
+  const hasNestedSides = ["user", "assistant"].some(key =>
+    scores[key] && typeof scores[key] === "object" && !Array.isArray(scores[key])
+  );
+  if (!hasNestedSides) return scores;
+  const selected = scores[side];
+  return selected && typeof selected === "object" && !Array.isArray(selected) ? selected : {};
 }
 
 function numericValue(value) {
