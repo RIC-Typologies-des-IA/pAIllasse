@@ -3,7 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openProductDatabase, closeProductDatabase } from "../src/storage/indexeddb.js";
 import {
-  createConversation, assertConversationCreationAllowed, createConversationRecord,
+  createConversation, resolveConversationPolicy, assertConversationCreationAllowed, createConversationRecord,
   appendConversationMessage, listConversationMessages, listConversations,
   canReadConversation, canWriteConversation, updateConversationInference
 } from "../src/chat/conversations.js";
@@ -31,6 +31,29 @@ test("requires explicit scope and visibility; personal conversations cannot sile
   assert.throws(() => createConversation({ productId: "lab", ownerId: "alice" }), /portée/);
   assert.throws(() => createConversation({ productId: "lab", ownerId: "alice", scope: "personal", visibility: "project" }), /personnelle est privée/);
   assert.throws(() => createConversation({ productId: "lab", ownerId: "alice", scope: "project", visibility: "project" }), /doit référencer un projet/);
+});
+
+test("project policy inherits environment rules and can only narrow them", () => {
+  const environmentPolicy = {
+    taskId: "conversation",
+    allowedScopes: ["personal", "project"],
+    allowedVisibilities: { personal: ["private"], project: ["private", "project"] }
+  };
+  assert.deepEqual(resolveConversationPolicy(environmentPolicy), environmentPolicy);
+  assert.deepEqual(resolveConversationPolicy(environmentPolicy, {
+    allowedScopes: ["project"], allowedVisibilities: { project: ["private"] }
+  }), {
+    taskId: "conversation", allowedScopes: ["project"],
+    allowedVisibilities: { project: ["private"] }
+  });
+  assert.throws(() => resolveConversationPolicy({
+    taskId: "conversation", allowedScopes: ["personal"],
+    allowedVisibilities: { personal: ["private"] }
+  }, { allowedScopes: ["personal", "project"] }), /élargir les portées/);
+  assert.throws(() => resolveConversationPolicy(environmentPolicy, {
+    allowedScopes: ["personal"], allowedVisibilities: { personal: ["private", "project"] }
+  }), /élargir les visibilités/);
+  assert.throws(() => resolveConversationPolicy(environmentPolicy, { taskId: "other-task" }), /ne peut modifier que/);
 });
 
 test("environment policy can disable project chats or project-wide visibility", () => {

@@ -34,6 +34,46 @@ export function createConversation({ id = randomId("conversation"), productId, s
   return { schemaVersion: 1, id, productId, scope, visibility, projectId, ownerId, title, createdAt, updatedAt, inferenceOverride: normalizeInferenceOverride(inferenceOverride) };
 }
 
+export function resolveConversationPolicy(environmentPolicy, projectOverride = null) {
+  if (!isRecord(environmentPolicy) || !Array.isArray(environmentPolicy.allowedScopes) ||
+      !isRecord(environmentPolicy.allowedVisibilities) || !environmentPolicy.taskId) {
+    throw new TypeError("Politique de conversation d'environnement invalide.");
+  }
+  if (projectOverride === null || projectOverride === undefined) {
+    return {
+      taskId: environmentPolicy.taskId,
+      allowedScopes: [...environmentPolicy.allowedScopes],
+      allowedVisibilities: Object.fromEntries(environmentPolicy.allowedScopes.map(scope => [
+        scope, [...(environmentPolicy.allowedVisibilities[scope] || [])]
+      ]))
+    };
+  }
+  if (!isRecord(projectOverride) ||
+      Object.keys(projectOverride).some(key => !["allowedScopes", "allowedVisibilities"].includes(key))) {
+    throw new TypeError("La surcharge projet ne peut modifier que les portées et visibilités.");
+  }
+  const scopes = projectOverride.allowedScopes ?? environmentPolicy.allowedScopes;
+  if (!Array.isArray(scopes) || scopes.length === 0 || new Set(scopes).size !== scopes.length ||
+      scopes.some(scope => !environmentPolicy.allowedScopes.includes(scope))) {
+    throw new Error("Un projet ne peut pas élargir les portées autorisées par son environnement.");
+  }
+  const requestedVisibility = projectOverride.allowedVisibilities || {};
+  if (!isRecord(requestedVisibility) || Object.keys(requestedVisibility).some(scope => !scopes.includes(scope))) {
+    throw new Error("La surcharge projet définit une visibilité hors de ses portées autorisées.");
+  }
+  const allowedVisibilities = {};
+  for (const scope of scopes) {
+    const inherited = environmentPolicy.allowedVisibilities[scope];
+    const requested = requestedVisibility[scope] ?? inherited;
+    if (!Array.isArray(inherited) || !Array.isArray(requested) || requested.length === 0 ||
+        new Set(requested).size !== requested.length || requested.some(value => !inherited.includes(value))) {
+      throw new Error("Un projet ne peut pas élargir les visibilités autorisées par son environnement.");
+    }
+    allowedVisibilities[scope] = [...requested];
+  }
+  return { taskId: environmentPolicy.taskId, allowedScopes: [...scopes], allowedVisibilities };
+}
+
 export function assertConversationCreationAllowed(conversation, { policy, projectPermissions = [] } = {}) {
   if (!isRecord(policy) || !Array.isArray(policy.allowedScopes) || !policy.allowedScopes.includes(conversation.scope)) {
     throw new Error("Cette portée de conversation n'est pas autorisée par la politique du produit.");
