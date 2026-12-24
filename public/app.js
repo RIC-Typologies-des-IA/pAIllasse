@@ -1,20 +1,264 @@
 import { loadProductConfig } from "./src/product-config.js";
+import { loadProductPrompts } from "./src/prompts/product-prompts.js";
+import {
+  createPromptLibraryState, getPromptContent, selectPrompt, updatePromptContent,
+  createPersonalPrompt, renamePersonalPrompt, deletePersonalPrompt,
+  createPromptProfile, switchPromptProfile
+} from "./src/prompts/library.js";
+import {
+  openProductDatabase, closeProductDatabase, get, put
+} from "./src/storage/indexeddb.js";
 
 const byId = id => document.getElementById(id);
+let productConfig = null;
+let database = null;
+let promptState = null;
+let promptDirty = false;
+let storageAvailable = false;
+
+const promptStateKey = productId => "prompt-library:" + productId;
+
+function setStatus(message, error = false) {
+  byId("runtime-status").textContent = message;
+  byId("runtime-status").classList.toggle("error", error);
+}
+
+function setPromptStatus(message, error = false) {
+  byId("prompt-status").textContent = message;
+  byId("prompt-status").classList.toggle("error", error);
+}
+
+function setView(view) {
+  for (const section of document.querySelectorAll(".view")) section.hidden = section.id !== view + "-view";
+  for (const button of document.querySelectorAll("[data-view]")) {
+    const active = button.dataset.view === view;
+    button.classList.toggle("active", active);
+    if (active) button.setAttribute("aria-current", "page");
+    else button.removeAttribute("aria-current");
+  }
+}
+
+function persistablePromptState() {
+  return {
+    id: promptStateKey(productConfig.storage.productId),
+    productId: productConfig.storage.productId,
+    profiles: promptState.profiles,
+    personalPrompts: promptState.prompts.filter(prompt => prompt.kind === "personal"),
+    activeProfileId: promptState.activeProfileId,
+    activePromptId: promptState.activePromptId,
+    updatedAt: new Date().toISOString()
+  };
+}
+
+async function persistPromptState() {
+  if (!storageAvailable || !database) throw new Error("Le stockage local n'est pas disponible ; les changements ne peuvent pas être conservés.");
+  await put(database, "settings", persistablePromptState());
+}
+
+function currentPrompt() {
+  return promptState?.prompts.find(prompt => prompt.id === promptState.activePromptId) || null;
+}
+
+function renderPromptEditor() {
+  const promptSelect = byId("prompt-select");
+  const profileSelect = byId("profile-select");
+  promptSelect.replaceChildren();
+  profileSelect.replaceChildren();
+
+  for (const prompt of promptState.prompts) {
+    const option = document.createElement("option");
+    option.value = prompt.id;
+    option.textContent = prompt.name;
+    promptSelect.append(option);
+  }
+  for (const profile of promptState.profiles) {
+    const option = document.createElement("option");
+    option.value = profile.id;
+    option.textContent = profile.name;
+    profileSelect.append(option);
+  }
+
+  const prompt = currentPrompt();
+  promptSelect.value = prompt?.id || "";
+  profileSelect.value = promptState.activeProfileId || "";
+  byId("prompt-editor").value = prompt ? getPromptContent(promptState, prompt.id) : "";
+  byId("prompt-editor").disabled = !prompt;
+  byId("prompt-editor").readOnly = !storageAvailable;
+  byId("save-prompt").disabled = !prompt || !storageAvailable;
+  byId("prompt-name").value = prompt?.name || "";
+  byId("prompt-name").disabled = !prompt || prompt.kind !== "personal" || !storageAvailable;
+  byId("rename-prompt").disabled = !prompt || prompt.kind !== "personal" || !storageAvailable;
+  byId("delete-prompt").disabled = !prompt || prompt.kind !== "personal" || !storageAvailable;
+  for (const id of ["create-prompt-name", "create-prompt-content", "create-profile-name"]) {
+    byId(id).disabled = !storageAvailable;
+  }
+  for (const button of document.querySelectorAll("#create-prompt-form button, #create-profile-form button")) {
+    button.disabled = !storageAvailable;
+  }
+  if (!prompt) setPromptStatus("Aucun prompt n'est déclaré par ce produit. Vous pouvez en créer un personnel.");
+}
+
+async function saveAndReport(message) {
+  if (!storageAvailable) {
+    promptDirty = false;
+    setPromptStatus("Lecture seule : " + message);
+    return;
+  }
+  try {
+    await persistPromptState();
+    promptDirty = false;
+    setPromptStatus(message);
+  } catch (error) {
+    setPromptStatus(error.message, true);
+  }
+}
+
+function confirmDiscard() {
+  return !promptDirty || window.confirm("Des modifications ne sont pas enregistrées. Les abandonner ?");
+}
+
+async function initializePromptLibrary() {
+  const productPrompts = await loadProductPrompts(productConfig);
+  try {
+    database = await openProductDatabase({ productId: productConfig.storage.productId });
+    const stored = await get(database, "settings", promptStateKey(productConfig.storage.productId));
+    const personalPrompts = Array.isArray(stored?.personalPrompts)
+      ? stored.personalPrompts.filter(prompt => prompt && prompt.kind === "personal" && typeof prompt.id === "string")
+      : [];
+    promptState = createPromptLibraryState({
+      prompts: [...productPrompts.prompts, ...personalPrompts],
+      profiles: stored?.profiles,
+      activeProfileId: stored?.activeProfileId,
+      activePromptId: stored?.activePromptId
+    });
+    storageAvailable = true;
+    if (!promptState.activePromptId && promptState.prompts.length) {
+      promptState = selectPrompt(promptState, promptState.prompts[0].id);
+    }
+    renderPromptEditor();
+    setPromptStatus(stored
+      ? "Vos profils et variantes locales ont été rechargés."
+      : "Les prompts du produit sont prêts. Vos variantes seront enregistrées localement.");
+  } catch (error) {
+    closeProductDatabase(database);
+    database = null;
+    storageAvailable = false;
+    promptState = createPromptLibraryState({ prompts: productPrompts.prompts });
+    if (promptState.prompts.length) promptState = selectPrompt(promptState, promptState.prompts[0].id);
+    renderPromptEditor();
+    setPromptStatus("Bibliothèque en lecture seule : " + error.message, true);
+  }
+}
+
+function bindPromptEvents() {
+  byId("prompt-select").addEventListener("change", async event => {
+    if (!confirmDiscard()) { event.target.value = promptState.activePromptId || ""; return; }
+    try {
+      promptState = selectPrompt(promptState, event.target.value);
+      promptDirty = false;
+      renderPromptEditor();
+      await saveAndReport("Prompt sélectionné.");
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("profile-select").addEventListener("change", async event => {
+    if (!confirmDiscard()) { event.target.value = promptState.activeProfileId; return; }
+    try {
+      promptState = switchPromptProfile(promptState, event.target.value);
+      promptDirty = false;
+      renderPromptEditor();
+      await saveAndReport("Profil activé.");
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("prompt-editor").addEventListener("input", () => {
+    promptDirty = true;
+    setPromptStatus("Modifications non enregistrées.");
+  });
+
+  byId("save-prompt").addEventListener("click", async () => {
+    try {
+      promptState = updatePromptContent(promptState, promptState.activePromptId, byId("prompt-editor").value);
+      await saveAndReport("Variante enregistrée dans ce profil.");
+      renderPromptEditor();
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("create-prompt-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!confirmDiscard()) return;
+    try {
+      promptState = createPersonalPrompt(promptState, {
+        name: byId("create-prompt-name").value,
+        content: byId("create-prompt-content").value
+      }).state;
+      promptDirty = false;
+      event.target.reset();
+      renderPromptEditor();
+      await saveAndReport("Prompt personnel créé.");
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("create-profile-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!confirmDiscard()) return;
+    try {
+      promptState = createPromptProfile(promptState, byId("create-profile-name").value);
+      promptDirty = false;
+      event.target.reset();
+      renderPromptEditor();
+      await saveAndReport("Profil créé à partir de la configuration courante.");
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("rename-prompt").addEventListener("click", async () => {
+    try {
+      promptState = renamePersonalPrompt(promptState, promptState.activePromptId, byId("prompt-name").value);
+      await saveAndReport("Prompt renommé.");
+      renderPromptEditor();
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("delete-prompt").addEventListener("click", async () => {
+    if (!window.confirm("Supprimer ce prompt personnel et ses variantes dans tous les profils ?")) return;
+    try {
+      promptState = deletePersonalPrompt(promptState, promptState.activePromptId);
+      if (!promptState.activePromptId && promptState.prompts.length) {
+        promptState = selectPrompt(promptState, promptState.prompts[0].id);
+      }
+      promptDirty = false;
+      renderPromptEditor();
+      await saveAndReport("Prompt personnel supprimé.");
+    } catch (error) { setPromptStatus(error.message, true); }
+  });
+}
 
 async function start() {
   byId("runtime-version").textContent = window.PAILLASSE_VERSION ? `v${window.PAILLASSE_VERSION}` : "";
+  for (const button of document.querySelectorAll("[data-view]")) {
+    button.addEventListener("click", () => {
+      if (button.dataset.view === "prompts" && !productConfig?.capabilities?.promptLibrary) return;
+      if (promptDirty && !confirmDiscard()) return;
+      setView(button.dataset.view);
+    });
+  }
+
   try {
-    const product = await loadProductConfig({ runtimeVersion: window.PAILLASSE_VERSION || "0.1.0" });
-    document.title = `${product.product.name} — Laboratoire IA du RIC`;
-    byId("product-name").textContent = product.product.name;
-    byId("product-tagline").textContent = product.product.tagline || product.product.description;
-    byId("product-description").textContent = product.product.description;
-    byId("runtime-status").textContent = `Configuration « ${product.product.id} » chargée et validée.`;
-    document.documentElement.dataset.product = product.product.id;
+    productConfig = await loadProductConfig({ runtimeVersion: window.PAILLASSE_VERSION || "0.1.0" });
+    document.title = `${productConfig.product.name} — Laboratoire IA du RIC`;
+    byId("product-name").textContent = productConfig.product.name;
+    byId("product-tagline").textContent = productConfig.product.tagline || productConfig.product.description;
+    byId("product-description").textContent = productConfig.product.description;
+    byId("prompts-nav").hidden = productConfig.capabilities.promptLibrary !== true;
+    document.documentElement.dataset.product = productConfig.product.id;
+    setStatus(`Configuration « ${productConfig.product.id} » chargée et validée.`);
+
+    if (productConfig.capabilities.promptLibrary) {
+      bindPromptEvents();
+      await initializePromptLibrary();
+    }
   } catch (error) {
-    byId("runtime-status").textContent = error.message;
-    byId("runtime-status").classList.add("error");
+    setStatus(error.message, true);
   }
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
@@ -23,4 +267,5 @@ async function start() {
   }
 }
 
+window.addEventListener("pagehide", () => closeProductDatabase(database));
 start();
