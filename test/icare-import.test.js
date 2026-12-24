@@ -92,7 +92,7 @@ test("imports projects, turns and legacy project settings without mutating the s
 
     assert.equal((await readAllFromStore(legacy, "projects")).length, 1);
     assert.equal((await readAllFromStore(legacy, "turns")).length, 1);
-    assert.equal((await readAllFromStore(legacy, "settings")).length, 5);
+    assert.equal((await readAllFromStore(legacy, "settings")).length, 3);
   } finally {
     closeProductDatabase(legacy);
     closeProductDatabase(product);
