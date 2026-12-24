@@ -2,8 +2,8 @@ import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  productDatabaseName, openProductDatabase, closeProductDatabase,
-  get, getAll, getAllByIndex, put, remove
+  productDatabaseName, openProductDatabase, openExistingDatabaseReadOnly,
+  closeProductDatabase, readAllFromStore, get, getAll, getAllByIndex, put, remove
 } from "../src/storage/indexeddb.js";
 
 const indexedDBAvailable = typeof globalThis.indexedDB?.open === "function";
@@ -47,6 +47,7 @@ test("creates product-scoped stores and performs indexed CRUD", { skip: !indexed
     assert.deepEqual((await getAllByIndex(database, "messages", "projectId", "project-a")).map(item => item.id), ["message-a"]);
     assert.equal((await getAllByIndex(database, "artifacts", "kind", "prompt")).length, 1);
     assert.equal((await getAll(database, "messages")).length, 2);
+    assert.equal((await readAllFromStore(database, "projects")).length, 1);
 
     await remove(database, "messages", "message-a");
     assert.equal(await get(database, "messages", "message-a"), undefined);
@@ -66,6 +67,19 @@ test("rejects unknown stores and indexes", { skip: !indexedDBAvailable }, async 
     closeProductDatabase(database);
     await deleteDatabase(productDatabaseName(productId));
   }
+});
+
+test("opens an existing database without creating a missing legacy database", { skip: !indexedDBAvailable }, async () => {
+  const productId = testId();
+  const name = productDatabaseName(productId);
+  const created = await openProductDatabase({ productId });
+  closeProductDatabase(created);
+  const existing = await openExistingDatabaseReadOnly({ name });
+  assert.equal(existing.name, name);
+  closeProductDatabase(existing);
+  const missingName = "missing-" + globalThis.crypto.randomUUID();
+  assert.equal(await openExistingDatabaseReadOnly({ name: missingName }), null);
+  await deleteDatabase(name);
 });
 
 test("does not silently fall back when IndexedDB is unavailable", async () => {
