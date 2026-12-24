@@ -63,6 +63,12 @@ try {
   assert.match(await page.title(), /^pAIllasse/);
   assert.equal(await page.locator("#prompts-nav").isVisible(), true);
 
+  await page.locator("#documents-nav").click();
+  await page.waitForFunction(() => document.querySelector("#document-editor")?.value.includes("socle expérimental configurable"));
+  await page.locator("#document-editor").fill("Variante locale du guide pour le smoke test.");
+  await page.locator("#save-document").click();
+  await page.waitForFunction(() => document.querySelector("#document-status")?.textContent.includes("Variante locale enregistrée"));
+
   await page.locator("#prompts-nav").click();
   await page.waitForFunction(() => document.querySelector("#prompt-editor")?.value.includes("assistant expérimental"));
   await page.locator("#prompt-editor").fill("Version A — consignes de test.");
@@ -160,6 +166,10 @@ try {
   await page.waitForFunction(() => document.querySelector("#prompt-status")?.textContent.includes("Prompt personnel supprimé"));
 
   await page.reload({ waitUntil: "networkidle" });
+  await page.locator("#documents-nav").click();
+  await page.waitForFunction(() => document.querySelector("#document-editor")?.value.includes("Variante locale du guide"));
+  await page.locator("#reset-document").click();
+  await page.waitForFunction(() => document.querySelector("#document-status")?.textContent.includes("Version du produit restaurée"));
   await page.locator("#prompts-nav").click();
   await page.waitForFunction(() => document.querySelector("#profile-select").selectedOptions[0]?.textContent === "Second profile");
   assert.equal(await page.locator("#prompt-editor").inputValue(), "Version B — consignes alternatives.");
@@ -186,7 +196,7 @@ try {
   });
 
   assert.deepEqual(pageErrors, []);
-  console.log("PWA browser smoke passed: product config, prompt profiles, provider discovery, gateway routing, encrypted credentials, persistence and offline reload.");
+  console.log("PWA browser smoke passed: product documents and local variants, prompt profiles, provider discovery, gateway routing, encrypted credentials, persistence and offline reload.");
 } finally {
   await browser?.close();
   await new Promise(resolveClose => server.close(resolveClose));
