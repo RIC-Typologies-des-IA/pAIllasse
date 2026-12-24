@@ -6,12 +6,14 @@
   "description": "Generic collaborative experimentation PWA for the RIC AI Lab",
   "scripts": {
     "build": "node scripts/build.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "smoke:pwa": "node scripts/smoke-pwa.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "devDependencies": {
-    "fake-indexeddb": "6.2.4"
+    "fake-indexeddb": "6.2.4",
+    "playwright": "1.66.1"
   }
 }
