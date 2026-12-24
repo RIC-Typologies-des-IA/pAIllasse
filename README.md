@@ -19,16 +19,27 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 
 Les méthodes, référentiels, ontologies, prompts métier, dimensions de scoring et règles de validation propres à une expérimentation restent dans le dépôt qui définit ce produit.
 
-## Architecture et état du projet
+## Architecture
 
-Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assistant-ICARE se fera par responsabilités et contrats, pas par copie globale de son répertoire PWA.
+- [Frontières d'architecture entre le socle et les produits](docs/architecture-boundaries.md)
+- [Contrat de configuration produit](docs/product-configuration.md)
+- [Schéma JSON de la configuration](schemas/product.schema.json)
+- [Cartographie de l'extraction de la collaboration](docs/collaboration-extraction.md)
+- [Cartographie de l'extraction de la PWA Assistant-ICARE](docs/browser-extraction-map.md)
 
-Voir [la décision d'architecture et les frontières des dépôts](docs/architecture-boundaries.md) (en cours de rédaction).
+L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
-Aucune donnée utilisateur n'est migrée ou supprimée par pAIllasse. Les formats historiques seront étudiés avant de définir les adaptateurs de reprise.
+Aucune donnée utilisateur n'est migrée ou supprimée par pAIllasse. Les formats historiques seront étudiés avant de définir les adaptateurs de reprise. La compatibilité avec les anciennes données sera explicite, testable et non destructive.
 
 ## Développement
 
-Le socle est une PWA statique, conçue pour être déployable sans serveur applicatif obligatoire. Les capacités collaboratives et les adaptateurs réseau peuvent utiliser des services externes, mais leurs contrats restent indépendants du produit métier.
+Prérequis : Node.js 22 ou supérieur.
 
-Les instructions de développement et les commandes de validation seront ajoutées avec le premier squelette exécutable.
+```sh
+npm test
+npm run build
+```
+
+La construction assemble le shell PWA et le fichier `public/product.json` dans `dist/`. Les ressources produit référencées sont vérifiées avant la construction. Le répertoire `dist/` est l'artefact à publier.
+
+La CI exécute les tests, vérifie la syntaxe JavaScript et construit la PWA. Le dépôt utilise des objets Git SHA-256 ; le workflow configure ce format avant le checkout.
