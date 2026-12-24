@@ -83,6 +83,7 @@ export function createLemonadeProvider({ fetchImpl = globalThis.fetch } = {}) {
     id: "lemonade",
     tasks: ["llm", "transcription", "scoring"],
     async execute({ task, profile, payload, credential, signal }) {
+      requireLocalLemonade(profile.baseUrl);
       if (task === "llm") {
         return chatCompletionMessage({
           baseUrl: profile.baseUrl,
@@ -122,6 +123,7 @@ export function createLemonadeProvider({ fetchImpl = globalThis.fetch } = {}) {
       throw new Error("Tâche non prise en charge par Lemonade : " + task);
     },
     discoverModels({ task, profile, credential, signal }) {
+      requireLocalLemonade(profile.baseUrl);
       if (task === "llm") return fetchOpenAICompatibleModels({ baseUrl: profile.baseUrl, credential, fetchImpl, signal });
       if (task === "transcription") return listLemonadeTranscriptionModels({ baseUrl: profile.baseUrl, credential, fetchImpl, signal });
       if (task === "scoring") return listLemonadeScoringModels({ baseUrl: profile.baseUrl, credential, fetchImpl, signal });
