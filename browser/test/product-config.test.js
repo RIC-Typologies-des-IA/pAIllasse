@@ -133,6 +133,15 @@ test("loads product prompt resources relative to the descriptor URL", async () =
   ]);
 });
 
+test("rejects insecure remote product descriptor and prompt resource URLs", async () => {
+  await assert.rejects(() => loadProductConfiguration("http://remote.example/product.json", {
+    baseUrl: "https://app.example/index.html",
+    cacheStorage: null,
+    fetchImpl: async () => new Response("{}", { status: 200 })
+  }), /URL de configuration produit non autorisée/);
+  assert.throws(() => resolveProductResourceUrl("http://remote.example/prompt.md", "https://app.example/product.json"), /URL de ressource produit non autorisée/);
+});
+
 test("rejects unknown descriptor properties", () => {
   const invalid = product();
   invalid.identity.unapprovedScript = "window.alert(1)";
