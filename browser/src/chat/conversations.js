@@ -135,7 +135,8 @@ export async function appendConversationMessage(database, productId, input, { ac
   if (!canWriteConversation(conversation, { actorId, projectPermissions })) throw new Error("Vous ne disposez pas du droit d'écriture sur cette conversation.");
   const message = createConversationMessage(input);
   const title = message.role === "user" && !conversation.title ? message.content.trim().replace(/\s+/g, " ").slice(0, 80) : conversation.title;
-  const updatedConversation = { ...conversation, title, updatedAt: message.createdAt };
+  const updatedAt = Date.parse(message.createdAt) > Date.parse(conversation.updatedAt) ? message.createdAt : conversation.updatedAt;
+  const updatedConversation = { ...conversation, title, updatedAt };
   return commitConversationMessage(database, productId, updatedConversation, message);
 }
 
