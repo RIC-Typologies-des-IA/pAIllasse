@@ -22,8 +22,14 @@
   },
   "inference": {
     "tasks": [
-      { "id": "conversation", "kind": "llm" },
-      { "id": "quality-evaluation", "kind": "scoring" }
+      {
+        "id": "conversation",
+        "kind": "llm"
+      },
+      {
+        "id": "quality-evaluation",
+        "kind": "scoring"
+      }
     ]
   },
   "scoringProfiles": [
@@ -49,7 +55,10 @@
     }
   ],
   "workflows": [
-    { "id": "default", "resource": "resources/workflow.json" }
+    {
+      "id": "default",
+      "resource": "resources/workflow.json"
+    }
   ],
   "resources": {
     "workflow": "resources/workflow.json",
@@ -61,5 +70,6 @@
   },
   "compatibility": {
     "runtime": ">=0.1.0 <1.0.0"
-  }
+  },
+  "prompts": []
 }
