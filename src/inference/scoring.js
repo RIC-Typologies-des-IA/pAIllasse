@@ -25,7 +25,6 @@ function validateScoringProfile(profile) {
 
 export function buildScoringMessages(profile, text) {
   validateScoringProfile(profile);
-  if (!String(model || "").trim()) throw new Error("Renseignez l’identifiant exact du modèle.");
   if (typeof text !== "string" || !text.trim()) throw new Error("Le texte à évaluer est vide.");
   const dimensions = profile.dimensions.map(dimension =>
     `- ${dimension.id} (${dimension.label}), de ${dimension.min ?? 0} à ${dimension.max ?? 1} : ${dimension.instructions}`
@@ -50,6 +49,7 @@ async function scoreWithLemonadeSystemOne({
   baseUrl, model, apiKey = "", profile, text, fetchImpl = fetch, credentials = "omit"
 }) {
   validateScoringProfile(profile);
+  if (!String(model || "").trim()) throw new Error("Renseignez l’identifiant exact du modèle.");
   if (typeof text !== "string" || !text.trim()) throw new Error("Le texte à évaluer est vide.");
   for (const dimension of profile.dimensions) {
     if ((dimension.min ?? 0) !== 0 || (dimension.max ?? 1) !== 1) {
