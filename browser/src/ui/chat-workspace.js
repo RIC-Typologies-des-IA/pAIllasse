@@ -46,7 +46,7 @@ function statusLabel(status) {
   return ({ streaming: "Génération…", complete: "", error: "Échec", stopped: "Interrompu" })[status] || "";
 }
 
-export async function renderChatWorkspace({ root, product, storageState }) {
+export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments }) {
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
@@ -111,7 +111,10 @@ export async function renderChatWorkspace({ root, product, storageState }) {
   const brandText = element("div", "brand-text");
   brandText.append(element("div", "brand-copy", product.identity.title), element("p", "brand-subtitle", "Laboratoire IA du RIC"));
   brand.append(logo, brandText);
-  topbar.append(brand, element("span", "platform-label", "pAIllasse · Chat IA"));
+  const navigation = element("nav", "topbar-navigation");
+  navigation.setAttribute("aria-label", "Espaces de travail");
+  if (onOpenDocuments) navigation.append(button("Mes documents", "button button-secondary", onOpenDocuments));
+  topbar.append(brand, navigation, element("span", "platform-label", "pAIllasse · Chat IA"));
   root.replaceChildren(topbar, shell);
 
   function setStatus(message, kind = "") {
