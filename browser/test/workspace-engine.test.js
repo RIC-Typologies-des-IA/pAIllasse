@@ -56,6 +56,7 @@ test("manages personal prompts and protects product-provided prompts", () => {
   assert.throws(() => updatePromptContent(state, "builtin", "nouveau"), /lecture seule/);
   assert.throws(() => renamePrompt(state, "builtin", "autre"), /ne peuvent pas être renommés/);
   assert.throws(() => deletePrompt(state, "builtin"), /ne peuvent pas être supprimés/);
+  state = selectPrompt(state, id);
   state = deletePrompt(state, id);
   assert.equal(state.promptLibrary.some(prompt => prompt.id === id), false);
   assert.equal(state.activePromptId, null);
