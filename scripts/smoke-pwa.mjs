@@ -182,11 +182,23 @@ try {
     const leftPeer = new RTCPeerConnection({ iceServers: [] });
     const rightPeer = new RTCPeerConnection({ iceServers: [] });
     const leftChannel = leftPeer.createDataChannel("paillasse-collaboration-v1");
+    const allowPeer = async () => ({ allowed: true, permissions: ["read", "write"] });
+    const leftDoc = new Y.Doc();
+    const leftHub = createPeerSyncHub({
+      doc: leftDoc, localPermissions: ["read", "write"], authorizePeer: allowPeer
+    });
+    await leftHub.attachDataChannel("right-browser", leftChannel);
+    let rightDoc, rightHub;
     const rightChannelReady = new Promise((resolve, reject) => {
       const timeout = setTimeout(() => reject(new Error("Le canal WebRTC distant n'a pas été créé.")), 15000);
       rightPeer.addEventListener("datachannel", event => {
         clearTimeout(timeout);
-        resolve(event.channel);
+        rightDoc = new Y.Doc();
+        rightHub = createPeerSyncHub({
+          doc: rightDoc, localPermissions: ["read", "write"], authorizePeer: allowPeer
+        });
+        void rightHub.attachDataChannel("left-browser", event.channel)
+          .then(() => resolve(event.channel), reject);
       }, { once: true });
     });
     const waitForIce = async peer => {
@@ -217,7 +229,6 @@ try {
       }
       throw new Error("Les documents Yjs n'ont pas convergé sur WebRTC.");
     };
-    let leftHub, rightHub, leftDoc, rightDoc;
     try {
       await leftPeer.setLocalDescription(await leftPeer.createOffer());
       await waitForIce(leftPeer);
@@ -228,14 +239,8 @@ try {
       const rightChannel = await rightChannelReady;
       await Promise.all([waitForOpen(leftChannel), waitForOpen(rightChannel)]);
 
-      leftDoc = new Y.Doc();
-      rightDoc = new Y.Doc();
-      leftHub = createPeerSyncHub({ doc: leftDoc });
-      rightHub = createPeerSyncHub({ doc: rightDoc });
-      leftHub.attachDataChannel("right-browser", leftChannel);
-      rightHub.attachDataChannel("left-browser", rightChannel);
-      leftDoc.getText("content").insert(0, "alpha");
       rightDoc.getText("content").insert(0, "beta");
+      leftDoc.getText("content").insert(0, "alpha");
       await waitFor(() => {
         const left = leftDoc.getText("content").toString();
         const right = rightDoc.getText("content").toString();
@@ -247,9 +252,9 @@ try {
         content: leftDoc.getText("content").toString()
       };
     } finally {
-      leftHub?.close();
+      leftHub.close();
       rightHub?.close();
-      leftDoc?.destroy();
+      leftDoc.destroy();
       rightDoc?.destroy();
       leftPeer.close();
       rightPeer.close();

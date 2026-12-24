@@ -40,9 +40,9 @@ export async function openSharedDocument({
     throw new TypeError("onPersistenceError doit être une fonction.");
   }
 
+  const records = await getAllByIndex(database, "operations", "projectId", projectId);
   const persistenceOrigin = Object.freeze({ kind: "paillasse-persistence" });
   const doc = new Y.Doc({ guid: projectId + ":" + resourceId });
-  const records = await getAllByIndex(database, "operations", "projectId", projectId);
   const history = records
     .filter(record => record?.type === SHARED_UPDATE_TYPE &&
       record?.schemaVersion === SHARED_UPDATE_VERSION && record?.resourceId === resourceId)
@@ -102,8 +102,15 @@ export async function openSharedDocument({
       try { onPersistenceError(persistenceError); } catch {}
       return;
     }
+    let opId;
+    try { opId = createOperationId(); }
+    catch (error) {
+      persistenceError = error;
+      try { onPersistenceError(error); } catch {}
+      return;
+    }
     pending.push({
-      opId: createOperationId(),
+      opId,
       projectId,
       resourceId,
       type: SHARED_UPDATE_TYPE,
@@ -119,7 +126,8 @@ export async function openSharedDocument({
   async function flush() {
     if (draining) await draining;
     if (pending.length) await drain();
-    if (pending.length) throw persistenceError || new Error("Des mises à jour collaboratives restent à persister.");
+    if (persistenceError) throw persistenceError;
+    if (pending.length) throw new Error("Des mises à jour collaboratives restent à persister.");
   }
 
   return {

@@ -35,7 +35,9 @@ Ce format est nouveau et ne réécrit aucune donnée historique. Il n'y a pas de
 
 ## Transport
 
-`createPeerSyncHub` accepte des canaux de données déjà négociés. Il ne crée pas la connexion réseau et ne décide pas qui peut rejoindre le projet.
+`createPeerSyncHub` accepte des canaux de données déjà négociés. Il ne crée pas la connexion réseau. Il exige explicitement les droits locaux et un callback `authorizePeer` qui valide chaque pair ; sans décision positive, l'accès est refusé. Les droits `read` et `write` sont distincts. `revokePeer` ferme le canal et retire le pair du hub.
+
+Le propriétaire du client doit attacher le hub dès la création ou la réception du DataChannel, avant son événement `open`, afin que les deux côtés soient prêts pour l'échange initial des vecteurs d'état.
 
 Le protocole v1 utilise deux types de trames :
 - `1` : vecteur d'état Yjs ; le pair répond avec les éléments manquants ;
@@ -50,7 +52,7 @@ Cette tranche ne fournit pas encore :
 - la négociation des offres/réponses SDP et des candidats ICE ;
 - la découverte et la signalisation Nostr ;
 - les liens d'invitation, leur expiration ou leur révocation ;
-- l'identité des participants et la politique d'autorisation ;
+- le fournisseur d'identité des participants et les politiques métier ; le moteur de transport exige toutefois déjà une décision d'accès explicite et une révocation technique ;
 - la présence, les curseurs, les sélections ou la voix ;
 - les serveurs STUN/TURN de production ;
 - la fédération entre organisations ;

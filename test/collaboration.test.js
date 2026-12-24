@@ -29,7 +29,7 @@ async function withDatabase(run) {
 
 class FakeDataChannel {
   constructor() {
-    this.readyState = "open";
+    this.readyState = "connecting";
     this.binaryType = "arraybuffer";
     this.listeners = new Map();
     this.peer = null;
@@ -42,8 +42,13 @@ class FakeDataChannel {
   dispatch(type, event) {
     for (const listener of [...(this.listeners.get(type) || [])]) listener(event);
   }
+  open() {
+    if (this.readyState !== "connecting") return;
+    this.readyState = "open";
+    this.dispatch("open", {});
+  }
   send(data) {
-    if (this.readyState !== "open") throw new Error("Canal fermé.");
+    if (this.readyState !== "open" || this.peer?.readyState !== "open") throw new Error("Canal fermé.");
     const copy = data instanceof Uint8Array ? data.slice() : data;
     queueMicrotask(() => this.peer?.dispatch("message", { data: copy }));
   }
@@ -59,7 +64,15 @@ function createChannelPair() {
   const right = new FakeDataChannel();
   left.peer = right;
   right.peer = left;
-  return [left, right];
+  return {
+    left, right,
+    open() {
+      left.readyState = "open";
+      right.readyState = "open";
+      left.dispatch("open", {});
+      right.dispatch("open", {});
+    }
+  };
 }
 
 async function waitFor(predicate, message = "La synchronisation n'a pas convergé.") {
@@ -130,12 +143,14 @@ test("rejects malformed project and resource identifiers", async () => {
 test("synchronizes concurrent edits bidirectionally and tolerates duplicate updates", async () => {
   const leftDoc = new Y.Doc();
   const rightDoc = new Y.Doc();
-  const leftHub = createPeerSyncHub({ doc: leftDoc });
-  const rightHub = createPeerSyncHub({ doc: rightDoc });
-  const [leftChannel, rightChannel] = createChannelPair();
+  const authorizeAll = async () => ({ allowed: true, permissions: ["read", "write"] });
+  const leftHub = createPeerSyncHub({ doc: leftDoc, localPermissions: ["read", "write"], authorizePeer: authorizeAll });
+  const rightHub = createPeerSyncHub({ doc: rightDoc, localPermissions: ["read", "write"], authorizePeer: authorizeAll });
+  const channels = createChannelPair();
   try {
-    leftHub.attachDataChannel("right", leftChannel);
-    rightHub.attachDataChannel("left", rightChannel);
+    await leftHub.attachDataChannel("right", channels.left);
+    await rightHub.attachDataChannel("left", channels.right);
+    channels.open();
     leftDoc.getText("content").insert(0, "alpha");
     rightDoc.getText("content").insert(0, "beta");
     await waitFor(() => {
@@ -164,18 +179,101 @@ test("synchronizes an existing offline document when a peer channel opens", asyn
   const source = new Y.Doc();
   const target = new Y.Doc();
   source.getText("content").insert(0, "Déjà présent avant la connexion.");
-  const sourceHub = createPeerSyncHub({ doc: source });
-  const targetHub = createPeerSyncHub({ doc: target });
-  const [sourceChannel, targetChannel] = createChannelPair();
+  source.getText("content").insert(0, "Édition locale de la seconde réplique.");
+  const authorizeAll = async () => ({ allowed: true, permissions: ["read", "write"] });
+  const sourceHub = createPeerSyncHub({ doc: source, localPermissions: ["read", "write"], authorizePeer: authorizeAll });
+  const targetHub = createPeerSyncHub({ doc: target, localPermissions: ["read", "write"], authorizePeer: authorizeAll });
+  const channels = createChannelPair();
   try {
-    sourceHub.attachDataChannel("target", sourceChannel);
-    targetHub.attachDataChannel("source", targetChannel);
-    await waitFor(() => target.getText("content").toString() === "Déjà présent avant la connexion.");
+    await sourceHub.attachDataChannel("target", channels.left);
+    await targetHub.attachDataChannel("source", channels.right);
+    channels.open();
+    await waitFor(() => {
+      const left = source.getText("content").toString();
+      const right = target.getText("content").toString();
+      return left === right && left.includes("Déjà présent") && left.includes("seconde réplique");
+    });
     assert.equal(target.getText("content").toString(), source.getText("content").toString());
   } finally {
     sourceHub.close();
     targetHub.close();
     source.destroy();
     target.destroy();
+  }
+});
+
+
+test("denies writes from a read-only peer and supports explicit revocation", async () => {
+  const owner = new Y.Doc();
+  const member = new Y.Doc();
+  owner.getText("content").insert(0, "Contenu du projet.");
+  const errors = [];
+  const ownerHub = createPeerSyncHub({
+    doc: owner,
+    localPermissions: ["read", "write"],
+    authorizePeer: async () => ({ allowed: true, permissions: ["read"] }),
+    onError: error => errors.push(error)
+  });
+  const memberHub = createPeerSyncHub({
+    doc: member,
+    localPermissions: ["read", "write"],
+    authorizePeer: async () => ({ allowed: true, permissions: ["read", "write"] })
+  });
+  const channels = createChannelPair();
+  try {
+    await ownerHub.attachDataChannel("member", channels.left);
+    await memberHub.attachDataChannel("owner", channels.right);
+    channels.open();
+    await waitFor(() => member.getText("content").toString() === "Contenu du projet.");
+
+    const malicious = new Y.Doc();
+    malicious.getText("content").insert(0, "écriture non autorisée");
+    const update = Y.encodeStateAsUpdate(malicious);
+    const frame = new Uint8Array(update.byteLength + 2);
+    frame[0] = 1;
+    frame[1] = 2;
+    frame.set(update, 2);
+    channels.right.send(frame);
+    await waitFor(() => channels.left.readyState === "closed");
+    assert.equal(owner.getText("content").toString(), "Contenu du projet.");
+    assert.ok(errors.some(error => /droit d'écriture/.test(error.message)));
+    malicious.destroy();
+  } finally {
+    ownerHub.close();
+    memberHub.close();
+    owner.destroy();
+    member.destroy();
+  }
+});
+
+test("revokes an authorized peer by closing its data channel", async () => {
+  const doc = new Y.Doc();
+  const authorizeAll = async () => ({ allowed: true, permissions: ["read", "write"] });
+  const hub = createPeerSyncHub({ doc, localPermissions: ["read", "write"], authorizePeer: authorizeAll });
+  const channels = createChannelPair();
+  try {
+    await hub.attachDataChannel("peer", channels.left);
+    channels.open();
+    assert.deepEqual(hub.peerIds, ["peer"]);
+    assert.equal(hub.revokePeer("peer"), true);
+    assert.equal(channels.left.readyState, "closed");
+    assert.deepEqual(hub.peerIds, []);
+    assert.equal(hub.revokePeer("peer"), false);
+  } finally {
+    hub.close();
+    doc.destroy();
+  }
+});
+
+test("requires an explicit local permission set and peer authorization callback", () => {
+  const doc = new Y.Doc();
+  try {
+    assert.throws(() => createPeerSyncHub({ doc }), /localPermissions/);
+    assert.throws(() => createPeerSyncHub({ doc, localPermissions: ["read"] }), /authorizePeer est obligatoire/);
+    assert.throws(() => createPeerSyncHub({
+      doc, localPermissions: ["admin"], authorizePeer: async () => ({ allowed: true, permissions: ["read"] })
+    }), /permissions distinctes/);
+  } finally {
+    doc.destroy();
   }
 });
