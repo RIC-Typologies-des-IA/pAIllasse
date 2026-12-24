@@ -25,6 +25,7 @@
   <nav class="primary-nav" aria-label="Espaces de travail">
     <button type="button" class="nav-button active" data-view="overview" aria-current="page">Accueil</button>
     <button type="button" class="nav-button" data-view="prompts" id="prompts-nav" hidden>Prompts</button>
+    <button type="button" class="nav-button" data-view="inference" id="inference-nav" hidden>Moteurs</button>
   </nav>
 
   <main>
@@ -104,6 +105,64 @@
           <p class="hint">Les prompts fournis par le produit ne peuvent pas être renommés ni supprimés. Leur contenu peut être personnalisé dans chaque profil.</p>
         </section>
       </div>
+    </section>
+
+    <section id="inference-view" class="view" hidden aria-labelledby="inference-title">
+      <header class="view-header">
+        <p class="eyebrow">ROUTAGE PAR TÂCHE</p>
+        <h1 id="inference-title">Moteurs d'inférence</h1>
+        <p class="description">Configurer les fournisseurs, découvrir leurs modèles et choisir un moteur différent pour chaque tâche. Les clés API sont conservées dans le coffre local chiffré.</p>
+      </header>
+      <p id="inference-status" class="status" role="status" aria-live="polite">Chargement des routes…</p>
+
+      <section class="inference-section" aria-labelledby="task-routes-title">
+        <h2 id="task-routes-title">Routage des tâches</h2>
+        <div id="task-routes" class="task-routes"></div>
+      </section>
+
+      <div class="inference-forms">
+        <form id="provider-form" class="action-card">
+          <h2>Ajouter un fournisseur direct</h2>
+          <label for="provider-name">Nom</label>
+          <input id="provider-name" required maxlength="80" placeholder="Moteur local">
+          <label for="provider-protocol">Protocole</label>
+          <select id="provider-protocol">
+            <option value="openai-compatible">OpenAI compatible</option>
+            <option value="anthropic">Anthropic</option>
+          </select>
+          <label for="provider-base-url">Adresse de l'API</label>
+          <input id="provider-base-url" type="url" required placeholder="http://127.0.0.1:1234/v1">
+          <label for="provider-api-key">Clé API (facultative pour un moteur local)</label>
+          <input id="provider-api-key" type="password" autocomplete="new-password">
+          <fieldset>
+            <legend>Tâches prises en charge</legend>
+            <div id="provider-task-options-list" class="task-checkboxes"></div>
+          </fieldset>
+          <button type="submit">Ajouter le fournisseur</button>
+        </form>
+
+        <form id="gateway-form" class="action-card">
+          <h2>Ajouter une Gateway</h2>
+          <label for="gateway-name">Nom</label>
+          <input id="gateway-name" required maxlength="80" placeholder="Gateway mutualisée">
+          <label for="gateway-url">Adresse HTTPS</label>
+          <input id="gateway-url" type="url" required placeholder="https://gateway.example.org">
+          <fieldset>
+            <legend>Tâches prises en charge</legend>
+            <div id="gateway-task-options-list" class="task-checkboxes"></div>
+          </fieldset>
+          <button type="submit">Ajouter la Gateway</button>
+        </form>
+      </div>
+
+      <section class="inference-section" aria-labelledby="providers-title">
+        <h2 id="providers-title">Fournisseurs configurés</h2>
+        <div id="provider-list" class="provider-list"></div>
+      </section>
+      <section class="inference-section" aria-labelledby="gateways-title">
+        <h2 id="gateways-title">Gateways configurées</h2>
+        <div id="gateway-list" class="provider-list"></div>
+      </section>
     </section>
   </main>
 </body>
