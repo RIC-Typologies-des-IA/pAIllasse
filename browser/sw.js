@@ -1,10 +1,9 @@
 importScripts("./version.js");
-const CACHE = "paillasse-" + self.PAILLASSE_VERSION;
+const CACHE = "paillasse-shell-" + self.PAILLASSE_VERSION;
 const FILES = [
   "./",
   "./index.html",
   "./styles.css",
-  "./app.js",
   "./src/app.js",
   "./src/product-config.js",
   "./product.json",
@@ -26,7 +25,7 @@ self.addEventListener("activate", event => {
   event.waitUntil(
     caches.keys()
       .then(keys => Promise.all(keys
-        .filter(key => key.startsWith("paillasse-") && key !== CACHE)
+        .filter(key => key.startsWith("paillasse-shell-") && key !== CACHE)
         .map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
