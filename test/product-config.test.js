@@ -8,30 +8,14 @@ import {
 
 const minimalProduct = () => ({
   schemaVersion: 1,
-  product: {
-    id: "sample-lab",
-    name: "Sample Lab",
-    shortName: "Sample",
-    description: "A generic experimental product."
-  },
+  product: { id: "sample-lab", name: "Sample Lab", shortName: "Sample", description: "A generic experimental product." },
   presentation: { workspaceTitle: "Workspace" },
   capabilities: { experiments: true, scoring: true },
-  inference: {
-    tasks: [
-      { id: "chat", kind: "llm" },
-      { id: "evaluation", kind: "scoring" }
-    ]
-  },
+  inference: { tasks: [{ id: "chat", kind: "llm" }, { id: "evaluation", kind: "scoring" }] },
   scoringProfiles: [{
     id: "quality",
     taskId: "evaluation",
-    dimensions: [{
-      id: "clarity",
-      label: "Clarity",
-      instructions: "Evaluate clarity.",
-      min: 0,
-      max: 1
-    }]
+    dimensions: [{ id: "clarity", label: "Clarity", instructions: "Evaluate clarity.", min: 0, max: 1 }]
   }],
   workflows: [{ id: "default", resource: "resources/workflow.json" }],
   resources: { workflow: "resources/workflow.json" },
@@ -40,8 +24,7 @@ const minimalProduct = () => ({
 });
 
 test("accepts a product config without ICARE-specific vocabulary", () => {
-  const result = validateProductConfig(minimalProduct());
-  assert.deepEqual(result, { valid: true, errors: [] });
+  assert.deepEqual(validateProductConfig(minimalProduct()), { valid: true, errors: [] });
 });
 
 test("rejects unknown capabilities rather than silently ignoring them", () => {
@@ -55,22 +38,36 @@ test("rejects unknown capabilities rather than silently ignoring them", () => {
 test("rejects duplicate inference task identifiers", () => {
   const config = minimalProduct();
   config.inference.tasks.push({ id: "chat", kind: "llm" });
-  const result = validateProductConfig(config);
-  assert.ok(result.errors.some(error => error.includes("identifiants de tâches")));
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("identifiants de tâches")));
 });
 
 test("requires scoring profiles to reference an existing scoring task", () => {
   const config = minimalProduct();
   config.scoringProfiles[0].taskId = "missing";
-  const result = validateProductConfig(config);
-  assert.ok(result.errors.some(error => error.includes("tâche de scoring existante")));
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("tâche de scoring existante")));
 });
 
-test("rejects unsafe resource paths", () => {
-  for (const path of ["../secret.txt", "/etc/passwd", "https://example.test/x", "resources/%2e%2e/secret"]) {
+test("rejects unsafe resource paths, including encoded separators", () => {
+  for (const path of ["../secret.txt", "/etc/passwd", "https://example.test/x", "resources/%2e%2e/secret", "resources/%2f..%2fsecret"]) {
     assert.equal(isSafeProductResourcePath(path), false, path);
   }
   assert.equal(isSafeProductResourcePath("resources/workflow.json"), true);
+});
+
+test("reports malformed inference.tasks without throwing", () => {
+  const config = minimalProduct();
+  config.inference.tasks = "not-an-array";
+  const result = validateProductConfig(config);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("inference.tasks doit être un tableau")));
+});
+
+test("validates legacy storage source declarations", () => {
+  const config = minimalProduct();
+  config.storage.legacySources = [{ kind: "indexeddb", database: "legacy-db", schemaVersion: 1 }];
+  assert.equal(validateProductConfig(config).valid, true);
+  config.storage.legacySources[0].schemaVersion = 0;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("legacySources")));
 });
 
 test("loads and validates the product config before returning it", async () => {
@@ -88,9 +85,7 @@ test("loads and validates the product config before returning it", async () => {
 
 test("does not return an invalid fetched product config", async () => {
   await assert.rejects(
-    loadProductConfig({
-      fetchImpl: async () => ({ ok: true, json: async () => ({ schemaVersion: 999 }) })
-    }),
+    loadProductConfig({ fetchImpl: async () => ({ ok: true, json: async () => ({ schemaVersion: 999 }) }) }),
     /Configuration produit invalide/
   );
 });
