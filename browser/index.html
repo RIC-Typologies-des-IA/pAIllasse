@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172b4d">
+  <meta name="description" content="Environnement expérimental collaboratif du Laboratoire IA du RIC.">
+  <title>pAIllasse · Laboratoire IA du RIC</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./ric-logo.png">
+  <link rel="apple-touch-icon" href="./ric-logo.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./version.js"></script>
+</head>
+<body>
+  <div id="app" aria-live="polite">
+    <main class="startup-loading">
+      <img src="./ric-logo.png" alt="Logo du RIC" width="74" height="79">
+      <p>Chargement de l'environnement expérimental…</p>
+    </main>
+  </div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

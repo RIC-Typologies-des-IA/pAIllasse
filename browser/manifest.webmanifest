@@ -1,0 +1,20 @@
+{
+  "id": "./",
+  "name": "pAIllasse · Laboratoire IA du RIC",
+  "short_name": "pAIllasse",
+  "description": "Environnement expérimental collaboratif du Laboratoire IA du RIC.",
+  "lang": "fr-FR",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f4f6f9",
+  "theme_color": "#172b4d",
+  "icons": [
+    {
+      "src": "./ric-logo.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

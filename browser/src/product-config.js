@@ -1,0 +1,192 @@
+export const PRODUCT_SCHEMA_VERSION = 1;
+export const PRODUCT_CACHE_NAME = "paillasse-products-v1";
+
+const PRODUCT_ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
+const SEMVER = /^\d+\.\d+\.\d+(?:[+-][0-9A-Za-z.-]+)?$/;
+const INFERENCE_CAPABILITIES = new Set(["llm", "transcription", "scoring"]);
+const SCORING_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
+
+function rejectUnknownKeys(value, allowed, label) {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw new Error(label + " contient une propriété inconnue : " + key);
+  }
+}
+
+function requireObject(value, label) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new TypeError(label + " doit être un objet JSON.");
+  }
+}
+
+function requireString(value, label, { min = 0, max = 10000 } = {}) {
+  if (typeof value !== "string" || value.length < min || value.length > max) {
+    throw new TypeError(label + " doit être une chaîne de " + min + " à " + max + " caractères.");
+  }
+}
+
+function deepFreeze(value) {
+  if (!value || typeof value !== "object" || Object.isFrozen(value)) return value;
+  Object.freeze(value);
+  for (const child of Object.values(value)) deepFreeze(child);
+  return value;
+}
+
+export function validateProductConfiguration(input) {
+  requireObject(input, "La configuration produit");
+  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "workflow", "collaboration"], "La configuration produit");
+  if (input.schemaVersion !== PRODUCT_SCHEMA_VERSION) {
+    throw new Error("Version de schéma produit non prise en charge : " + input.schemaVersion);
+  }
+  requireString(input.id, "id", { min: 3, max: 120 });
+  if (!PRODUCT_ID.test(input.id)) throw new Error("Identifiant produit invalide : " + input.id);
+  requireString(input.version, "version", { min: 5, max: 64 });
+  if (!SEMVER.test(input.version)) throw new Error("Version produit invalide : " + input.version);
+
+  requireObject(input.identity, "identity");
+  rejectUnknownKeys(input.identity, ["title", "subtitle", "description", "locale"], "identity");
+  requireString(input.identity.title, "identity.title", { min: 1, max: 100 });
+  requireString(input.identity.subtitle, "identity.subtitle", { max: 160 });
+  requireString(input.identity.description, "identity.description", { max: 500 });
+  requireString(input.identity.locale, "identity.locale", { min: 2, max: 35 });
+
+  const capabilities = input.capabilities;
+  requireObject(capabilities, "capabilities");
+  rejectUnknownKeys(capabilities, ["inference", "experiments", "workflows", "collaboration", "annotations"], "capabilities");
+  if (!Array.isArray(capabilities.inference)) throw new TypeError("capabilities.inference doit être un tableau.");
+  const seenCapabilities = new Set();
+  for (const capability of capabilities.inference) {
+    if (!INFERENCE_CAPABILITIES.has(capability)) throw new Error("Capacité d'inférence inconnue : " + capability);
+    if (seenCapabilities.has(capability)) throw new Error("Capacité d'inférence dupliquée : " + capability);
+    seenCapabilities.add(capability);
+  }
+  for (const key of ["experiments", "workflows", "collaboration", "annotations"]) {
+    if (typeof capabilities[key] !== "boolean") throw new TypeError("capabilities." + key + " doit être booléen.");
+  }
+
+  if (input.content !== undefined) {
+    requireObject(input.content, "content");
+    rejectUnknownKeys(input.content, ["welcome", "systemPrompt", "documents"], "content");
+    if (input.content.welcome !== undefined) requireString(input.content.welcome, "content.welcome", { max: 10000 });
+    if (input.content.systemPrompt !== undefined) requireString(input.content.systemPrompt, "content.systemPrompt", { max: 2048 });
+    if (input.content.documents !== undefined) {
+      if (!Array.isArray(input.content.documents)) throw new TypeError("content.documents doit être un tableau.");
+      const ids = new Set();
+      for (const document of input.content.documents) {
+        requireObject(document, "content.documents[]");
+        rejectUnknownKeys(document, ["id", "title", "url"], "content.documents[]");
+        requireString(document.id, "content.documents[].id", { min: 1, max: 100 });
+        requireString(document.title, "content.documents[].title", { min: 1, max: 200 });
+        requireString(document.url, "content.documents[].url", { min: 1, max: 2048 });
+        if (ids.has(document.id)) throw new Error("Identifiant de document dupliqué : " + document.id);
+        ids.add(document.id);
+      }
+    }
+  }
+
+  if (input.inference !== undefined) {
+    requireObject(input.inference, "inference");
+    rejectUnknownKeys(input.inference, ["profiles"], "inference");
+    if (input.inference.profiles !== undefined && !Array.isArray(input.inference.profiles)) {
+      throw new TypeError("inference.profiles doit être un tableau.");
+    }
+  }
+
+  if (input.scoring !== undefined) {
+    requireObject(input.scoring, "scoring");
+    rejectUnknownKeys(input.scoring, ["mode", "criteria"], "scoring");
+    if (input.scoring.mode !== undefined && !["single-label", "multilabel"].includes(input.scoring.mode)) {
+      throw new Error("Mode de scoring inconnu : " + input.scoring.mode);
+    }
+    const criteria = input.scoring.criteria ?? [];
+    if (!Array.isArray(criteria)) throw new TypeError("scoring.criteria doit être un tableau.");
+    const ids = new Set();
+    for (const criterion of criteria) {
+      requireObject(criterion, "scoring.criteria[]");
+      rejectUnknownKeys(criterion, ["id", "label", "instructions", "description"], "scoring.criteria[]");
+      requireString(criterion.id, "scoring.criteria[].id", { min: 1, max: 120 });
+      if (!SCORING_ID.test(criterion.id)) throw new Error("Identifiant de critère invalide : " + criterion.id);
+      requireString(criterion.label, "scoring.criteria[].label", { min: 1, max: 120 });
+      requireString(criterion.instructions, "scoring.criteria[].instructions", { min: 1, max: 4000 });
+      if (criterion.description !== undefined) requireString(criterion.description, "scoring.criteria[].description", { max: 1000 });
+      if (ids.has(criterion.id)) throw new Error("Identifiant de critère dupliqué : " + criterion.id);
+      ids.add(criterion.id);
+    }
+  }
+
+  for (const key of ["workflow", "collaboration"]) {
+    if (input[key] !== undefined) requireObject(input[key], key);
+  }
+
+  return deepFreeze(structuredClone(input));
+}
+
+export function resolveProductResourceUrl(reference, descriptorUrl, { allowedOrigins = [] } = {}) {
+  requireString(reference, "Référence de ressource", { min: 1, max: 2048 });
+  const base = new URL(descriptorUrl);
+  const target = new URL(reference, base);
+  if (!["https:", "http:"].includes(target.protocol) || target.username || target.password) {
+    throw new Error("URL de ressource produit non autorisée.");
+  }
+  if (target.origin !== base.origin && !allowedOrigins.includes(target.origin)) {
+    throw new Error("Origine de ressource produit non autorisée : " + target.origin);
+  }
+  return target;
+}
+
+function parseResponse(response, sourceUrl) {
+  return response.text().then(text => {
+    let value;
+    try {
+      value = JSON.parse(text);
+    } catch {
+      throw new Error("La configuration produit n'est pas un JSON valide : " + sourceUrl);
+    }
+    return validateProductConfiguration(value);
+  });
+}
+
+async function readCachedConfiguration(cacheStorage, url) {
+  if (!cacheStorage?.open) return null;
+  const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
+  const response = await cache.match(url.href);
+  if (!response) return null;
+  return parseResponse(response, url.href);
+}
+
+export async function loadProductConfiguration(reference, {
+  baseUrl = globalThis.location?.href || "http://localhost/",
+  fetchImpl = globalThis.fetch,
+  cacheStorage = globalThis.caches,
+  allowedOrigins = []
+} = {}) {
+  if (typeof fetchImpl !== "function") throw new Error("Aucun fournisseur fetch disponible.");
+  const url = new URL(reference, baseUrl);
+  const base = new URL(baseUrl);
+  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("URL de configuration produit non autorisée.");
+  }
+  if (url.origin !== base.origin && !allowedOrigins.includes(url.origin)) {
+    throw new Error("Origine de configuration produit non autorisée : " + url.origin);
+  }
+
+  let response;
+  try {
+    response = await fetchImpl(url.href, { method: "GET", credentials: "omit", cache: "no-store" });
+  } catch (error) {
+    const cached = await readCachedConfiguration(cacheStorage, url);
+    if (cached) return cached;
+    throw new Error("Configuration produit inaccessible et absente du cache : " + (error?.message || String(error)));
+  }
+  if (!response.ok) throw new Error("Chargement de la configuration produit impossible (" + response.status + ").");
+  const cachedResponse = response.clone?.();
+  const configuration = await parseResponse(response, url.href);
+  if (cachedResponse && cacheStorage?.open) {
+    try {
+      const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
+      await cache.put(url.href, cachedResponse);
+    } catch {
+      // Le cache hors ligne améliore la disponibilité, mais ne bloque pas le démarrage.
+    }
+  }
+  return configuration;
+}

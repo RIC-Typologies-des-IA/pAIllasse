@@ -31,4 +31,4 @@ Aucune donnée utilisateur n'est migrée ou supprimée par pAIllasse. Les format
 
 Le socle est une PWA statique, conçue pour être déployable sans serveur applicatif obligatoire. Les capacités collaboratives et les adaptateurs réseau peuvent utiliser des services externes, mais leurs contrats restent indépendants du produit métier.
 
-Les instructions de développement et les commandes de validation seront ajoutées avec le premier squelette exécutable.
+Le premier shell PWA et le chargeur de configuration produit sont dans `browser/`. Voir le [guide du client navigateur](browser/README.md). Les tests se lancent depuis `browser/` avec `npm test` et `npm run check`.
