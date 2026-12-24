@@ -22,13 +22,13 @@ export async function mountDocumentsUI({ productConfig, database, storageAvailab
   const currentDocument = () => documents.find(item => item.id === activeDocumentId) || null;
   const currentContent = item => overrides[item.id] ?? item.content;
 
-  async function persist() {
+  async function persist(nextOverrides = overrides, nextActiveDocumentId = activeDocumentId) {
     if (!writable) throw new Error("Le stockage local est indisponible : les documents sont en lecture seule.");
     await put(database, "settings", {
       id: storageKey,
       productId,
-      overrides,
-      activeDocumentId,
+      overrides: nextOverrides,
+      activeDocumentId: nextActiveDocumentId,
       updatedAt: new Date().toISOString()
     });
   }
@@ -66,12 +66,21 @@ export async function mountDocumentsUI({ productConfig, database, storageAvailab
       event.target.value = activeDocumentId || "";
       return;
     }
-    dirty = false;
-    activeDocumentId = event.target.value || null;
-    render();
+    const nextActiveDocumentId = event.target.value || null;
     if (writable) {
-      try { await persist(); }
-      catch (error) { setStatus(error.message, true); }
+      try {
+        await persist(overrides, nextActiveDocumentId);
+        activeDocumentId = nextActiveDocumentId;
+        dirty = false;
+        render();
+      } catch (error) {
+        event.target.value = activeDocumentId || "";
+        setStatus(error.message, true);
+      }
+    } else {
+      activeDocumentId = nextActiveDocumentId;
+      dirty = false;
+      render();
     }
   });
 
@@ -88,11 +97,13 @@ export async function mountDocumentsUI({ productConfig, database, storageAvailab
       try { JSON.parse(content); }
       catch { setStatus("Le document doit rester un JSON valide.", true); return; }
     }
-    if (content === item.content) delete overrides[item.id];
-    else overrides[item.id] = content;
-    dirty = false;
+    const nextOverrides = { ...overrides };
+    if (content === item.content) delete nextOverrides[item.id];
+    else nextOverrides[item.id] = content;
     try {
-      await persist();
+      await persist(nextOverrides, activeDocumentId);
+      overrides = nextOverrides;
+      dirty = false;
       render();
       setStatus(Object.hasOwn(overrides, item.id)
         ? "Variante locale enregistrée. La ressource du produit n'a pas été modifiée."
@@ -104,10 +115,12 @@ export async function mountDocumentsUI({ productConfig, database, storageAvailab
     const item = currentDocument();
     if (!item || !Object.hasOwn(overrides, item.id)) return;
     if (!window.confirm("Abandonner la variante locale et restaurer la version du produit ?")) return;
-    delete overrides[item.id];
-    dirty = false;
+    const nextOverrides = { ...overrides };
+    delete nextOverrides[item.id];
     try {
-      await persist();
+      await persist(nextOverrides, activeDocumentId);
+      overrides = nextOverrides;
+      dirty = false;
       render();
       setStatus("Version du produit restaurée. La variante locale a été retirée.");
     } catch (error) { setStatus(error.message, true); }
@@ -119,9 +132,11 @@ export async function mountDocumentsUI({ productConfig, database, storageAvailab
       overrides = Object.fromEntries(Object.entries(stored.overrides).filter(([, value]) => typeof value === "string"));
       if (Object.keys(overrides).length !== Object.keys(stored.overrides).length) {
         warning = "Certaines variantes locales sont invalides ; elles ne sont pas écrasées automatiquement.";
+        writable = false;
       }
     } else if (stored?.overrides !== undefined) {
       warning = "Le registre des variantes locales est invalide ; il n'est pas écrasé automatiquement.";
+      writable = false;
     }
     if (documents.some(item => item.id === stored?.activeDocumentId)) activeDocumentId = stored.activeDocumentId;
   }
