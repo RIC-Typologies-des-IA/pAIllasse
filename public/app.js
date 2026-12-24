@@ -8,6 +8,7 @@ import {
 import {
   openProductDatabase, closeProductDatabase, get, put
 } from "./src/storage/indexeddb.js";
+import { mountInferenceUI } from "./inference-ui.js";
 
 const byId = id => document.getElementById(id);
 let productConfig = null;
@@ -135,35 +136,37 @@ function confirmDiscard() {
 
 async function initializePromptLibrary() {
   const productPrompts = await loadProductPrompts(productConfig);
+  let stored = null;
+  if (storageAvailable && database) {
+    try { stored = await get(database, "settings", promptStateKey(productConfig.storage.productId)); }
+    catch (error) {
+      storageAvailable = false;
+      closeProductDatabase(database);
+      database = null;
+      setPromptStatus("Bibliothèque en lecture seule : " + error.message, true);
+    }
+  }
+  const personalPrompts = Array.isArray(stored?.personalPrompts)
+    ? stored.personalPrompts.filter(prompt => prompt && prompt.kind === "personal" && typeof prompt.id === "string")
+    : [];
   try {
-    database = await openProductDatabase({ productId: productConfig.storage.productId });
-    const stored = await get(database, "settings", promptStateKey(productConfig.storage.productId));
-    const personalPrompts = Array.isArray(stored?.personalPrompts)
-      ? stored.personalPrompts.filter(prompt => prompt && prompt.kind === "personal" && typeof prompt.id === "string")
-      : [];
     promptState = createPromptLibraryState({
       prompts: [...productPrompts.prompts, ...personalPrompts],
       profiles: stored?.profiles,
       activeProfileId: stored?.activeProfileId,
       activePromptId: stored?.activePromptId
     });
-    storageAvailable = true;
-    if (!promptState.activePromptId && promptState.prompts.length) {
-      promptState = selectPrompt(promptState, promptState.prompts[0].id);
-    }
-    renderPromptEditor();
-    setPromptStatus(stored
-      ? "Vos profils et variantes locales ont été rechargés."
-      : "Les prompts du produit sont prêts. Vos variantes seront enregistrées localement.");
   } catch (error) {
-    closeProductDatabase(database);
-    database = null;
-    storageAvailable = false;
     promptState = createPromptLibraryState({ prompts: productPrompts.prompts });
-    if (promptState.prompts.length) promptState = selectPrompt(promptState, promptState.prompts[0].id);
-    renderPromptEditor();
-    setPromptStatus("Bibliothèque en lecture seule : " + error.message, true);
+    setPromptStatus("Données locales de prompts invalides : elles sont conservées sans être écrasées. " + error.message, true);
   }
+  if (!promptState.activePromptId && promptState.prompts.length) {
+    promptState = selectPrompt(promptState, promptState.prompts[0].id);
+  }
+  renderPromptEditor();
+  if (!storageAvailable) setPromptStatus("Bibliothèque en lecture seule : le stockage local est indisponible.", true);
+  else if (stored) setPromptStatus("Vos profils et variantes locales ont été rechargés.");
+  else setPromptStatus("Les prompts du produit sont prêts. Vos variantes seront enregistrées localement.");
 }
 
 function bindPromptEvents() {
@@ -294,6 +297,7 @@ async function start() {
   for (const button of document.querySelectorAll("[data-view]")) {
     button.addEventListener("click", () => {
       if (button.dataset.view === "prompts" && !productConfig?.capabilities?.promptLibrary) return;
+      if (button.dataset.view === "inference" && !(productConfig?.inference?.tasks?.length)) return;
       if (promptDirty && !confirmDiscard()) return;
       setView(button.dataset.view);
     });
@@ -305,13 +309,34 @@ async function start() {
     byId("product-name").textContent = productConfig.product.name;
     byId("product-tagline").textContent = productConfig.product.tagline || productConfig.product.description;
     byId("product-description").textContent = productConfig.product.description;
-    byId("prompts-nav").hidden = productConfig.capabilities.promptLibrary !== true;
+    const hasPromptLibrary = productConfig.capabilities.promptLibrary === true;
+    const inferenceTasks = productConfig.inference?.tasks || [];
+    byId("prompts-nav").hidden = !hasPromptLibrary;
+    byId("inference-nav").hidden = inferenceTasks.length === 0;
     document.documentElement.dataset.product = productConfig.product.id;
     setStatus(`Configuration « ${productConfig.product.id} » chargée et validée.`);
 
-    if (productConfig.capabilities.promptLibrary) {
+    if (hasPromptLibrary || inferenceTasks.length) {
+      try {
+        database = await openProductDatabase({ productId: productConfig.storage.productId });
+        storageAvailable = true;
+      } catch (error) {
+        database = null;
+        storageAvailable = false;
+        console.warn("Stockage local indisponible :", error);
+      }
+    }
+    if (hasPromptLibrary) {
       bindPromptEvents();
-      await initializePromptLibrary();
+      try { await initializePromptLibrary(); }
+      catch (error) { setPromptStatus(error.message, true); }
+    }
+    if (inferenceTasks.length) {
+      try { await mountInferenceUI({ productConfig, database, storageAvailable }); }
+      catch (error) {
+        byId("inference-status").textContent = error.message;
+        byId("inference-status").classList.add("error");
+      }
     }
   } catch (error) {
     setStatus(error.message, true);
