@@ -153,6 +153,54 @@ test("uses a deterministic offerer and negotiates one DataChannel per authorized
 });
 
 
+test("forwards durable identity proof and signed grant to the product access policy", async () => {
+  FakePeerConnection.instances = [];
+  const [leftSignal, rightSignal] = createPair();
+  const leftProof = { identityPublicKey: { kty: "EC", crv: "P-256", x: "left", y: "left" }, proof: {}, signature: "left-signature" };
+  const rightProof = { identityPublicKey: { kty: "EC", crv: "P-256", x: "right", y: "right" }, proof: {}, signature: "right-signature" };
+  const leftGrant = { grantId: "left-grant" };
+  const rightGrant = { grantId: "right-grant" };
+  let leftDecisionContext = null;
+  let rightDecisionContext = null;
+  const left = createWebRtcMesh({
+    signaling: leftSignal, projectId: "shared-project",
+    identityProofProvider: async context => {
+      assert.equal(context.signalingSessionId, leftSignal.sessionId);
+      return leftProof;
+    },
+    accessGrant: leftGrant,
+    authorizePeer: async ({ context }) => {
+      leftDecisionContext = context;
+      return { allowed: true, permissions: ["read"] };
+    },
+    RTCPeerConnectionImpl: FakePeerConnection
+  });
+  const right = createWebRtcMesh({
+    signaling: rightSignal, projectId: "shared-project",
+    identityProofProvider: async context => {
+      assert.equal(context.signalingSessionId, rightSignal.sessionId);
+      return rightProof;
+    },
+    accessGrant: rightGrant,
+    authorizePeer: async ({ context }) => {
+      rightDecisionContext = context;
+      return { allowed: true, permissions: ["read"] };
+    },
+    RTCPeerConnectionImpl: FakePeerConnection
+  });
+  try {
+    await Promise.all([left.start(), right.start()]);
+    await waitFor(() => leftDecisionContext?.identityProof && rightDecisionContext?.identityProof);
+    assert.deepEqual(leftDecisionContext.identityProof, rightProof);
+    assert.deepEqual(leftDecisionContext.accessGrant, rightGrant);
+    assert.deepEqual(rightDecisionContext.identityProof, leftProof);
+    assert.deepEqual(rightDecisionContext.accessGrant, leftGrant);
+  } finally {
+    left.close();
+    right.close();
+  }
+});
+
 test("sends the SDP answer without waiting for the remote DataChannel event", async () => {
   FakePeerConnection.instances = [];
   FakePeerConnection.emitDataChannel = false;

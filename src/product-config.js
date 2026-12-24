@@ -82,6 +82,42 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     if (typeof value !== "boolean") errors.push(`capabilities.${key} doit être booléen.`);
   }
 
+  const collaboration = config.collaboration;
+  if (config.capabilities?.collaboration === true && collaboration === undefined) {
+    errors.push("collaboration doit définir la politique d'accès du produit lorsque la capacité est activée.");
+  }
+  if (collaboration !== undefined) {
+    if (!isRecord(collaboration)) {
+      errors.push("collaboration doit être un objet.");
+    } else {
+      const roles = Array.isArray(collaboration.roles) ? collaboration.roles : [];
+      if (!Array.isArray(collaboration.roles) || roles.length === 0) {
+        errors.push("collaboration.roles doit contenir au moins un rôle.");
+      }
+      if (!uniqueBy(roles, "id")) errors.push("Les identifiants de rôles de collaboration doivent être uniques.");
+      for (const [index, role] of roles.entries()) {
+        if (!isRecord(role) || !nonEmpty(role.id) || !/^[a-z0-9][a-z0-9.-]*$/.test(role.id) ||
+            !nonEmpty(role.label) || !Array.isArray(role.permissions) || role.permissions.length === 0 ||
+            role.permissions.some(permission => !nonEmpty(permission) || !/^[a-z][a-z0-9:_-]{0,63}$/.test(permission)) ||
+            new Set(role.permissions).size !== role.permissions.length) {
+          errors.push(`collaboration.roles[${index}] doit définir un id, un label et des permissions uniques.`);
+        }
+      }
+      if (!roles.some(role => role?.id === "owner")) errors.push("collaboration.roles doit définir le rôle owner.");
+      if (!nonEmpty(collaboration.defaultRole) || !roles.some(role => role?.id === collaboration.defaultRole) ||
+          collaboration.defaultRole === "owner") {
+        errors.push("collaboration.defaultRole doit référencer un rôle non propriétaire existant.");
+      }
+      if (collaboration.requireOwnerApproval !== true) {
+        errors.push("La version 1 exige requireOwnerApproval: true ; une invitation ne confère pas les droits du projet.");
+      }
+      if (!Number.isSafeInteger(collaboration.invitationLifetimeSeconds) ||
+          collaboration.invitationLifetimeSeconds < 60 || collaboration.invitationLifetimeSeconds > 2592000) {
+        errors.push("collaboration.invitationLifetimeSeconds doit être compris entre 60 secondes et 30 jours.");
+      }
+    }
+  }
+
   if (config.inference !== undefined && !isRecord(config.inference)) errors.push("inference doit être un objet.");
   const taskValue = config.inference?.tasks ?? [];
   const tasks = Array.isArray(taskValue) ? taskValue : [];

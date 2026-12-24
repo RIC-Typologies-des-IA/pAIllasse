@@ -14,6 +14,7 @@ La configuration ne peut pas exécuter de JavaScript arbitraire. Elle sélection
 - `product` : identifiant stable, nom, nom court, description et texte d'accroche.
 - `presentation` : titres et libellés spécifiques au produit.
 - `capabilities` : capacités activées parmi celles proposées par le runtime.
+- `collaboration` : rôles, permissions, rôle par défaut et durée des invitations ; les rôles sont propres au produit, tandis que le moteur d'accès reste générique. La v1 impose une approbation explicite du propriétaire.
 - `prompts` : bibliothèque de prompts fournis par le produit, chacun associé à une ressource versionnée.\n- `inference.tasks` : tâches déclarées (`llm`, `transcription`, `scoring`, `embedding`, `classification`) ; chaque tâche possède un identifiant stable et peut référencer un profil de scoring.
 - `scoringProfiles` : profils métier indépendants du moteur, avec dimensions, libellés, consignes et bornes.
 - `workflows` : identifiants de workflows et ressources correspondantes.

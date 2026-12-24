@@ -1,74 +1,76 @@
-# Collaboration runtime — première preuve technique
+# Collaboration runtime — première tranche intégrée
 
-Statut : prototype de synchronisation de documents ; pas encore une fonctionnalité de collaboration activable en production.
+Statut : moteur expérimental intégré et testé ; le parcours utilisateur complet n'est pas encore activé dans le produit par défaut.
 
-## Ce qui est livré dans cette tranche
+## Capacités livrées
 
-- Un document Yjs indépendant du domaine, identifié par `projectId` et `resourceId`.
-- Une persistance locale append-only dans le magasin générique `operations` de la base produit pAIllasse.
-- Un protocole binaire versionné pour échanger vecteurs d'état et mises à jour.
-- Un hub capable de synchroniser un document sur plusieurs `RTCDataChannel` déjà ouverts.
-- Un rendez-vous Nostr éphémère, avec sujet HMAC opaque, contenu AES-GCM chiffré et événements signés par une clé de session.
-- La diffusion d'une mise à jour reçue vers les autres pairs, sans renvoi à son émetteur.
-- Des tests unitaires avec canaux simulés et un smoke test Chromium qui établit deux vraies connexions WebRTC locales et vérifie la convergence.
+- Documents Yjs indépendants du domaine, identifiés par `projectId` et `resourceId`.
+- Persistance locale append-only dans le magasin générique `operations` de la base produit pAIllasse.
+- Protocole binaire versionné pour échanger vecteurs d'état et mises à jour.
+- Hub de synchronisation d'un document sur plusieurs `RTCDataChannel`.
+- Rendez-vous Nostr éphémère : sujet HMAC opaque, contenu AES-GCM chiffré, événements signés par une clé de session éphémère.
+- Négociation WebRTC : offreur déterministe, offres/réponses SDP et candidats ICE ciblés via Nostr.
+- Raccordement du DataChannel à sa réception. Le répondeur envoie sa réponse SDP sans attendre l'événement `datachannel`, qui peut dépendre de la poursuite de la négociation SCTP.
+- Identités ECDSA P-256 durables pour le propriétaire d'un projet et les participants.
+- Preuve de session signée qui lie l'identité durable à l'identifiant du projet, à la clé Nostr éphémère et à l'identifiant de session.
+- Grants d'accès signés par la clé propriétaire, limités aux rôles et permissions déclarés dans la configuration du produit.
+- Révocations signées, conservées comme opérations append-only.
+- Contrôle d'accès explicite avant création d'une connexion pair-à-pair ; le moteur refuse les pairs par défaut.
 
-Yjs est utilisé comme candidat de prototype, pas encore comme décision irréversible pour tous les modèles métier. Ses mises à jour sont conçues pour être appliquées dans des ordres différents et plusieurs fois ; le prototype vérifie ces propriétés dans notre propre transport.
+## Identité et contrôle d'accès
 
-## Formats persistés
+Le runtime utilise deux niveaux de clés :
 
-Chaque mise à jour locale est un enregistrement indépendant :
+1. Une identité propriétaire par projet, dont la clé publique constitue la racine de confiance du projet.
+2. Une identité participante locale, persistante dans le profil navigateur.
 
-```json
-{
-  "opId": "UUID",
-  "projectId": "identifiant-projet",
-  "resourceId": "identifiant-ressource",
-  "type": "yjs.document.update",
-  "schemaVersion": 1,
-  "payload": "Uint8Array",
-  "createdAt": "date informative"
-}
-```
+Les clés privées sont conservées sous forme de JWK chiffrés par le coffre de credentials AES-GCM déjà présent dans pAIllasse. Elles sont réimportées en clés ECDSA non exportables pour les opérations de signature. Les enregistrements d'identité ne contiennent pas de clé privée en clair.
 
-Le magasin IndexedDB `operations` est déjà namespacé par produit. Les mises à jour sont ajoutées, jamais remplacées. À l'ouverture, le document ne rejoue que les enregistrements correspondant exactement au projet, à la ressource, au type et à la version attendus.
+Une preuve de session est signée et liée à :
+- l'identifiant durable du projet ;
+- la clé publique Nostr éphémère de la session ;
+- l'identifiant de session Nostr ;
+- un nonce et un horodatage.
 
-Ce format est nouveau et ne réécrit aucune donnée historique. Il n'y a pas de conversion de `icare-browser`, des tours ICARE, du laboratoire ou des exports.
+Le propriétaire émet des grants qui associent une identité participante à un rôle et à un sous-ensemble des permissions de ce rôle. Les rôles et permissions sont déclarés dans `collaboration.roles` du manifeste produit. Le rôle `owner` correspond à la clé racine du projet et ne peut pas être accordé par un grant ordinaire.
+
+Le callback `authorizePeer` reçoit la preuve et le grant. Il vérifie la signature, le projet, la session, le rôle et les révocations connues avant d'autoriser la création de la connexion WebRTC. Le secret d'invitation Nostr ne vaut jamais adhésion au projet.
+
+## Données persistées et compatibilité
+
+Aucune version de schéma IndexedDB n'est modifiée :
+
+- les identités sont ajoutées au magasin existant `settings` ;
+- les clés privées chiffrées utilisent le coffre de credentials existant ;
+- les grants et révocations sont ajoutés au magasin existant `operations` ;
+- les mises à jour Yjs restent des opérations distinctes.
+
+Les identifiants d'opération sont déterministes pour les grants et les insertions sont idempotentes. Les données existantes ne sont ni converties, ni remplacées, ni supprimées. Les nouveaux enregistrements sont additifs.
 
 ## Transport
 
-`createPeerSyncHub` accepte des canaux de données déjà négociés. Il ne crée pas la connexion réseau. Il exige explicitement les droits locaux et un callback `authorizePeer` qui valide chaque pair ; sans décision positive, l'accès est refusé. Les droits `read` et `write` sont distincts. Un participant local en lecture seule peut demander et recevoir les mises à jour, mais ne peut ni émettre ses propres changements ni répondre à une demande de synchronisation d’un autre pair. `revokePeer` ferme le canal et retire le pair du hub.
+Nostr transporte uniquement les messages de rendez-vous et de signalisation (`hello`, `offer`, `answer`, `ice`, `bye`). Les preuves d'identité et grants sont inclus dans les messages de contrôle chiffrés ; aucun document, opération CRDT ou contenu métier n'est publié aux relais.
 
-Le propriétaire du client doit attacher le hub dès la création ou la réception du DataChannel, avant son événement `open`, afin que les deux côtés soient prêts pour l'échange initial des vecteurs d'état.
+Les documents, commentaires et contenus métier passent par les WebRTC DataChannels. `createPeerSyncHub` conserve un contrôle distinct des droits locaux `read` et `write`. Un participant en lecture seule peut recevoir les mises à jour, mais ne peut pas émettre ses propres changements.
 
-Le protocole v1 utilise deux types de trames :
-- `1` : vecteur d'état Yjs ; le pair répond avec les éléments manquants ;
-- `2` : mise à jour Yjs ; elle est appliquée localement puis diffusée aux autres pairs.
+## Limites avant activation produit
 
-Les trames sont binaires, versionnées et plafonnées à 8 Mio. Un message invalide ferme le canal concerné et remonte une erreur au propriétaire du hub.
+La capacité reste désactivée dans `public/product.json` tant que les éléments suivants ne sont pas terminés :
 
-Le module Nostr transporte uniquement les messages de signalisation (`hello`, `offer`, `answer`, `ice`, `bye`). Il ne transporte aucun document, opération CRDT ou contenu métier. Le secret d'invitation ouvre le rendez-vous, pas les droits du projet.
+- création, lecture, renouvellement, expiration et révocation des liens d'invitation ;
+- export, sauvegarde et restauration des identités pour éviter une dépendance à un seul profil navigateur ;
+- propagation fiable des grants et révocations aux répliques hors ligne ; une révocation locale n'est effective chez les autres pairs qu'après sa réception ;
+- interopérabilité avec des relais Nostr publics et connexions entre réseaux différents ;
+- configuration et validation de serveurs STUN/TURN ;
+- présence, curseurs, sélections et voix ;
+- adaptateur qui relie les documents collaboratifs aux objets métier d'un produit spécialisé.
 
-## Ce qui n'est pas encore livré
+Le smoke test Chromium utilise un relais Nostr simulé, mais de vrais événements Nostr signés/chiffrés, de vraies `RTCPeerConnection`, de vrais DataChannels et deux documents Yjs. Il valide le protocole local de bout en bout, pas l'interopérabilité Internet ni le fonctionnement TURN.
 
-Cette tranche ne fournit pas encore :
-
-- la négociation des offres/réponses SDP et des candidats ICE ;
-- le gestionnaire qui transforme les messages SDP/ICE en connexions WebRTC négociées ;
-- le format utilisateur des liens d'invitation, leur renouvellement, leur expiration et leur révocation ;
-- le fournisseur d'identité des participants et les politiques métier ; le moteur de transport exige toutefois déjà une décision d'accès explicite et une révocation technique ;
-- la présence, les curseurs, les sélections ou la voix ;
-- les serveurs STUN/TURN de production ;
-- la fédération entre organisations ;
-- l'adaptateur qui relie les documents collaboratifs aux objets métier ICARE.
-
-Le manifeste produit ne doit donc pas activer `capabilities.collaboration` à ce stade. Le bundle technique est construit et testé, mais l'interface et le parcours d'accès attendent les étapes suivantes.
-
-## Vérifications
+## Vérifications CI
 
 La CI doit :
-1. exécuter les tests de persistance et de convergence ;
-2. construire le bundle navigateur avec Yjs embarqué ;
-3. vérifier que le bundle est précaché par le Service Worker ;
-4. exécuter le smoke test Chromium avec deux `RTCPeerConnection` locales, sans relais externe.
-
-Le test WebRTC prouve le transport DataChannel dans le navigateur. Il ne prouve pas la signalisation Nostr, les connexions inter-réseaux, le fonctionnement TURN ni la sécurité d'une invitation.
+1. exécuter les tests d'identité, de grants, de révocation et de synchronisation ;
+2. construire le bundle navigateur avec Yjs et Nostr Tools embarqués ;
+3. vérifier le précache du bundle par le Service Worker ;
+4. exécuter le smoke test Chromium avec deux pairs locaux et des modifications concurrentes.

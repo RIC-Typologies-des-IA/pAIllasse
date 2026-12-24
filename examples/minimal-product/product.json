@@ -81,5 +81,40 @@
       "category": "Example",
       "editable": true
     }
-  ]
+  ],
+  "collaboration": {
+    "roles": [
+      {
+        "id": "owner",
+        "label": "Owner",
+        "permissions": [
+          "read",
+          "write",
+          "comment",
+          "invite",
+          "manage_members",
+          "manage_project"
+        ]
+      },
+      {
+        "id": "editor",
+        "label": "Editor",
+        "permissions": [
+          "read",
+          "write",
+          "comment"
+        ]
+      },
+      {
+        "id": "viewer",
+        "label": "Viewer",
+        "permissions": [
+          "read"
+        ]
+      }
+    ],
+    "defaultRole": "viewer",
+    "requireOwnerApproval": true,
+    "invitationLifetimeSeconds": 86400
+  }
 }

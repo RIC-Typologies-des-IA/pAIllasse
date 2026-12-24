@@ -32,11 +32,51 @@ test("publishes a parseable JSON Schema for product manifests", async () => {
   assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
   assert.ok(schema.required.includes("schemaVersion"));
   assert.ok(schema.properties.scoringProfiles);
+  assert.ok(schema.properties.collaboration);
 });
 
 test("validates the actual pAIllasse default product descriptor", async () => {
   const config = JSON.parse(await readFile(new URL("../public/product.json", import.meta.url), "utf8"));
   assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+});
+
+
+const collaborationPolicy = () => ({
+  roles: [
+    { id: "owner", label: "Owner", permissions: ["read", "write", "manage_members"] },
+    { id: "editor", label: "Editor", permissions: ["read", "write"] },
+    { id: "viewer", label: "Viewer", permissions: ["read"] }
+  ],
+  defaultRole: "viewer",
+  requireOwnerApproval: true,
+  invitationLifetimeSeconds: 86400
+});
+
+test("validates product-configured collaboration roles and owner approval", () => {
+  const config = minimalProduct();
+  config.capabilities.collaboration = true;
+  config.collaboration = collaborationPolicy();
+  assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+
+  config.collaboration.defaultRole = "owner";
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("defaultRole")));
+  config.collaboration = collaborationPolicy();
+  config.collaboration.roles[1].permissions.push("read");
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("permissions uniques")));
+  config.collaboration = collaborationPolicy();
+  config.collaboration.requireOwnerApproval = false;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("requireOwnerApproval")));
+});
+
+test("requires a policy when enabled and permits a dormant policy when disabled", () => {
+  const config = minimalProduct();
+  config.capabilities.collaboration = true;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("collaboration doit définir")));
+  config.capabilities.collaboration = false;
+  config.collaboration = collaborationPolicy();
+  assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+  config.collaboration.roles[0].permissions = [];
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("permissions uniques")));
 });
 
 test("validates and enforces the declared runtime version range", () => {

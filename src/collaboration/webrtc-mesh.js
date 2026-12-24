@@ -148,7 +148,9 @@ export function createWebRtcMesh({
           context: {
             source: "nostr-signaling",
             messageType: envelope.type,
-            signalingSessionId: envelope.sessionId
+            signalingSessionId: envelope.sessionId,
+            identityProof: envelope.payload?.identityProof ?? null,
+            accessGrant: envelope.payload?.accessGrant ?? null
           }
         });
       } catch (error) {
@@ -332,7 +334,9 @@ export function createWebRtcMesh({
       await pc.setLocalDescription(offer);
       const sent = await sendSignal("offer", {
         connectionId: peer.connectionId,
-        description: serializeDescription(pc.localDescription)
+        description: serializeDescription(pc.localDescription),
+        identityProof: localIdentityProof,
+        accessGrant: localAccessGrant
       }, peer.peerId);
       if (!sent) throw new Error("Impossible de publier l'offre WebRTC.");
       peer.localDescriptionSent = true;
@@ -435,12 +439,18 @@ export function createWebRtcMesh({
     const peerId = envelope.from;
     const payload = envelope.payload;
     if (!validConnectionId(payload?.connectionId) || !validCandidate(payload?.candidate)) return;
-    const peer = await ensurePeer(peerId, envelope);
-    if (!peer) return;
+    const peer = peers.get(peerId);
+    if (!peer) {
+      queueCandidate(peerId, payload.connectionId, payload.candidate);
+      return;
+    }
     if (peer.connectionId && peer.connectionId !== payload.connectionId) return;
-    if (!peer.connectionId || !peer.pc || !peer.remoteDescriptionSet) {
-      if (peer.connectionId) peer.pendingRemoteCandidates.push(payload.candidate);
-      else queueCandidate(peerId, payload.connectionId, payload.candidate);
+    if (!peer.connectionId) {
+      queueCandidate(peerId, payload.connectionId, payload.candidate);
+      return;
+    }
+    if (!peer.pc || !peer.remoteDescriptionSet) {
+      peer.pendingRemoteCandidates.push(payload.candidate);
       return;
     }
     try { await peer.pc.addIceCandidate(payload.candidate); }
@@ -483,6 +493,17 @@ export function createWebRtcMesh({
     async start() {
       if (closed) throw new Error("Le maillage WebRTC est fermé.");
       if (started) return;
+      if (identityProofProvider) {
+        localIdentityProof = await identityProofProvider({
+          projectId,
+          sessionPublicKey: localPeerId,
+          signalingSessionId: signaling.sessionId
+        });
+        if (!localIdentityProof?.signature || !localIdentityProof?.identityPublicKey) {
+          throw new Error("Preuve d’identité signée absente.");
+        }
+      }
+      localAccessGrant = typeof accessGrant === "function" ? await accessGrant() : accessGrant;
       unsubscribe = signaling.subscribe(listener => handleMessage(listener));
       started = true;
       helloTimer = setInterval(() => { void sendHello().catch(error => report(error)); }, helloIntervalMs);

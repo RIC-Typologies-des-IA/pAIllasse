@@ -20,11 +20,11 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 - Shell PWA configurable, avec bibliothèque de documents produit et variantes locales non destructives, bibliothèque de prompts, profils et comparaison de variantes.
 - Adaptateurs d'inférence LLM et transcription, moteur de workflows et primitives d'expérimentation.
 - Ancres de commentaires et opérations textuelles avec contrôle de version.
-- Prototype de documents Yjs persistés localement et synchronisés par `RTCDataChannel` ; rendez-vous Nostr éphémère et chiffré, sans activation produit tant que l'identité, les invitations et les grants ne sont pas finalisés.
+- Prototype de collaboration : documents Yjs persistés localement, rendez-vous Nostr chiffré, négociation WebRTC SDP/ICE, DataChannels, identité ECDSA durable et grants de rôle signés par le propriétaire.
 - Stockage IndexedDB namespacé par produit et coffre de credentials AES-GCM.
 - Validation de configuration, schéma JSON et précache des ressources produit.
 
-Le prototype de transport collaboratif n'active pas encore `capabilities.collaboration` dans un produit : la découverte, les invitations, l'identité des participants, les autorisations et la présence ne sont pas encore livrées.
+Le moteur et le contrôle d'accès collaboratifs sont intégrés, mais `capabilities.collaboration` reste désactivée dans le produit par défaut. Le parcours d'invitation, la récupération multi-appareil des identités, la propagation des révocations et la validation sur des relais/STUN/TURN publics restent à finaliser avant activation.
 
 ## Hors du socle
 
@@ -41,6 +41,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 - [Configuration des moteurs d'inférence et scoring générique](docs/inference-configuration.md)
 - [Prototype du runtime de collaboration](docs/collaboration-runtime.md)
 - [ADR 0002 — Rendez-vous Nostr et transport WebRTC](docs/adr/0002-nostr-rendezvous-webrtc.md)
+- [ADR 0003 — Identité durable et grants d'accès signés](docs/adr/0003-project-identity-and-access-grants.md)
 
 L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 

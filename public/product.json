@@ -15,7 +15,8 @@
     "promptLibrary": true,
     "transcription": true,
     "scoring": true,
-    "documents": true
+    "documents": true,
+    "collaboration": false
   },
   "inference": {
     "tasks": [
@@ -91,5 +92,48 @@
       "impact": "Aide à comprendre les espaces et les limites fonctionnelles du socle.",
       "editable": true
     }
-  ]
+  ],
+  "collaboration": {
+    "roles": [
+      {
+        "id": "owner",
+        "label": "Propriétaire",
+        "permissions": [
+          "read",
+          "write",
+          "comment",
+          "invite",
+          "manage_members",
+          "manage_project"
+        ]
+      },
+      {
+        "id": "editor",
+        "label": "Éditeur",
+        "permissions": [
+          "read",
+          "write",
+          "comment"
+        ]
+      },
+      {
+        "id": "reviewer",
+        "label": "Relecteur",
+        "permissions": [
+          "read",
+          "comment"
+        ]
+      },
+      {
+        "id": "viewer",
+        "label": "Lecteur",
+        "permissions": [
+          "read"
+        ]
+      }
+    ],
+    "defaultRole": "viewer",
+    "requireOwnerApproval": true,
+    "invitationLifetimeSeconds": 86400
+  }
 }
