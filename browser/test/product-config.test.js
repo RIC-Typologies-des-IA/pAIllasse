@@ -86,6 +86,10 @@ test("validates task-specific provider profiles without accepting embedded secre
   const remoteHttp = product();
   remoteHttp.inference = { profiles: [{ ...valid.inference.profiles[0], baseUrl: "http://api.example/v1" }] };
   assert.throws(() => validateProductConfiguration(remoteHttp), /Endpoint de profil non autorisé/);
+
+  const querySecret = product();
+  querySecret.inference = { profiles: [{ ...valid.inference.profiles[0], baseUrl: "https://api.example/v1?token=secret" }] };
+  assert.throws(() => validateProductConfiguration(querySecret), /Endpoint de profil non autorisé/);
 });
 
 test("rejects unknown descriptor properties", () => {
