@@ -68,7 +68,7 @@ Le socle reçoit une liste de critères fournie par le produit :
 
 Le nombre de critères est libre. Les identifiants sont stables et uniques. Le socle ne réserve aucun identifiant, n'impose aucun nombre de dimensions et ne connaît pas les cinq dimensions ICARE.
 
-La réponse normalisée contient un score numérique entre 0 et 1 pour chaque identifiant de critère. Un score manquant, non numérique ou hors intervalle est rejeté. Le socle ne calcule pas la signification métier du score.
+Chaque critère peut déclarer un type de valeur (`number`, `boolean` ou `category`). Un critère numérique peut déclarer ses propres bornes (`scale.min`, `scale.max`) ; sans bornes, toute valeur numérique finie est acceptée. Un critère catégoriel déclare ses valeurs autorisées. Les valeurs manquantes ou incompatibles avec le type et l'échelle sont rejetées. Le socle ne calcule pas la signification métier du score.
 
 Assistant ICARE fournira ses cinq dimensions et leurs consignes dans son descripteur produit. Un autre laboratoire pourra fournir un ensemble entièrement différent.
 
