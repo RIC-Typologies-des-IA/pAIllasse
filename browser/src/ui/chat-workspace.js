@@ -178,6 +178,25 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     profileSelect.value = activeProfileId;
   }
 
+  function effectivePromptId() {
+    return activeConversation?.promptOverride ?? workspaceState.activePromptId ?? null;
+  }
+
+  function refreshPromptSelect() {
+    promptSelect.replaceChildren();
+    const fallbackLabel = product.content?.systemPrompt ? "Prompt système du produit" : "Aucun prompt";
+    const fallback = element("option", "", fallbackLabel);
+    fallback.value = "";
+    promptSelect.append(fallback);
+    for (const prompt of chatPrompts()) {
+      const option = element("option", "", (prompt.name || prompt.id) + (prompt.kind === "builtin" ? " · produit" : " · personnel"));
+      option.value = prompt.id;
+      promptSelect.append(option);
+    }
+    const selected = effectivePromptId();
+    promptSelect.value = chatPrompts().some(prompt => prompt.id === selected) ? selected : "";
+  }
+
   function renderMessages() {
     messageList.replaceChildren();
     if (!messages.length) {
@@ -207,6 +226,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     messages = await listConversationMessages(database, productId, id, { actorId });
     title.textContent = conversation.title || "Nouvelle conversation";
     refreshProfileSelect();
+    refreshPromptSelect();
     renderMessages();
     await refreshConversations();
     textarea.focus();
@@ -221,7 +241,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     const profile = profiles.find(item => item.id === activeProfileId) || profiles[0];
     const conversation = await createConversationRecord(database, {
       productId, scope: "personal", visibility: "private",
-      inferenceOverride: { kind: "provider", id: profile.id, model: profile.model }
+      inferenceOverride: { kind: "provider", id: profile.id, model: profile.model },
+      promptOverride: workspaceState.activePromptId
     }, { actorId, policy });
     await openConversation(conversation.id);
   }
