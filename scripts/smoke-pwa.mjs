@@ -105,6 +105,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#block-document-status")?.textContent.includes("Aucun document personnel"));
 
   await page.locator("#block-document-new").click();
+  await page.waitForFunction(() => document.querySelector("#block-document-status")?.textContent.includes("Document personnel créé localement"));
   await page.locator("#block-document-title").fill("Compte rendu de test");
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   await page.locator('[data-add-block="heading"]').click();
