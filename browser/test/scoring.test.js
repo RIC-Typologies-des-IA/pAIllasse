@@ -42,7 +42,7 @@ test("scores model output through the generic inference registry", async () => {
     scoringProfile,
     text: "Réponse évaluée."
   });
-  assert.equal(request.providerId, "mock-llm");
+  assert.equal(request.profile.provider, "mock-llm");
   assert.equal(request.payload.temperature, 0);
   assert.equal(request.payload.messages[1].content, "Réponse évaluée.");
   assert.deepEqual(result.scores, { clarity: 0.8, supported: true, category: "good" });
