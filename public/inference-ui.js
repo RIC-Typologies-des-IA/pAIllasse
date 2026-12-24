@@ -316,12 +316,12 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       remove.disabled = !writable;
       remove.addEventListener("click", async () => {
         if (!window.confirm("Retirer cette Gateway et ses routes associées ?")) return;
-        config = createInferenceConfiguration(config);
-        config.gateways = config.gateways.filter(item => item.id !== gateway.id);
-        for (const [taskId, route] of Object.entries(config.routes)) {
-          if (route.kind === "gateway" && route.gatewayId === gateway.id) delete config.routes[taskId];
+        const next = createInferenceConfiguration(config);
+        next.gateways = next.gateways.filter(item => item.id !== gateway.id);
+        for (const [taskId, route] of Object.entries(next.routes)) {
+          if (route.kind === "gateway" && route.gatewayId === gateway.id) delete next.routes[taskId];
         }
-        try { await persist(); render(); setStatus("Gateway retirée."); }
+        try { await persist(next); config = next; render(); setStatus("Gateway retirée."); }
         catch (error) { setStatus(error.message, true); }
       });
       actions.append(remove);
