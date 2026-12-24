@@ -5,7 +5,7 @@ import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import {
   createConversation, resolveConversationPolicy, assertConversationCreationAllowed,
   createConversationRecord, appendConversationMessage, listConversationMessages,
-  listConversations, canReadConversation, canWriteConversation, updateConversationInference
+  listConversations, canReadConversation, canWriteConversation, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
 } from "../src/chat/conversations.js";
 
 const productId = "org.ric.chat";
@@ -36,6 +36,17 @@ test("validates per-conversation provider overrides without accepting credential
     inferenceOverride: { kind: "provider", id: "local-provider", model: "model-a" }
   });
   assert.deepEqual(conversation.inferenceOverride, { kind: "provider", id: "local-provider", model: "model-a" });
+  assert.equal(conversation.schemaVersion, 2);
+  assert.equal(conversation.promptOverride, null);
+  assert.equal(createConversation({
+    productId, ownerId: "alice", scope: "personal", visibility: "private", promptOverride: "prompt-default"
+  }).promptOverride, "prompt-default");
+  assert.equal(createConversation({
+    productId, ownerId: "alice", scope: "personal", visibility: "private", promptOverride: PRODUCT_PROMPT_OVERRIDE
+  }).promptOverride, PRODUCT_PROMPT_OVERRIDE);
+  assert.throws(() => createConversation({
+    productId, ownerId: "alice", scope: "personal", visibility: "private", promptOverride: "bad prompt id"
+  }), /Surcharge de prompt/);
   assert.throws(() => createConversation({
     productId, ownerId: "alice", scope: "personal", visibility: "private",
     inferenceOverride: { kind: "provider", id: "local-provider", model: "model-a", apiKey: "secret" }
@@ -88,6 +99,22 @@ test("stores per-conversation route overrides and restricts changes to writers",
     }, { actorId: "alice" });
     assert.deepEqual(updated.inferenceOverride, { kind: "gateway", id: "shared-gateway", model: "model-b" });
     await assert.rejects(() => updateConversationInference(db, productId, conversation.id, null, { actorId: "bob" }), /droit de modifier/);
+  });
+});
+
+test("stores per-conversation prompt selection and restricts changes to writers", async () => {
+  await withDatabase(async db => {
+    const conversation = await createConversationRecord(db, {
+      id: "prompt-chat", productId, scope: "personal", visibility: "private",
+      promptOverride: "prompt-initial"
+    }, { actorId: "alice", policy });
+    const updated = await updateConversationPrompt(db, productId, conversation.id, "prompt-alternate", { actorId: "alice" });
+    assert.equal(updated.promptOverride, "prompt-alternate");
+    assert.equal(updated.schemaVersion, 2);
+    assert.equal((await listConversations(db, productId, { actorId: "alice" }))[0].promptOverride, "prompt-alternate");
+    const reset = await updateConversationPrompt(db, productId, conversation.id, PRODUCT_PROMPT_OVERRIDE, { actorId: "alice" });
+    assert.equal(reset.promptOverride, PRODUCT_PROMPT_OVERRIDE);
+    await assert.rejects(() => updateConversationPrompt(db, productId, conversation.id, null, { actorId: "bob" }), /droit de modifier/);
   });
 });
 

@@ -7,8 +7,12 @@ import {
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
-  listConversationMessages, updateConversationInference
+  listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
 } from "../chat/conversations.js";
+import {
+  loadWorkspace, saveWorkspace, mergeProductPrompts, selectPrompt,
+  createPrompt, updatePromptContent, renamePrompt, deletePrompt
+} from "../workspace/engine.js";
 import {
   getConversation, putConversation, putConversationMessage
 } from "../storage/indexeddb.js";
@@ -57,6 +61,13 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     allowedScopes: ["personal"],
     allowedVisibilities: { personal: ["private"] }
   };
+  let workspaceState = await loadWorkspace(database, productId);
+  workspaceState = mergeProductPrompts(workspaceState, product.prompts);
+  const chatPrompts = () => workspaceState.promptLibrary.filter(prompt => prompt.task !== "scoring");
+  if (workspaceState.activePromptId && !chatPrompts().some(prompt => prompt.id === workspaceState.activePromptId)) {
+    workspaceState = { ...workspaceState, activePromptId: chatPrompts()[0]?.id || null };
+  }
+  workspaceState = await saveWorkspace(database, productId, null, workspaceState);
   let profiles = await loadInferenceProfiles(database, product);
   let conversations = await listConversations(database, productId, { actorId });
   let activeConversation = null;
@@ -74,10 +85,13 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const mainHeader = element("div", "chat-main-header");
   const title = element("h1", "chat-title", "Nouvelle conversation");
   const headerActions = element("div", "chat-header-actions");
+  const promptSelect = element("select", "chat-prompt-select");
+  promptSelect.setAttribute("aria-label", "Prompt de cette conversation");
+  const promptSettingsButton = button("Prompts", "button button-secondary", () => openPromptSettings());
   const profileSelect = element("select", "chat-profile-select");
   profileSelect.setAttribute("aria-label", "Moteur et modèle de cette conversation");
   const configureButton = button("Moteurs", "button button-secondary", () => openProviderSettings());
-  headerActions.append(profileSelect, configureButton);
+  headerActions.append(promptSelect, promptSettingsButton, profileSelect, configureButton);
   mainHeader.append(title, headerActions);
   const messageList = element("div", "chat-messages");
   messageList.setAttribute("aria-live", "polite");
@@ -164,6 +178,30 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     profileSelect.value = activeProfileId;
   }
 
+  function effectivePromptSelection() {
+    return activeConversation?.promptOverride ?? workspaceState.activePromptId ?? PRODUCT_PROMPT_OVERRIDE;
+  }
+
+  function effectivePromptId() {
+    const selection = effectivePromptSelection();
+    return selection === PRODUCT_PROMPT_OVERRIDE ? null : selection;
+  }
+
+  function refreshPromptSelect() {
+    promptSelect.replaceChildren();
+    const fallbackLabel = product.content?.systemPrompt ? "Prompt système du produit" : "Aucun prompt";
+    const fallback = element("option", "", fallbackLabel);
+    fallback.value = PRODUCT_PROMPT_OVERRIDE;
+    promptSelect.append(fallback);
+    for (const prompt of chatPrompts()) {
+      const option = element("option", "", (prompt.name || prompt.id) + (prompt.kind === "builtin" ? " · produit" : " · personnel"));
+      option.value = prompt.id;
+      promptSelect.append(option);
+    }
+    const selected = effectivePromptSelection();
+    promptSelect.value = selected === PRODUCT_PROMPT_OVERRIDE || chatPrompts().some(prompt => prompt.id === selected) ? selected : PRODUCT_PROMPT_OVERRIDE;
+  }
+
   function renderMessages() {
     messageList.replaceChildren();
     if (!messages.length) {
@@ -193,6 +231,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     messages = await listConversationMessages(database, productId, id, { actorId });
     title.textContent = conversation.title || "Nouvelle conversation";
     refreshProfileSelect();
+    refreshPromptSelect();
     renderMessages();
     await refreshConversations();
     textarea.focus();
@@ -207,7 +246,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     const profile = profiles.find(item => item.id === activeProfileId) || profiles[0];
     const conversation = await createConversationRecord(database, {
       productId, scope: "personal", visibility: "private",
-      inferenceOverride: { kind: "provider", id: profile.id, model: profile.model }
+      inferenceOverride: { kind: "provider", id: profile.id, model: profile.model },
+      promptOverride: workspaceState.activePromptId
     }, { actorId, policy });
     await openConversation(conversation.id);
   }
@@ -254,7 +294,9 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       await refreshConversations();
       const credential = await credentialForProfile(database, productId, profile);
       const requestMessages = [];
-      if (product.content?.systemPrompt) requestMessages.push({ role: "system", content: product.content.systemPrompt });
+      const activePrompt = workspaceState.promptLibrary.find(prompt => prompt.id === effectivePromptId() && prompt.task !== "scoring");
+      const systemPrompt = activePrompt ? activePrompt.content : product.content?.systemPrompt;
+      if (systemPrompt) requestMessages.push({ role: "system", content: systemPrompt });
       for (const message of history) {
         if (["user", "assistant"].includes(message.role) && message.status === "complete") {
           requestMessages.push({ role: message.role, content: message.content });
@@ -293,6 +335,143 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     }
     setStatus("");
   });
+
+  promptSelect.addEventListener("change", async () => {
+    const promptId = promptSelect.value === PRODUCT_PROMPT_OVERRIDE ? PRODUCT_PROMPT_OVERRIDE : (promptSelect.value || null);
+    if (activeConversation) {
+      activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, promptId, { actorId });
+    } else {
+      workspaceState = await saveWorkspace(database, productId, null, {
+        ...workspaceState, activePromptId: promptId === PRODUCT_PROMPT_OVERRIDE ? null : promptId
+      });
+    }
+    refreshPromptSelect();
+    setStatus("");
+  });
+
+  async function openPromptSettings() {
+    const dialog = element("dialog", "prompt-dialog");
+    const form = element("form", "prompt-form");
+    form.method = "dialog";
+    form.append(element("h2", "", "Bibliothèque de prompts"));
+    const chooser = element("select");
+    const nameInput = element("input");
+    nameInput.type = "text";
+    nameInput.maxLength = 160;
+    const descriptionInput = element("input");
+    descriptionInput.type = "text";
+    descriptionInput.maxLength = 1000;
+    const contentInput = element("textarea");
+    contentInput.rows = 12;
+    contentInput.maxLength = 50000;
+    const feedback = element("p", "dialog-feedback");
+    const newButton = button("+ Nouveau prompt", "button button-secondary button-small");
+    const deleteButton = button("Supprimer", "button button-danger");
+    const closeButton = button("Fermer", "button button-secondary", () => dialog.close());
+    const saveButton = element("button", "button button-primary", "Enregistrer le prompt");
+    saveButton.type = "submit";
+    const actions = element("div", "dialog-actions");
+    actions.append(newButton, deleteButton, closeButton, saveButton);
+    form.append(
+      field("Prompt", chooser),
+      field("Nom", nameInput),
+      field("Description", descriptionInput),
+      field("Instructions système", contentInput),
+      feedback,
+      actions
+    );
+    dialog.append(form);
+    document.body.append(dialog);
+
+    let selectedPrompt = null;
+    let creating = false;
+
+    function refreshChooser() {
+      chooser.replaceChildren();
+      const placeholder = element("option", "", "Sélectionner un prompt");
+      placeholder.value = "";
+      chooser.append(placeholder);
+      for (const prompt of workspaceState.promptLibrary) {
+        const option = element("option", "", (prompt.name || prompt.id) + (prompt.kind === "builtin" ? " · produit" : " · personnel"));
+        option.value = prompt.id;
+        chooser.append(option);
+      }
+    }
+
+    function populate(id) {
+      selectedPrompt = workspaceState.promptLibrary.find(prompt => prompt.id === id) || null;
+      creating = !selectedPrompt;
+      nameInput.value = selectedPrompt?.name || "";
+      descriptionInput.value = selectedPrompt?.description || "";
+      contentInput.value = selectedPrompt?.content || "";
+      const editable = creating || selectedPrompt?.kind === "personal";
+      nameInput.disabled = !editable;
+      descriptionInput.disabled = !editable;
+      contentInput.disabled = !editable;
+      deleteButton.disabled = creating || selectedPrompt?.kind !== "personal";
+      saveButton.disabled = !editable;
+      feedback.textContent = selectedPrompt?.kind === "builtin"
+        ? "Prompt fourni par le produit : lecture seule."
+        : creating ? "Un prompt personnel sera ajouté à votre espace local." : "Prompt personnel modifiable.";
+    }
+
+    refreshChooser();
+    const initialPromptId = effectivePromptId();
+    if (initialPromptId && workspaceState.promptLibrary.some(prompt => prompt.id === initialPromptId)) {
+      chooser.value = initialPromptId;
+      populate(initialPromptId);
+    } else {
+      populate("");
+    }
+    chooser.addEventListener("change", () => populate(chooser.value));
+    newButton.addEventListener("click", () => {
+      chooser.value = "";
+      populate("");
+      nameInput.focus();
+    });
+    deleteButton.addEventListener("click", async () => {
+      if (!selectedPrompt || selectedPrompt.kind !== "personal") return;
+      try {
+        const removedId = selectedPrompt.id;
+        workspaceState = deletePrompt(workspaceState, removedId);
+        workspaceState = await saveWorkspace(database, productId, null, workspaceState);
+        if (activeConversation && effectivePromptId() === removedId) {
+          activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, null, { actorId });
+        }
+        refreshPromptSelect();
+        refreshChooser();
+        populate("");
+        feedback.textContent = "Prompt supprimé.";
+      } catch (error) {
+        feedback.textContent = error?.message || "Suppression impossible.";
+      }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        if (creating) {
+          workspaceState = createPrompt(workspaceState, nameInput.value, contentInput.value, descriptionInput.value);
+          workspaceState = await saveWorkspace(database, productId, null, workspaceState);
+          if (activeConversation) {
+            activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, workspaceState.activePromptId, { actorId });
+          }
+        } else if (selectedPrompt?.kind === "personal") {
+          workspaceState = renamePrompt(workspaceState, selectedPrompt.id, nameInput.value);
+          workspaceState = updatePromptContent(workspaceState, selectedPrompt.id, contentInput.value);
+          workspaceState = await saveWorkspace(database, productId, null, workspaceState);
+        } else {
+          return;
+        }
+        refreshPromptSelect();
+        dialog.close();
+        setStatus("Bibliothèque de prompts enregistrée.", "success");
+      } catch (error) {
+        feedback.textContent = error?.message || "Enregistrement impossible.";
+      }
+    });
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.showModal();
+  }
 
   async function openProviderSettings() {
     const dialog = element("dialog", "provider-dialog");

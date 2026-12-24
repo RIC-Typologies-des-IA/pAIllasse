@@ -120,7 +120,7 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
   .conversation-item { width: auto; max-width: 210px; flex: 0 0 auto; }
   .sidebar-configure { display: none; }
   .chat-main-header { align-items: flex-start; flex-direction: column; }
-  .chat-header-actions { width: 100%; }
+  .chat-header-actions { width: 100%; flex-wrap: wrap; }
   .chat-profile-select { flex: 1; max-width: none; }
   .chat-message { max-width: 94%; }
   .chat-composer-actions { flex-wrap: wrap; }
@@ -174,4 +174,17 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
   .documents-main-header { align-items: stretch; flex-direction: column; }
   .documents-actions { justify-content: flex-start; }
   .documents-status { width: 100%; }
+}
+
+
+.chat-prompt-select { max-width: min(34vw, 260px); min-width: 150px; padding: .6rem .7rem; border: 1px solid #d7e0eb; border-radius: 8px; background: #fff; color: #172b4d; }
+.prompt-dialog { width: min(720px, calc(100% - 2rem)); max-height: min(90vh, 900px); padding: 0; border: 1px solid #d4dce7; border-radius: 16px; color: #172b4d; background: #fff; box-shadow: 0 24px 80px #10243d44; }
+.prompt-dialog::backdrop { background: #0e1b2b88; }
+.prompt-form { display: flex; flex-direction: column; gap: .85rem; padding: 1.4rem; overflow: auto; }
+.prompt-form h2 { margin: 0 0 .4rem; }
+.prompt-form .form-field input, .prompt-form .form-field select, .prompt-form .form-field textarea { width: 100%; min-height: 42px; padding: .65rem .7rem; border: 1px solid #d3dce8; border-radius: 8px; color: #172b4d; background: #fff; }
+.prompt-form .form-field textarea { resize: vertical; line-height: 1.55; }
+.prompt-form .form-field input:disabled, .prompt-form .form-field textarea:disabled { background: #f3f5f8; color: #6b7787; }
+@media (max-width: 760px) {
+  .chat-prompt-select { flex: 1; min-width: 120px; max-width: none; }
 }

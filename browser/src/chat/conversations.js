@@ -10,6 +10,14 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validDate = value => typeof value === "string" && Number.isFinite(Date.parse(value));
 const randomId = prefix => prefix + ":" + (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2));
 
+export const PRODUCT_PROMPT_OVERRIDE = "__product__";
+
+function normalizePromptOverride(value) {
+  if (value === null || value === undefined || value === PRODUCT_PROMPT_OVERRIDE) return value ?? null;
+  if (typeof value !== "string" || !ID_PATTERN.test(value)) throw new TypeError("Surcharge de prompt de conversation invalide.");
+  return value;
+}
+
 function normalizeInferenceOverride(value) {
   if (value === null || value === undefined) return null;
   if (!isRecord(value) || Object.keys(value).some(key => !["kind", "id", "model"].includes(key)) ||
@@ -21,7 +29,7 @@ function normalizeInferenceOverride(value) {
   return { kind: value.kind, id: value.id, model: value.model.trim() };
 }
 
-export function createConversation({ id = randomId("conversation"), productId, scope, visibility, projectId = null, ownerId, title = "", createdAt = new Date().toISOString(), updatedAt = createdAt, inferenceOverride = null } = {}) {
+export function createConversation({ id = randomId("conversation"), productId, scope, visibility, projectId = null, ownerId, title = "", createdAt = new Date().toISOString(), updatedAt = createdAt, inferenceOverride = null, promptOverride = null } = {}) {
   if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new TypeError("Identifiant de conversation invalide.");
   if (typeof productId !== "string" || !PRODUCT_ID_PATTERN.test(productId)) throw new TypeError("Identifiant produit invalide.");
   if (!SCOPES.has(scope)) throw new TypeError("La portée doit être personal ou project.");
@@ -31,7 +39,7 @@ export function createConversation({ id = randomId("conversation"), productId, s
   if (!validDate(createdAt) || !validDate(updatedAt) || Date.parse(updatedAt) < Date.parse(createdAt)) throw new TypeError("Dates de conversation invalides.");
   if (scope === "personal" && (projectId !== null || visibility !== "private")) throw new TypeError("Une conversation personnelle est privée et sans projet.");
   if (scope === "project" && (typeof projectId !== "string" || !ID_PATTERN.test(projectId))) throw new TypeError("Une conversation de projet doit référencer un projet.");
-  return { schemaVersion: 1, id, productId, scope, visibility, projectId, ownerId, title, createdAt, updatedAt, inferenceOverride: normalizeInferenceOverride(inferenceOverride) };
+  return { schemaVersion: 2, id, productId, scope, visibility, projectId, ownerId, title, createdAt, updatedAt, inferenceOverride: normalizeInferenceOverride(inferenceOverride), promptOverride: normalizePromptOverride(promptOverride) };
 }
 
 export function resolveConversationPolicy(environmentPolicy, projectOverride = null) {
@@ -140,6 +148,24 @@ export async function appendConversationMessage(database, productId, input, { ac
   return commitConversationMessage(database, productId, updatedConversation, message);
 }
 
+export async function updateConversationPrompt(database, productId, conversationId, promptOverride, {
+  actorId, projectPermissions = []
+} = {}) {
+  const conversation = await getConversation(database, productId, conversationId);
+  if (!conversation) throw new Error("Conversation introuvable.");
+  if (!canWriteConversation(conversation, { actorId, projectPermissions })) {
+    throw new Error("Vous ne disposez pas du droit de modifier cette conversation.");
+  }
+  const updated = {
+    ...conversation,
+    schemaVersion: 2,
+    promptOverride: normalizePromptOverride(promptOverride),
+    updatedAt: new Date().toISOString()
+  };
+  await putConversation(database, productId, updated);
+  return updated;
+}
+
 export async function updateConversationInference(database, productId, conversationId, inferenceOverride, {
   actorId, projectPermissions = []
 } = {}) {
@@ -150,6 +176,7 @@ export async function updateConversationInference(database, productId, conversat
   }
   const updated = {
     ...conversation,
+    schemaVersion: 2,
     inferenceOverride: normalizeInferenceOverride(inferenceOverride),
     updatedAt: new Date().toISOString()
   };
