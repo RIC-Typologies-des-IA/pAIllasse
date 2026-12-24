@@ -243,7 +243,7 @@ try {
   await page.waitForFunction(() => document.querySelector("#document-editor")?.value.includes("Variante locale du guide"));
   await page.waitForFunction(() => [...document.querySelector("#block-document-select").options].some(option => option.textContent === "Compte rendu de test"));
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
-  assert.match(await page.locator("#block-editor").innerText(), /Document personnel persistant/);
+  assert.equal(await page.locator('#block-editor textarea[aria-label="Paragraphe"]').inputValue(), "Document personnel persistant.");
   await page.locator("#reset-document").click();
   await page.waitForFunction(() => document.querySelector("#document-status")?.textContent.includes("Version du produit restaurée"));
   await page.locator("#prompts-nav").click();
