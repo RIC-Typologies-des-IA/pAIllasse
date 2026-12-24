@@ -153,7 +153,7 @@ test("upgrades the existing v2 operation journal to v3 without losing signed rec
 
   const upgraded = await openPaillasseDatabase({ name });
   try {
-    assert.equal(upgraded.version, 3);
+    assert.equal(upgraded.version, 4);
     const operations = await listOperations(upgraded, "org.ric.test", "project-a");
     assert.equal(operations.length, 1);
     assert.equal(operations[0].record.signature, "signed");
