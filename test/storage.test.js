@@ -31,6 +31,9 @@ test("creates product-scoped stores and performs indexed CRUD", { skip: !indexed
   try {
     assert.equal(database.name, name);
     assert.ok(database.objectStoreNames.contains("projects"));
+    assert.ok(database.objectStoreNames.contains("documents"));
+    assert.ok(database.transaction("documents").objectStore("documents").indexNames.contains("scope"));
+    assert.ok(database.transaction("documents").objectStore("documents").indexNames.contains("projectId"));
     assert.ok(database.objectStoreNames.contains("messages"));
     assert.ok(database.objectStoreNames.contains("conversations"));
     assert.ok(database.transaction("messages").objectStore("messages").indexNames.contains("conversationId"));
@@ -120,8 +123,10 @@ test("upgrades an existing v1 database additively without changing legacy messag
   });
   const upgraded = await openProductDatabase({ productId });
   try {
-    assert.equal(upgraded.version, 2);
+    assert.equal(upgraded.version, 3);
     assert.ok(upgraded.objectStoreNames.contains("conversations"));
+    assert.ok(upgraded.objectStoreNames.contains("documents"));
+    assert.ok(upgraded.transaction("documents").objectStore("documents").indexNames.contains("scope"));
     assert.ok(upgraded.transaction("messages").objectStore("messages").indexNames.contains("conversationId"));
     assert.deepEqual(await get(upgraded, "messages", "legacy-message"), {
       id: "legacy-message", projectId: "project-legacy", branchId: "main",
