@@ -1,6 +1,6 @@
 # Client PWA pAIllasse
 
-Le client est une application web statique. Il ne nécessite pas de serveur applicatif pour démarrer.
+Le client est une application web statique, installable et utilisable hors ligne pour son interface. Il ne nécessite pas de serveur applicatif pour démarrer.
 
 ## Démarrer en local
 
@@ -10,9 +10,15 @@ Depuis la racine du dépôt :
 python3 -m http.server 8000 --directory browser
 ```
 
-Ouvrir ensuite `http://localhost:8000/`.
+Ouvrir ensuite `http://localhost:8000/`. Ne pas ouvrir `index.html` directement depuis le système de fichiers : les modules, le cache et le Service Worker nécessitent une origine HTTP ou HTTPS.
 
-Ne pas ouvrir `index.html` directement depuis le système de fichiers. Le chargement des modules ES, le cache et le Service Worker nécessitent une origine HTTP ou HTTPS.
+## Configurer un moteur et discuter
+
+Le bouton **Moteurs** permet d'ajouter un profil OpenAI, OpenRouter, Anthropic, Ollama, LM Studio ou Lemonade. Le catalogue du fournisseur peut être interrogé pour choisir un identifiant de modèle exact. Les métadonnées explicites du catalogue servent à qualifier les capacités ; une capacité non documentée reste « inconnue » et n'est pas déduite du nom du modèle.
+
+Les profils ne contiennent jamais les clés API. Les secrets saisis sont chiffrés localement avec AES-GCM et une clé Web Crypto non exportable conservée dans IndexedDB. Ce mécanisme protège le stockage au repos, mais ne constitue pas un coffre-fort contre du JavaScript malveillant exécuté sur la même origine. Les appels aux fournisseurs partent directement du navigateur : l'API distante doit autoriser CORS pour l'origine de l'application.
+
+Les conversations de cette première interface sont personnelles et privées sur cet appareil. La sélection du moteur et du modèle est conservée par conversation. La synchronisation de conversations entre membres d'un projet n'est pas encore exposée dans l'interface.
 
 ## Charger un produit
 
@@ -24,28 +30,23 @@ Le paramètre `product` permet de charger un descripteur externe autorisé :
 http://localhost:8000/?product=./products/demo/product.json
 ```
 
-Le descripteur est validé avant le rendu. Un résolveur d'URL relatif au descripteur est disponible et refuse les origines non autorisées ; le rendu des documents référencés n'est pas encore implémenté dans ce shell.
+Le descripteur est validé avant le rendu. Les ressources relatives sont résolues par rapport à son URL et les origines non autorisées sont refusées.
 
-Pour l'environnement ICARE publié sur le même hôte GitHub Pages, le chemin cible pourra être :
+## Collaboration
 
-```text
-https://ric-typologies-des-ia.github.io/pAIllasse/?product=../Assistant-ICARE/browser/product.json
-```
+Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
 
-Ce chemin sera activé lorsque le descripteur ICARE aura été créé et validé dans le dépôt Assistant-ICARE.
-
-## Vérifications
+## Développement et déploiement
 
 Depuis `browser/` :
 
 ```bash
 npm install
+npm run build
 npm test
 npm run check
 ```
 
-Les tests couvrent la validation du descripteur, l'absence de dépendance aux dimensions ICARE, les restrictions d'origine et le repli hors ligne sur une configuration précédemment mise en cache.
+Le build génère `app.bundle.js`, `collaboration.bundle.js` et le site statique dans `dist/`. Le workflow GitHub Actions déploie `dist/` vers GitHub Pages après les tests et vérifications ; le dépôt doit être configuré avec Pages comme source **GitHub Actions**.
 
-## Limites de cette première tranche
-
-Cette version établit le shell PWA et le chargement déclaratif d'un produit. Les capacités d'inférence, de collaboration, d'expérimentation, de stockage et de migration ne sont pas encore extraites. Le manifeste d'installation porte encore le nom générique pAIllasse. La personnalisation du manifeste par produit sera traitée avec le parcours d'installation.
+Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur localhost/loopback pour les services locaux.
