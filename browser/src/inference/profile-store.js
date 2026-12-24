@@ -14,7 +14,7 @@ export function normalizeInferenceProfile(value) {
       typeof value.baseUrl !== "string" || typeof value.model !== "string" ||
       value.model.length > 512 ||
       (value.credentialRef !== null && value.credentialRef !== undefined &&
-        (typeof value.credentialRef !== "string" || !ID_PATTERN.test(value.credentialRef)))) {
+        (typeof value.credentialRef !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,255}$/.test(value.credentialRef)))) {
     throw new TypeError("Profil d'inférence invalide.");
   }
   return Object.freeze({
