@@ -16,6 +16,7 @@ if (!validation.valid) throw new Error("Invalid product.json: " + validation.err
 const referencedResources = [...new Set([
   ...Object.values(product.resources || {}),
   ...(product.prompts || []).map(prompt => prompt.resource),
+  ...(product.documents || []).map(document => document.resource),
   ...(product.workflows || []).map(workflow => workflow.resource)
 ])];
 const productResourceFiles = [];
