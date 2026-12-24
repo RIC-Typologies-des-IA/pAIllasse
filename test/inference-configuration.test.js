@@ -74,6 +74,10 @@ test("rejects insecure remote providers and gateways", () => {
   assert.ok(validateInferenceConfiguration(createInferenceConfiguration({ providers: [badProvider] }), tasks).errors.some(error => error.includes("HTTPS")));
   const badGateway = { ...gateway, url: "http://gateway.example.test" };
   assert.ok(validateInferenceConfiguration(createInferenceConfiguration({ gateways: [badGateway] }), tasks).errors.some(error => error.includes("HTTPS")));
+  const queryProvider = { ...provider, baseUrl: "https://models.example.test/v1?token=secret" };
+  assert.ok(validateInferenceConfiguration(createInferenceConfiguration({ providers: [queryProvider] }), tasks).errors.some(error => error.includes("paramètres")));
+  const queryGateway = { ...gateway, url: "https://gateway.example.test?token=secret" };
+  assert.ok(validateInferenceConfiguration(createInferenceConfiguration({ gateways: [queryGateway] }), tasks).errors.some(error => error.includes("HTTPS")));
 });
 
 test("rejects routes to missing or unsupported providers", () => {
@@ -84,6 +88,14 @@ test("rejects routes to missing or unsupported providers", () => {
     routes: { transcription: { kind: "provider", providerId: "local-models" } }
   });
   assert.ok(validateInferenceConfiguration(unsupported, tasks).errors.some(error => error.includes("n'est pas activé")));
+});
+
+test("rejects route objects with fields from the other route kind", () => {
+  const config = createInferenceConfiguration({
+    providers: [provider],
+    routes: { conversation: { kind: "provider", providerId: "local-models", gatewayId: "shared-gateway" } }
+  });
+  assert.ok(validateInferenceConfiguration(config, tasks).errors.some(error => error.includes("champ non pris en charge")));
 });
 
 test("rejects secrets embedded in provider configuration", () => {
