@@ -10,8 +10,10 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validDate = value => typeof value === "string" && Number.isFinite(Date.parse(value));
 const randomId = prefix => prefix + ":" + (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2));
 
+export const PRODUCT_PROMPT_OVERRIDE = "__product__";
+
 function normalizePromptOverride(value) {
-  if (value === null || value === undefined) return null;
+  if (value === null || value === undefined || value === PRODUCT_PROMPT_OVERRIDE) return value ?? null;
   if (typeof value !== "string" || !ID_PATTERN.test(value)) throw new TypeError("Surcharge de prompt de conversation invalide.");
   return value;
 }
