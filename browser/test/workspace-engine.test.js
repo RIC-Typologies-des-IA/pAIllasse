@@ -15,6 +15,7 @@ import {
   createWorkspaceState,
   deletePrompt,
   loadWorkspace,
+  mergeProductPrompts,
   personalBackup,
   proposalMarkdown,
   renamePrompt,
@@ -58,6 +59,22 @@ test("manages personal prompts and protects product-provided prompts", () => {
   state = deletePrompt(state, id);
   assert.equal(state.promptLibrary.some(prompt => prompt.id === id), false);
   assert.equal(state.activePromptId, null);
+});
+
+test("merges product prompt presets without overwriting personal prompts", () => {
+  const state = createWorkspaceState({ promptLibrary: [
+    { id: "personal", name: "Personnel", kind: "personal", content: "custom" }
+  ] });
+  const merged = mergeProductPrompts(state, {
+    defaultId: "system",
+    items: [{ id: "system", name: "Système", kind: "builtin", content: "base" }]
+  });
+  assert.equal(merged.activePromptId, "system");
+  assert.deepEqual(merged.promptLibrary.map(prompt => prompt.id), ["system", "personal"]);
+  assert.throws(() => updatePromptContent(merged, "system", "modified"), /lecture seule/);
+  assert.throws(() => mergeProductPrompts(createWorkspaceState({
+    promptLibrary: [{ id: "system", name: "Collision", kind: "personal", content: "x" }]
+  }), { items: [{ id: "system", name: "Système", kind: "builtin", content: "base" }] }), /identifiant réservé/);
 });
 
 test("creates isolated profiles and compares their document variants", () => {
