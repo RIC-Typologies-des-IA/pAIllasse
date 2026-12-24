@@ -96,11 +96,23 @@ test("persists private conversations and messages and deletes their project data
       id: "message-1", conversationId: "chat-1", role: "user", content: "Bonjour",
       createdAt: "2026-12-24T10:01:00.000Z"
     });
-    assert.equal((await listConversations(db, "org.ric.chat")).length, 1);
+    await addConversation(db, "org.ric.chat", {
+      id: "project-chat", scope: "project", visibility: "project", projectId: "project-a",
+      ownerId: "local-user", title: "Projet", createdAt: "2026-12-24T10:00:00.000Z",
+      updatedAt: "2026-12-24T10:00:00.000Z"
+    });
+    await addConversationMessage(db, "org.ric.chat", {
+      id: "project-message", conversationId: "project-chat", role: "user", content: "Message de projet",
+      createdAt: "2026-12-24T10:02:00.000Z"
+    });
+    assert.equal((await listConversations(db, "org.ric.chat")).length, 2);
     assert.equal((await listConversationMessages(db, "org.ric.chat", "chat-1"))[0].content, "Bonjour");
     await deleteConversation(db, "org.ric.chat", "chat-1");
-    assert.deepEqual(await listConversations(db, "org.ric.chat"), []);
+    assert.equal((await listConversations(db, "org.ric.chat")).length, 1);
     assert.deepEqual(await listConversationMessages(db, "org.ric.chat", "chat-1"), []);
+    await deleteProject(db, "org.ric.chat", "project-a");
+    assert.deepEqual(await listConversations(db, "org.ric.chat"), []);
+    assert.deepEqual(await listConversationMessages(db, "org.ric.chat", "project-chat"), []);
   } finally {
     db.close();
     await deleteDatabase(name);
