@@ -55,5 +55,6 @@ try {
   // Absence attendue dans l'artefact statique.
 }
 if (includesNodeModules) throw new Error("L'artefact Pages ne doit pas embarquer node_modules.");
+try { await access(path.join(distRoot, ".nojekyll")); } catch { throw new Error("Le marqueur .nojekyll manque dans l'artefact Pages."); }
 console.log("PWA assets checked:", files.length, "· Pages artifact checked");
 
