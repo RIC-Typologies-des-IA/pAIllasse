@@ -103,22 +103,26 @@ Le validateur vérifie les identifiants, les types de tâches, les capacités ac
 
 ## 4. Ressources et fonctionnement hors ligne
 
-Les chemins de ressources sont relatifs au paquet produit. Les chemins absolus, URL externes, fragments, paramètres et traversées de répertoire sont refusés.
+Les chemins de ressources sont relatifs au paquet produit et doivent rester sous `resources/`. Les chemins absolus, URL externes, fragments, paramètres, traversées de répertoire et tentatives de remplacement du shell ou du logo RIC sont refusés.
 
 La construction produit un manifeste de ressources hors ligne. Le service worker met en cache le shell, le fichier `product.json` et les ressources déclarées. Les produits doivent donc garder les ressources précachées d'une taille raisonnable ; une politique d'exclusion des gros médias pourra être ajoutée si nécessaire.
 
 ## 5. Assemblage et publication
 
-Le dépôt du produit conserve `product.json` et ses ressources. Le modèle de publication cible est :
+Le dépôt du produit conserve `product.json` et ses ressources. Le script de construction accepte déjà un répertoire produit externe :
+`PAILLASSE_PRODUCT_DIR=../Assistant-ICARE/product npm run build`.
+Il prend le shell et le logo RIC depuis pAIllasse, puis assemble le `product.json` et les ressources du répertoire produit. Le dépôt contient un exemple assemblable dans `examples/minimal-product/`, vérifié par la CI.
+
+Le modèle de publication inter-dépôts cible est :
 1. récupérer une release/tag immuable de pAIllasse ;
 2. vérifier la provenance et le checksum de l'artefact ;
-3. copier le paquet produit dans le répertoire d'assemblage ;
+3. récupérer le répertoire produit du dépôt spécialisé ;
 4. exécuter le validateur de configuration et la vérification des ressources ;
 5. construire le cache PWA et le manifeste de déploiement avec un identifiant de build unique ;
 6. exécuter les tests du socle, les tests de configuration et les smoke tests du produit ;
 7. publier un artefact complet sous une origine unique.
 
-Le dépôt produit épingle explicitement la version du runtime. Une mise à jour de pAIllasse est une modification visible de cette dépendance, revue et testée comme telle. Le workflow inter-dépôts et la publication de releases seront implémentés dans une tranche ultérieure.
+Le dépôt produit épinglera explicitement la version du runtime. Une mise à jour de pAIllasse sera une modification visible de cette dépendance, revue et testée comme telle. Le workflow inter-dépôts et la publication de releases restent à implémenter.
 
 ## 6. Secrets
 
