@@ -167,6 +167,7 @@ try {
   assert.match(await page.locator("#chat-messages").innerText(), /Bonjour depuis le modèle/);
   await page.waitForFunction(() => document.querySelector("#chat-status")?.textContent.includes("Réponse terminée"));
   assert.match(await page.locator("#chat-conversation-list").innerText(), /Bonjour pAIllasse/);
+  await page.locator("#inference-nav").click();
 
   await page.locator("#gateway-name").fill("Shared gateway");
   await page.locator("#gateway-url").fill("https://gateway.example.test");
