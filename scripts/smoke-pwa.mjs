@@ -96,7 +96,7 @@ try {
   });
   const discoveryStatus = await page.locator("#inference-status").innerText();
   assert.match(discoveryStatus, /modèles découverts/, "Model discovery failed: " + discoveryStatus);
-  await page.waitForSelector('datalist#models-local-test-provider-conversation option[value="mock-chat-model"]');
+  await page.waitForFunction(() => document.querySelector('datalist#models-local-test-provider-conversation option[value="mock-chat-model"]') !== null);
   const conversationModel = page.locator('input[list="models-local-test-provider-conversation"]');
   await conversationModel.fill("mock-chat-model");
   await conversationModel.dispatchEvent("change");
