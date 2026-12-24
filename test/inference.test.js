@@ -130,13 +130,15 @@ test("probe marks tool support absent only on an explicit provider rejection", a
 });
 
 test("OpenAI-compatible streaming assembles text and fragmented tool calls", async () => {
+  const args = JSON.stringify({ q: "test" });
   const events = [
     { choices: [{ delta: { content: "Bon" } }] },
     { choices: [{ delta: { content: "jour" } }] },
-    { choices: [{ delta: { tool_calls: [{ index: 0, id: "call-1", type: "function", function: { name: "lookup", arguments: "{\\"q\\":" } }] } }] },
-    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: "\\"test\\"}" } }] } }] }
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: "call-1", type: "function", function: { name: "lookup", arguments: args.slice(0, 5) } }] } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: args.slice(5) } }] } }] }
   ];
-  const response = new Response(events.map(event => "data: " + JSON.stringify(event) + "\\n\\n").join("") + "data: [DONE]\\n\\n", {
+  const separator = String.fromCharCode(10, 10);
+  const response = new Response(events.map(event => "data: " + JSON.stringify(event) + separator).join("") + "data: [DONE]" + separator, {
     headers: { "content-type": "text/event-stream" }
   });
   const deltas = [];
@@ -160,9 +162,10 @@ test("Anthropic streaming translates text and tool-use blocks to the shared mess
     { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
     { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Réponse" } },
     { type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "tool-1", name: "lookup", input: {} } },
-    { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{\\"q\\":\\"test\\"}" } }
+    { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: JSON.stringify({ q: "test" }) } }
   ];
-  const response = new Response(events.map(event => "event: " + event.type + "\\ndata: " + JSON.stringify(event) + "\\n\\n").join(""), {
+  const lineBreak = String.fromCharCode(10);
+  const response = new Response(events.map(event => "event: " + event.type + lineBreak + "data: " + JSON.stringify(event) + lineBreak + lineBreak).join(""), {
     headers: { "content-type": "text/event-stream" }
   });
   const result = await streamChatCompletionMessage({
