@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openProductDatabase, closeProductDatabase, productDatabaseName } from "../src/storage/indexeddb.js";
+import { openProductDatabase, closeProductDatabase, productDatabaseName, get, put } from "../src/storage/indexeddb.js";
 import { createBlock, applyBlockTransaction } from "../src/documents/block-model.js";
 import {
   createPersonalBlockDocument, listPersonalBlockDocuments, loadPersonalBlockDocument,
@@ -88,5 +88,20 @@ test("deletion is explicit and invalid records are never silently overwritten", 
     assert.equal(await deletePersonalBlockDocument(database, created.document.id), true);
     assert.equal(await loadPersonalBlockDocument(database, created.document.id), null);
     assert.equal(await deletePersonalBlockDocument(database, created.document.id), false);
+  });
+});
+
+test("corrupt document revisions are rejected and preserved without repair", async () => {
+  await withDatabase(async database => {
+    const created = await createPersonalBlockDocument(database, { title: "Données à préserver" });
+    const record = await get(database, "documents", created.document.id);
+    await put(database, "documents", {
+      ...record,
+      document: { ...record.document, revision: 42 }
+    });
+    await assert.rejects(loadPersonalBlockDocument(database, created.document.id), /révision du contenu/);
+    const preserved = await get(database, "documents", created.document.id);
+    assert.equal(preserved.document.revision, 42);
+    assert.equal(preserved.revision, 0);
   });
 });
