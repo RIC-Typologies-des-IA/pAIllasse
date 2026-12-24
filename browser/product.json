@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "id": "org.ric.paillasse",
+  "version": "0.1.0",
+  "identity": {
+    "title": "pAIllasse",
+    "subtitle": "Laboratoire IA du Réseau Intelligence de la Complexité",
+    "description": "Environnement expérimental collaboratif du RIC.",
+    "locale": "fr-FR"
+  },
+  "content": {
+    "welcome": "Bienvenue dans pAIllasse. Configurez vos moteurs d'inférence, préparez une expérimentation ou ouvrez un espace collaboratif."
+  },
+  "capabilities": {
+    "inference": ["llm", "transcription", "scoring"],
+    "experiments": true,
+    "workflows": true,
+    "collaboration": true,
+    "annotations": true
+  },
+  "inference": {
+    "profiles": []
+  },
+  "scoring": {
+    "mode": "multilabel",
+    "criteria": []
+  },
+  "workflow": {},
+  "collaboration": {}
+}
