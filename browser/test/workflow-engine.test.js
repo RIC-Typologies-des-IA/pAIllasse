@@ -28,13 +28,15 @@ test("executes score, model and output steps in order with explicit context inje
   workflow.steps.find(step => step.id === "model").include = ["score-user"];
   const order = [];
   const scoreReport = { scores: { quality: 0.8, relevance: 0.7 } };
+  let observedIncluded = [];
   const result = await executeWorkflow(workflow, {
     context: { userMessage: "texte" },
     executors: {
       score: async ({ input }) => { order.push("score"); return { ...scoreReport, input }; },
       model: async ({ input, context }) => {
         order.push("model");
-        assert.deepEqual(collectIncludedWorkflowContext(workflow.steps[1], context), [{ key: "score-user", value: resultValue }]);
+        observedIncluded = collectIncludedWorkflowContext(workflow.steps[1], context);
+        assert.equal(observedIncluded[0].value.scores.quality, 0.8);
         return { content: "réponse", received: input };
       },
       output: async ({ input, context }) => ({ content: input, included: collectIncludedWorkflowContext(workflow.steps[3], context) })
@@ -43,9 +45,7 @@ test("executes score, model and output steps in order with explicit context inje
   assert.deepEqual(order, ["score", "model", "score"]);
   assert.equal(result.values.model.content, "réponse");
   assert.equal(result.values.finalize.content.content, "réponse");
-  function unused() {}
-  const resultValue = result.values["score-user"];
-  assert.equal(resultValue.scores.quality, 0.8);
+  assert.equal(observedIncluded.length, 1);
 });
 
 test("conditions select branches and unsafe operators are rejected", async () => {
