@@ -53,6 +53,9 @@ export function createWebRtcMesh({
   signaling,
   iceServers = [],
   authorizePeer,
+  projectId = null,
+  identityProofProvider = null,
+  accessGrant = null,
   onDataChannel = () => {},
   onPeerState = () => {},
   onError = () => {},
@@ -68,6 +71,16 @@ export function createWebRtcMesh({
   }
   if (typeof authorizePeer !== "function") {
     throw new TypeError("authorizePeer est obligatoire ; les pairs sont refusés par défaut.");
+  }
+  if (identityProofProvider !== null && typeof identityProofProvider !== "function") {
+    throw new TypeError("identityProofProvider doit être une fonction.");
+  }
+  if (identityProofProvider && (typeof projectId !== "string" || !projectId ||
+      typeof signaling.sessionId !== "string" || !signaling.sessionId)) {
+    throw new TypeError("projectId et sessionId sont requis pour une preuve d'identité durable.");
+  }
+  if (accessGrant !== null && typeof accessGrant !== "function" && typeof accessGrant !== "object") {
+    throw new TypeError("accessGrant doit être un objet signé ou une fonction.");
   }
   if (typeof onDataChannel !== "function" || typeof onPeerState !== "function" ||
       typeof onError !== "function") {
@@ -91,6 +104,8 @@ export function createWebRtcMesh({
   let helloTimer = null;
   let started = false;
   let closed = false;
+  let localIdentityProof = null;
+  let localAccessGrant = null;
 
   function report(error, peerId = null) {
     try { onError(error, peerId); } catch {}
@@ -485,7 +500,9 @@ export function createWebRtcMesh({
   async function sendHello() {
     return signaling.send("hello", {
       protocolVersion: 1,
-      capabilities: [SIGNAL_CAPABILITY]
+      capabilities: [SIGNAL_CAPABILITY],
+      identityProof: localIdentityProof,
+      accessGrant: localAccessGrant
     });
   }
 
