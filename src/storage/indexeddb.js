@@ -100,3 +100,49 @@ export const remove = (database, storeName, key) =>
 export function closeProductDatabase(database) {
   database?.close?.();
 }
+
+
+export async function openExistingDatabaseReadOnly({ name, indexedDBImpl = globalThis.indexedDB } = {}) {
+  if (typeof name !== "string" || !name.trim()) throw new TypeError("Nom de base historique requis.");
+  if (!indexedDBImpl || typeof indexedDBImpl.open !== "function" || typeof indexedDBImpl.databases !== "function") {
+    throw new Error("Ce navigateur ne permet pas de vérifier sûrement l'existence d'une base IndexedDB.");
+  }
+  const knownDatabases = await indexedDBImpl.databases();
+  if (!knownDatabases.some(database => database.name === name)) return null;
+
+  return new Promise((resolve, reject) => {
+    const request = indexedDBImpl.open(name);
+    let unexpectedlyCreated = false;
+    request.onupgradeneeded = event => {
+      if (event.oldVersion === 0) {
+        unexpectedlyCreated = true;
+        request.transaction.abort();
+      }
+    };
+    request.onsuccess = () => {
+      if (unexpectedlyCreated) {
+        request.result.close();
+        reject(new Error("La base historique a disparu pendant son ouverture ; aucune base vide n'a été conservée."));
+        return;
+      }
+      request.result.onversionchange = () => request.result.close();
+      resolve(request.result);
+    };
+    request.onerror = () => reject(request.error || new Error("Impossible d'ouvrir la base historique en lecture seule."));
+    request.onblocked = () => reject(new Error("Ouverture de la base historique bloquée par un autre onglet."));
+  });
+}
+
+export async function readAllFromStore(database, storeName) {
+  if (!database?.objectStoreNames?.contains(storeName)) throw new TypeError("Magasin historique absent : " + storeName);
+  const transaction = database.transaction(storeName, "readonly");
+  const done = transactionDone(transaction);
+  try {
+    const records = await requestResult(transaction.objectStore(storeName).getAll());
+    await done;
+    return records;
+  } catch (error) {
+    await done.catch(() => {});
+    throw error;
+  }
+}
