@@ -104,10 +104,14 @@ try {
   await page.locator("#block-document-title").fill("Compte rendu de test");
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   await page.locator('[data-add-block="heading"]').click();
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test", "title changed after adding heading");
   await page.locator('#block-editor textarea[aria-label="Titre"]').fill("Objectif");
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test", "title changed after editing heading");
   await page.locator('[data-add-block="paragraph"]').click();
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test", "title changed after adding paragraph");
   await page.locator('#block-editor textarea[aria-label="Paragraphe"]').last().fill("Document personnel persistant.");
   await page.locator('[data-add-block="table"]').click();
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test", "title changed after adding table");
   await page.locator('#block-editor input[aria-label="Cellule 2, colonne 2"]').fill("validé");
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   await page.locator("#block-document-save").click();
