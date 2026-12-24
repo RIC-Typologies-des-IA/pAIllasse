@@ -2,11 +2,6 @@ name: pAIllasse browser checks
 
 on:
   pull_request:
-  push:
-    branches-ignore: [main]
-    paths:
-      - "browser/**"
-      - ".github/workflows/paillasse-browser.yml"
 
 permissions:
   contents: read
