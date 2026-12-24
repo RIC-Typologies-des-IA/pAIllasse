@@ -83,6 +83,25 @@ export function updatePromptContent(state, id, content) {
   return syncProfile(next);
 }
 
+export function mergeProductPrompts(state, promptConfiguration) {
+  const next = clone(createWorkspaceState(state));
+  if (!promptConfiguration || !Array.isArray(promptConfiguration.items)) return next;
+  const builtins = promptConfiguration.items.map(prompt => ({
+    ...clone(prompt),
+    kind: "builtin",
+    content: String(prompt.content ?? ""),
+    baseContent: String(prompt.content ?? "")
+  }));
+  const builtinIds = new Set(builtins.map(prompt => prompt.id));
+  const personal = next.promptLibrary.filter(prompt => prompt.kind === "personal");
+  if (personal.some(prompt => builtinIds.has(prompt.id))) throw new Error("Un prompt personnel utilise un identifiant réservé par le produit.");
+  next.promptLibrary = [...builtins, ...personal];
+  if (!next.promptLibrary.some(prompt => prompt.id === next.activePromptId)) {
+    next.activePromptId = promptConfiguration.defaultId || builtins[0]?.id || null;
+  }
+  return syncProfile(next);
+}
+
 export function selectPrompt(state, id) {
   const next = clone(createWorkspaceState(state));
   if (!next.promptLibrary.some(prompt => prompt.id === id)) throw new Error("Prompt introuvable.");
