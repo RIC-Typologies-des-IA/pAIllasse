@@ -63,7 +63,7 @@ async function scoreWithLemonadeSystemOne({
   if (parsed.protocol !== "http:" || !loopback || parsed.username || parsed.password || parsed.search || parsed.hash) {
     throw new Error("Lemonade SystemOne doit rester local : HTTP sur localhost ou 127.0.0.1 uniquement.");
   }
-  let pathname = parsed.pathname.replace(/\\/+$/, "");
+  let pathname = parsed.pathname.replace(/\/+$/, "");
   if (pathname.endsWith("/v1")) pathname = pathname.slice(0, -3);
   const url = parsed.origin + pathname + "/v1/systemone";
   const headers = { "Content-Type": "application/json" };
