@@ -341,7 +341,9 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     if (activeConversation) {
       activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, promptId, { actorId });
     } else {
-      workspaceState = await saveWorkspace(database, productId, null, { ...workspaceState, activePromptId: promptId });
+      workspaceState = await saveWorkspace(database, productId, null, {
+        ...workspaceState, activePromptId: promptId === PRODUCT_PROMPT_OVERRIDE ? null : promptId
+      });
     }
     refreshPromptSelect();
     setStatus("");
