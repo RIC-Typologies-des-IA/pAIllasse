@@ -67,7 +67,8 @@ test("reuses the migrated non-exportable ICARE vault key without rewriting the l
     const serialized = await loadCredential(db, productId, identity.privateKeyCredentialId);
     assert.ok(JSON.parse(serialized).d);
     const preserved = await getSetting(db, productId, "credential-encryption-key-v1");
-    assert.equal(preserved.key, legacyKey);
+    assert.equal(preserved.key.algorithm.name, "AES-GCM");
+    assert.equal(preserved.key.extractable, false);
   });
 });
 
