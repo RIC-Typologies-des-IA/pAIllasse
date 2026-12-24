@@ -1,4 +1,5 @@
 import test from "node:test";
+import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import {
   loadProductConfiguration,
@@ -43,6 +44,12 @@ function memoryCache() {
     }
   };
 }
+
+test("the shipped pAIllasse descriptor satisfies the runtime contract", async () => {
+  const raw = await readFile(new URL("../product.json", import.meta.url), "utf8");
+  const descriptor = validateProductConfiguration(JSON.parse(raw));
+  assert.equal(descriptor.id, "org.ric.paillasse");
+});
 
 test("accepts generic scoring criteria without domain-specific assumptions", () => {
   const result = validateProductConfiguration(product());
