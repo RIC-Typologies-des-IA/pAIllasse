@@ -7,11 +7,13 @@
     "test": "node --test test/*.test.js",
     "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js && node --check scripts/check-pwa-assets.mjs && node --check src/storage/indexeddb.js && node --check src/storage/legacy-icare-migration.js && node --check src/storage/initialize.js && node --check src/inference/contracts.js && node --check src/inference/routing.js && node --check src/inference/provider-registry.js && node --check src/inference/http.js && node --check src/inference/providers/openai-compatible.js && node --check src/inference/providers/anthropic.js && node --check src/inference/providers/lemonade.js && node --check src/inference/providers/http-scoring.js && node --check src/inference/providers/index.js && node --check src/experiments/engine.js && node --check src/workflows/engine.js && node --check src/documents/text-anchors.js && node --check src/workspace/engine.js && node --check src/workspace/legacy-icare-backup.js && node --check src/collaboration/index.js && node --check src/collaboration/invitation.js && node --check src/collaboration/nostr-signaling.js && node --check src/collaboration/peer-sync.js && node --check src/collaboration/webrtc-mesh.js && node --check scripts/check-collaboration-boundaries.mjs && node scripts/check-collaboration-boundaries.mjs && node --check src/security/credential-vault.js && node --check src/collaboration/identity-vault.js && node --check src/collaboration/access-policy.js && node --check src/collaboration/shared-document.js && node --check src/chat/conversations.js && node --check src/inference/provider-presets.js && node --check src/inference/model-capabilities.js && node --check src/inference/profile-store.js && node --check src/ui/chat-workspace.js && node --check scripts/write-version.mjs && node --check scripts/stage-pages.mjs",
     "build": "node scripts/write-version.mjs && esbuild src/app.js --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=app.bundle.js && esbuild src/collaboration/index.js --bundle --format=esm --platform=browser --target=es2022 --minify --outfile=collaboration.bundle.js && node scripts/stage-pages.mjs",
-    "build:watch": "esbuild src/app.js --bundle --format=esm --platform=browser --target=es2022 --outfile=app.bundle.js --watch"
+    "build:watch": "esbuild src/app.js --bundle --format=esm --platform=browser --target=es2022 --outfile=app.bundle.js --watch",
+    "test:browser": "node test/browser-smoke.mjs"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.4",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
   },
   "dependencies": {
     "yjs": "13.6.33",
