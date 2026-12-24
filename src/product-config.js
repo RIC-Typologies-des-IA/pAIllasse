@@ -80,7 +80,7 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
         errors.push(`presentation.${field} doit être une chaîne.`);
       }
     }
-    const navigationKeys = new Set(["home", "prompts", "inference", "documents"]);
+    const navigationKeys = new Set(["home", "prompts", "inference", "documents", "chat"]);
     if (presentation.navigation !== undefined) {
       if (!isRecord(presentation.navigation)) errors.push("presentation.navigation doit être un objet.");
       else for (const [key, value] of Object.entries(presentation.navigation)) {
