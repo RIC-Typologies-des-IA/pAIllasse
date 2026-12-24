@@ -17,7 +17,7 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 
 ## Première tranche effectivement livrée
 
-- Shell PWA configurable, avec bibliothèque de prompts, profils et comparaison de variantes.
+- Shell PWA configurable, avec bibliothèque de documents produit et variantes locales non destructives, bibliothèque de prompts, profils et comparaison de variantes.
 - Adaptateurs d'inférence LLM et transcription, moteur de workflows et primitives d'expérimentation.
 - Ancres de commentaires et opérations textuelles avec contrôle de version.
 - Stockage IndexedDB namespacé par produit et coffre de credentials AES-GCM.
