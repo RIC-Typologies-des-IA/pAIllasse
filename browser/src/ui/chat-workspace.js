@@ -7,8 +7,12 @@ import {
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
-  listConversationMessages, updateConversationInference
+  listConversationMessages, updateConversationInference, updateConversationPrompt
 } from "../chat/conversations.js";
+import {
+  loadWorkspace, saveWorkspace, mergeProductPrompts, selectPrompt,
+  createPrompt, updatePromptContent, renamePrompt, deletePrompt
+} from "../workspace/engine.js";
 import {
   getConversation, putConversation, putConversationMessage
 } from "../storage/indexeddb.js";
@@ -57,6 +61,13 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     allowedScopes: ["personal"],
     allowedVisibilities: { personal: ["private"] }
   };
+  let workspaceState = await loadWorkspace(database, productId);
+  workspaceState = mergeProductPrompts(workspaceState, product.prompts);
+  const chatPrompts = () => workspaceState.promptLibrary.filter(prompt => prompt.task !== "scoring");
+  if (workspaceState.activePromptId && !chatPrompts().some(prompt => prompt.id === workspaceState.activePromptId)) {
+    workspaceState = { ...workspaceState, activePromptId: chatPrompts()[0]?.id || null };
+  }
+  workspaceState = await saveWorkspace(database, productId, null, workspaceState);
   let profiles = await loadInferenceProfiles(database, product);
   let conversations = await listConversations(database, productId, { actorId });
   let activeConversation = null;
@@ -74,10 +85,13 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const mainHeader = element("div", "chat-main-header");
   const title = element("h1", "chat-title", "Nouvelle conversation");
   const headerActions = element("div", "chat-header-actions");
+  const promptSelect = element("select", "chat-prompt-select");
+  promptSelect.setAttribute("aria-label", "Prompt de cette conversation");
+  const promptSettingsButton = button("Prompts", "button button-secondary", () => openPromptSettings());
   const profileSelect = element("select", "chat-profile-select");
   profileSelect.setAttribute("aria-label", "Moteur et modèle de cette conversation");
   const configureButton = button("Moteurs", "button button-secondary", () => openProviderSettings());
-  headerActions.append(profileSelect, configureButton);
+  headerActions.append(promptSelect, promptSettingsButton, profileSelect, configureButton);
   mainHeader.append(title, headerActions);
   const messageList = element("div", "chat-messages");
   messageList.setAttribute("aria-live", "polite");
