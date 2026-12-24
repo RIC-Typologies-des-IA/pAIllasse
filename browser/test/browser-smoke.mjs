@@ -132,6 +132,9 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText("Bonjour depuis le modèle local.", { exact: true }).waitFor({ timeout: 10000 });
   await page.getByText("Bonjour", { exact: true }).first().waitFor();
+  if (!(await page.locator(".chat-prompt-select").inputValue())) {
+    throw new Error("Le prompt sélectionné n'a pas été conservé sur la conversation.");
+  }
 
   await page.getByRole("button", { name: "Mes documents", exact: true }).click();
   await page.getByRole("button", { name: "+ Nouveau" }).click();
