@@ -6,7 +6,7 @@ Le projet fournit une application générique pour composer, configurer et compa
 
 Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse. Les titres, textes, prompts, méthodes, workflows métier et profils de scoring propres à une expérimentation sont déclarés dans sa configuration.
 
-## Responsabilités du socle
+## Périmètre cible du socle
 
 - Progressive Web App, interface commune, identité RIC et fonctionnement hors ligne.
 - Découverte, configuration et routage des moteurs d'inférence (LLM, transcription, scoring et capacités futures).
@@ -14,6 +14,14 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 - Collaboration temps réel, présence, invitations, découverte et contrôle technique des accès.
 - Édition de prompts, documents, workflows et annotations génériques.
 - Contrat versionné de configuration des produits et points d'extension.
+
+## Première tranche effectivement livrée
+
+- Shell PWA configurable, avec bibliothèque de prompts, profils et comparaison de variantes.
+- Adaptateurs d'inférence LLM et transcription, moteur de workflows et primitives d'expérimentation.
+- Ancres de commentaires et opérations textuelles avec contrôle de version.
+- Stockage IndexedDB namespacé par produit et coffre de credentials AES-GCM.
+- Validation de configuration, schéma JSON et précache des ressources produit.
 
 ## Hors du socle
 
@@ -30,17 +38,20 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 
 L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
-Aucune donnée utilisateur n'est migrée ou supprimée par pAIllasse. Les formats historiques seront étudiés avant de définir les adaptateurs de reprise. La compatibilité avec les anciennes données sera explicite, testable et non destructive.
+Aucune donnée utilisateur n'est migrée ou supprimée automatiquement par pAIllasse. Le runtime fournit une façade de lecture seule pour les bases existantes et des primitives génériques de chiffrement ; chaque dépôt produit doit conserver son propre adaptateur de migration. L'adaptateur historique ICARE reste à construire dans Assistant-ICARE.
 
 ## Développement
 
 Prérequis : Node.js 22 ou supérieur.
 
 ```sh
+npm install
 npm test
 npm run build
+npx playwright install chromium
+npm run smoke:pwa
 ```
 
 La construction assemble le shell PWA et le fichier `public/product.json` dans `dist/`. Les ressources produit référencées sont vérifiées avant la construction. Le répertoire `dist/` est l'artefact à publier.
 
-La CI exécute les tests, vérifie la syntaxe JavaScript et construit la PWA. Le dépôt utilise des objets Git SHA-256 ; le workflow configure ce format avant le checkout.
+La CI exécute les tests unitaires, vérifie la syntaxe JavaScript, construit la PWA et lance un smoke test Chromium couvrant l'édition de prompts, les profils, la persistance IndexedDB et le rechargement hors ligne. Le dépôt utilise des objets Git SHA-256 ; le workflow configure ce format avant le checkout.
