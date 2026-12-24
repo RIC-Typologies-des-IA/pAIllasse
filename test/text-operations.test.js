@@ -46,7 +46,8 @@ test("uses UTF-16 offsets consistently for non-BMP characters", async () => {
 test("rejects patches against a stale base hash", async () => {
   const base = "original";
   const operations = buildTextOperations(base, "updated");
-  await assert.rejects(() => applyTextOperations("stale", await sha256Text(base), operations), /Version de départ différente/);
+  const hash = await sha256Text(base);
+  await assert.rejects(() => applyTextOperations("stale", hash, operations), /Version de départ différente/);
 });
 
 test("rejects overlapping or stale atomic ranges", async () => {
@@ -70,7 +71,8 @@ test("applies RGA insert and delete operations against the same base", async () 
 
 test("rejects unknown operation types", async () => {
   const base = "abc";
-  await assert.rejects(() => applyTextOperations(base, await sha256Text(base), [
+  const hash = await sha256Text(base);
+  await assert.rejects(() => applyTextOperations(base, hash, [
     { type: "execute", payload: "no" }
   ]), /Type d'opération textuelle inconnu/);
 });
