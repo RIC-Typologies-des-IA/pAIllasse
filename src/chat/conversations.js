@@ -1,4 +1,4 @@
-import { add, get, getAll, getAllByIndex } from "../storage/indexeddb.js";
+import { add, get, getAll, getAllByIndex, put } from "../storage/indexeddb.js";
 
 const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const PRODUCT_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{0,127}$/;
@@ -10,7 +10,17 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const validDate = value => typeof value === "string" && Number.isFinite(Date.parse(value));
 const randomId = prefix => prefix + ":" + (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2));
 
-export function createConversation({ id = randomId("conversation"), productId, scope, visibility, projectId = null, ownerId, title = "", createdAt = new Date().toISOString(), updatedAt = createdAt } = {}) {
+function normalizeInferenceOverride(value) {
+  if (value === null || value === undefined) return null;
+  if (!isRecord(value) || !["provider", "gateway"].includes(value.kind) ||
+      typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
+      typeof value.model !== "string" || !value.model.trim() || value.model.length > 512) {
+    throw new TypeError("Surcharge de moteur de conversation invalide.");
+  }
+  return { kind: value.kind, id: value.id, model: value.model.trim() };
+}
+
+export function createConversation({ id = randomId("conversation"), productId, scope, visibility, projectId = null, ownerId, title = "", createdAt = new Date().toISOString(), updatedAt = createdAt, inferenceOverride = null } = {}) {
   if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new TypeError("Identifiant de conversation invalide.");
   if (typeof productId !== "string" || !PRODUCT_ID_PATTERN.test(productId)) throw new TypeError("Identifiant produit invalide.");
   if (!SCOPES.has(scope)) throw new TypeError("La portée doit être personal ou project.");
@@ -20,7 +30,7 @@ export function createConversation({ id = randomId("conversation"), productId, s
   if (!validDate(createdAt) || !validDate(updatedAt) || Date.parse(updatedAt) < Date.parse(createdAt)) throw new TypeError("Dates de conversation invalides.");
   if (scope === "personal" && (projectId !== null || visibility !== "private")) throw new TypeError("Une conversation personnelle est privée et sans projet.");
   if (scope === "project" && (typeof projectId !== "string" || !ID_PATTERN.test(projectId))) throw new TypeError("Une conversation de projet doit référencer un projet.");
-  return { schemaVersion: 1, id, productId, scope, visibility, projectId, ownerId, title, createdAt, updatedAt };
+  return { schemaVersion: 1, id, productId, scope, visibility, projectId, ownerId, title, createdAt, updatedAt, inferenceOverride: normalizeInferenceOverride(inferenceOverride) };
 }
 
 export function assertConversationCreationAllowed(conversation, { policy, projectPermissions = [] } = {}) {
@@ -102,6 +112,23 @@ export async function appendConversationMessage(database, input, { actorId, proj
   transaction.objectStore("conversations").put(updatedConversation);
   await done;
   return { conversation: updatedConversation, message };
+}
+
+export async function updateConversationInference(database, conversationId, inferenceOverride, {
+  actorId, projectPermissions = []
+} = {}) {
+  const conversation = await get(database, "conversations", conversationId);
+  if (!conversation) throw new Error("Conversation introuvable.");
+  if (!canWriteConversation(conversation, { actorId, projectPermissions })) {
+    throw new Error("Vous ne disposez pas du droit de modifier cette conversation.");
+  }
+  const updated = {
+    ...conversation,
+    inferenceOverride: normalizeInferenceOverride(inferenceOverride),
+    updatedAt: new Date().toISOString()
+  };
+  await put(database, "conversations", updated);
+  return updated;
 }
 
 export async function listConversationMessages(database, conversationId, { actorId, projectPermissions = [] } = {}) {

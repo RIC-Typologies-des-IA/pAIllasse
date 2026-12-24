@@ -5,11 +5,27 @@ import { openProductDatabase, closeProductDatabase } from "../src/storage/indexe
 import {
   createConversation, assertConversationCreationAllowed, createConversationRecord,
   appendConversationMessage, listConversationMessages, listConversations,
-  canReadConversation, canWriteConversation
+  canReadConversation, canWriteConversation, updateConversationInference
 } from "../src/chat/conversations.js";
 
 const policy = { allowedScopes: ["personal", "project"], allowedVisibilities: { personal: ["private"], project: ["private", "project"] } };
 const permissions = ["read", "write"];
+
+test("validates per-conversation route overrides without accepting credentials", () => {
+  const conversation = createConversation({
+    productId: "lab", ownerId: "alice", scope: "personal", visibility: "private",
+    inferenceOverride: { kind: "provider", id: "local-provider", model: "model-a" }
+  });
+  assert.deepEqual(conversation.inferenceOverride, { kind: "provider", id: "local-provider", model: "model-a" });
+  assert.throws(() => createConversation({
+    productId: "lab", ownerId: "alice", scope: "personal", visibility: "private",
+    inferenceOverride: { kind: "provider", id: "local-provider", model: "model-a", apiKey: "secret" }
+  }), /Surcharge de moteur/);
+  assert.throws(() => createConversation({
+    productId: "lab", ownerId: "alice", scope: "personal", visibility: "private",
+    inferenceOverride: { kind: "unknown", id: "x", model: "m" }
+  }), /Surcharge de moteur/);
+});
 
 test("requires explicit scope and visibility; personal conversations cannot silently become shared", () => {
   assert.throws(() => createConversation({ productId: "lab", ownerId: "alice" }), /portée/);
@@ -50,6 +66,22 @@ test("stores personal messages and enforces owner-only visibility", async () => 
     await assert.rejects(() => listConversationMessages(database, conversation.id, { actorId: "bob" }), /droit de lecture/);
     await assert.rejects(() => appendConversationMessage(database, { conversationId: conversation.id, role: "user", content: "intrusion" }, { actorId: "bob" }), /droit d'écriture/);
     assert.equal((await listConversations(database, { actorId: "alice" }))[0].title, "Bonjour");
+  } finally { closeProductDatabase(database); }
+});
+
+test("stores per-conversation route overrides and restricts changes to writers", async () => {
+  const database = await openProductDatabase({ productId: "chat-route-test" });
+  try {
+    const conversation = await createConversationRecord(database, {
+      id: "route-chat", productId: "chat-route-test", scope: "personal", visibility: "private"
+    }, { actorId: "alice", policy });
+    const updated = await updateConversationInference(database, conversation.id, {
+      kind: "gateway", id: "shared-gateway", model: "model-b"
+    }, { actorId: "alice" });
+    assert.deepEqual(updated.inferenceOverride, { kind: "gateway", id: "shared-gateway", model: "model-b" });
+    await assert.rejects(() => updateConversationInference(database, conversation.id, null, { actorId: "bob" }), /droit de modifier/);
+    const listed = await listConversations(database, { actorId: "alice" });
+    assert.deepEqual(listed[0].inferenceOverride, { kind: "gateway", id: "shared-gateway", model: "model-b" });
   } finally { closeProductDatabase(database); }
 });
 
