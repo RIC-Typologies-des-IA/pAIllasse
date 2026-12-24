@@ -213,7 +213,8 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
           table.append(line);
         });
         table.append(button("+ Ajouter une ligne", "button button-secondary button-small", () => {
-          const rows = block.rows.map(row => [...row]);
+          const currentRows = documentState.blocks.find(item => item.id === block.id).rows;
+          const rows = currentRows.map(row => [...row]);
           rows.push(rows[0].map(() => ""));
           applyBlockOperations([{ type: "update", blockId: block.id, patch: { rows } }]);
         }));
@@ -268,8 +269,8 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     });
   }
 
-  async function openDocument(id) {
-    if (!leaveCurrent()) return;
+  async function openDocument(id, { confirmLeave = true } = {}) {
+    if (confirmLeave && !leaveCurrent()) return;
     try {
       const loaded = await loadPersonalBlockDocument(database, productId, ownerId, id);
       if (!loaded) return;
@@ -293,7 +294,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     if (!leaveCurrent()) return;
     try {
       const created = await createPersonalBlockDocument(database, productId, ownerId);
-      await openDocument(created.document.id);
+      await openDocument(created.document.id, { confirmLeave: false });
       titleInput.focus();
       titleInput.select();
     } catch (error) {
