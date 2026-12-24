@@ -1,5 +1,5 @@
 export const DATABASE_NAME = "paillasse-browser";
-export const DATABASE_VERSION = 3;
+export const DATABASE_VERSION = 4;
 export const STORAGE_SCHEMA_VERSION = 1;
 
 function requireId(value, label) {
@@ -69,6 +69,14 @@ export function openPaillasseDatabase({
         const messages = db.createObjectStore("messages", { keyPath: ["productId", "id"] });
         messages.createIndex("byProductConversation", ["productId", "conversationId"]);
         messages.createIndex("byProductCreatedAt", ["productId", "createdAt"]);
+      }
+      if (!db.objectStoreNames.contains("documents")) {
+        const documents = db.createObjectStore("documents", { keyPath: ["productId", "id"] });
+        documents.createIndex("byProduct", "productId");
+        documents.createIndex("byProductProject", ["productId", "projectId"]);
+        documents.createIndex("byProductScope", ["productId", "scope"]);
+        documents.createIndex("byProductOwner", ["productId", "ownerId"]);
+        documents.createIndex("byProductUpdatedAt", ["productId", "updatedAt"]);
       }
       if (!db.objectStoreNames.contains("migrationMarkers")) {
         db.createObjectStore("migrationMarkers", { keyPath: "id" });
@@ -163,9 +171,9 @@ export async function putSetting(db, productId, key, value, { projectId = null }
 export async function deleteProject(db, productId, projectId) {
   requireId(productId, "productId");
   requireId(projectId, "projectId");
-  await writeTransaction(db, ["projects", "turns", "settings", "operations", "conversations", "messages"], transaction => {
+  await writeTransaction(db, ["projects", "turns", "settings", "operations", "conversations", "messages", "documents"], transaction => {
     transaction.objectStore("projects").delete([productId, projectId]);
-    for (const storeName of ["turns", "settings", "operations"]) {
+    for (const storeName of ["turns", "settings", "operations", "documents"]) {
       const store = transaction.objectStore(storeName);
       const cursorRequest = store.index("byProductProject").openKeyCursor([productId, projectId]);
       cursorRequest.onsuccess = () => {
@@ -321,4 +329,37 @@ export async function commitConversationMessage(db, productId, conversation, mes
     transaction.objectStore("conversations").put(conversationRecord);
   });
   return { conversation: conversationRecord, message: messageRecord };
+}
+
+export async function getDocument(db, productId, id) {
+  requireId(productId, "productId");
+  requireId(id, "document.id");
+  return requestValue(db.transaction("documents", "readonly").objectStore("documents").get([productId, id]));
+}
+
+export async function listDocuments(db, productId) {
+  requireId(productId, "productId");
+  return requestValue(db.transaction("documents", "readonly").objectStore("documents").index("byProduct").getAll(productId));
+}
+
+export async function addDocument(db, productId, document) {
+  requireId(productId, "productId");
+  requireId(document?.id, "document.id");
+  const record = { ...document, productId };
+  await writeTransaction(db, "documents", transaction => transaction.objectStore("documents").add(record));
+  return record;
+}
+
+export async function putDocument(db, productId, document) {
+  requireId(productId, "productId");
+  requireId(document?.id, "document.id");
+  const record = { ...document, productId };
+  await writeTransaction(db, "documents", transaction => transaction.objectStore("documents").put(record));
+  return record;
+}
+
+export async function deleteDocument(db, productId, id) {
+  requireId(productId, "productId");
+  requireId(id, "document.id");
+  await writeTransaction(db, "documents", transaction => transaction.objectStore("documents").delete([productId, id]));
 }

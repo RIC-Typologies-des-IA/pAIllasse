@@ -1,6 +1,7 @@
 import { loadProductConfiguration } from "./product-config.js";
 import { initializeProductStorage } from "./storage/initialize.js";
 import { renderChatWorkspace } from "./ui/chat-workspace.js";
+import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
 
 const root = document.querySelector("#app");
 
@@ -27,7 +28,21 @@ async function start() {
     document.documentElement.lang = product.identity.locale;
     document.title = product.identity.title + " · " + (product.identity.subtitle || "Laboratoire IA du RIC");
     const storageState = await initializeProductStorage({ product });
-    await renderChatWorkspace({ root, product, storageState });
+    const showChat = async () => {
+      try {
+        await renderChatWorkspace({ root, product, storageState, onOpenDocuments: showDocuments });
+      } catch (error) {
+        showError(error);
+      }
+    };
+    const showDocuments = async () => {
+      try {
+        await renderPersonalDocumentsWorkspace({ root, product, storageState, onBack: showChat });
+      } catch (error) {
+        showError(error);
+      }
+    };
+    await showChat();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       await navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" });
     }
