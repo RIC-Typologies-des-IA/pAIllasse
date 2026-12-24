@@ -1,0 +1,114 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  loadProductConfiguration,
+  resolveProductResourceUrl,
+  validateProductConfiguration
+} from "../src/product-config.js";
+
+const product = () => ({
+  schemaVersion: 1,
+  id: "org.ric.test-product",
+  version: "1.2.3",
+  identity: {
+    title: "Produit de test",
+    subtitle: "Sous-titre",
+    description: "Description",
+    locale: "fr-FR"
+  },
+  capabilities: {
+    inference: ["llm", "scoring"],
+    experiments: true,
+    workflows: true,
+    collaboration: true,
+    annotations: true
+  },
+  scoring: {
+    mode: "multilabel",
+    criteria: [
+      { id: "quality", label: "Qualité", instructions: "Évaluer la qualité." },
+      { id: "coherence", label: "Cohérence", instructions: "Évaluer la cohérence." }
+    ]
+  }
+});
+
+function memoryCache() {
+  const entries = new Map();
+  return {
+    async open() {
+      return {
+        async match(key) { return entries.get(key)?.clone() || undefined; },
+        async put(key, value) { entries.set(key, value.clone()); }
+      };
+    }
+  };
+}
+
+test("accepts generic scoring criteria without domain-specific assumptions", () => {
+  const result = validateProductConfiguration(product());
+  assert.deepEqual(result.scoring.criteria.map(item => item.id), ["quality", "coherence"]);
+  assert.equal(Object.isFrozen(result), true);
+  assert.equal(Object.isFrozen(result.scoring.criteria), true);
+});
+
+test("rejects unsupported schema versions and duplicate criterion identifiers", () => {
+  assert.throws(() => validateProductConfiguration({ ...product(), schemaVersion: 2 }), /Version de schéma/);
+  const invalid = product();
+  invalid.scoring.criteria.push({ ...invalid.scoring.criteria[0] });
+  assert.throws(() => validateProductConfiguration(invalid), /dupliqué/);
+});
+
+test("rejects unknown inference capabilities", () => {
+  const invalid = product();
+  invalid.capabilities.inference.push("icare-five-dimensions");
+  assert.throws(() => validateProductConfiguration(invalid), /Capacité d'inférence inconnue/);
+});
+
+test("resolves relative resources and blocks unapproved origins", () => {
+  assert.equal(
+    resolveProductResourceUrl("./content/guide.md", "https://example.test/products/icare/product.json").href,
+    "https://example.test/products/icare/content/guide.md"
+  );
+  assert.throws(
+    () => resolveProductResourceUrl("https://other.test/guide.md", "https://example.test/product.json"),
+    /Origine de ressource/
+  );
+  assert.equal(
+    resolveProductResourceUrl("https://cdn.test/guide.md", "https://example.test/product.json", {
+      allowedOrigins: ["https://cdn.test"]
+    }).origin,
+    "https://cdn.test"
+  );
+});
+
+test("loads, validates and caches a product descriptor", async () => {
+  const cacheStorage = memoryCache();
+  const fetchImpl = async () => new Response(JSON.stringify(product()), {
+    status: 200,
+    headers: { "content-type": "application/json" }
+  });
+  const result = await loadProductConfiguration("./product.json", {
+    baseUrl: "https://example.test/pAIllasse/",
+    fetchImpl,
+    cacheStorage
+  });
+  assert.equal(result.id, "org.ric.test-product");
+});
+
+test("uses a validated cached descriptor when the network is unavailable", async () => {
+  const cacheStorage = memoryCache();
+  const url = "https://example.test/Assistant-ICARE/product.json";
+  await loadProductConfiguration(url, {
+    baseUrl: "https://example.test/pAIllasse/",
+    fetchImpl: async () => new Response(JSON.stringify(product()), { status: 200 }),
+    cacheStorage,
+    allowedOrigins: ["https://example.test"]
+  });
+  const result = await loadProductConfiguration(url, {
+    baseUrl: "https://example.test/pAIllasse/",
+    fetchImpl: async () => { throw new TypeError("offline"); },
+    cacheStorage,
+    allowedOrigins: ["https://example.test"]
+  });
+  assert.equal(result.id, "org.ric.test-product");
+});
