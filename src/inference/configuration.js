@@ -51,7 +51,7 @@ function validateGateway(gateway, taskIds, errors) {
   let parsed;
   try { parsed = new URL(gateway.url); }
   catch { errors.push(`URL invalide pour la Gateway ${gateway.id}.`); return; }
-  if (parsed.protocol !== "https:" || parsed.username || parsed.password) {
+  if (parsed.protocol !== "https:" || parsed.username || parsed.password || parsed.search || parsed.hash) {
     errors.push(`La Gateway ${gateway.id} doit utiliser HTTPS sans identifiants intégrés à l'URL.`);
   }
   if (!Array.isArray(gateway.enabledTasks) || new Set(gateway.enabledTasks).size !== gateway.enabledTasks.length) {
@@ -101,7 +101,9 @@ export function validateInferenceConfiguration(config, tasks = []) {
         if (!nonEmpty(gateway.models?.[taskId])) errors.push(`Aucun modèle n'est défini pour la tâche ${taskId} sur la Gateway ${gateway.id}.`);
       }
     } else errors.push(`Type de route inconnu pour la tâche ${taskId}.`);
-    if (Object.keys(route).some(key => !["kind", "providerId", "gatewayId"].includes(key))) {
+    const allowedRouteKeys = route.kind === "provider" ? ["kind", "providerId"] :
+      route.kind === "gateway" ? ["kind", "gatewayId"] : ["kind"];
+    if (Object.keys(route).some(key => !allowedRouteKeys.includes(key))) {
       errors.push(`La route de la tâche ${taskId} contient un champ non pris en charge.`);
     }
   }
