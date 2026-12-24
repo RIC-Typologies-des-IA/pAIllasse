@@ -23,7 +23,7 @@ export function collectIncludedWorkflowContext(step, context = {}) {
 }
 
 export function validateWorkflow(workflow) {
-  if (!workflow || workflow.schemaVersion !== 1 || !Array.isArray(workflow.steps)) {
+  if (!workflow || workflow.schemaVersion !== 1 || !Array.isArray(workflow.steps) || workflow.steps.length === 0) {
     throw new Error("Workflow invalide : schemaVersion 1 et steps sont requis.");
   }
   const ids = new Set();
