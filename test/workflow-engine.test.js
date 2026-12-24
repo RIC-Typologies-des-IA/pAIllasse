@@ -23,7 +23,7 @@ test("validates workflow references and compatible typed connections", () => {
   assert.throws(() => validateWorkflow({
     schemaVersion: 1, start: "score",
     steps: [
-      { id: "score", type: "score", next: "transform" },
+      { id: "score", type: "score", next: "tool" },
       { id: "tool", type: "tool", input: "score" }
     ]
   }), /Connexion incompatible/);
