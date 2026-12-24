@@ -196,4 +196,4 @@ Les métadonnées de catalogue peuvent confirmer certaines capacités lorsque le
 
 L'appel d'outil sera vérifié séparément par une action manuelle explicite. Le test enverra une courte requête au modèle et ne considérera la capacité comme confirmée que si un véritable appel d'outil revient. Le test peut consommer quelques tokens et demandera donc confirmation.
 
-Les capacités sont calculées à la volée à partir du catalogue ou d'un test explicite. Elles ne sont pas ajoutées au schéma de configuration d'inférence et ne modifient aucune donnée utilisateur existante.
+Les capacités sont calculées à la volée à partir du catalogue ou d'un test explicite. Le test d'appel d'outil est maintenant disponible dans l'interface, demande confirmation et ne modifie aucune donnée persistée. Elles ne sont pas ajoutées au schéma de configuration d'inférence et ne modifient aucune donnée utilisateur existante.

@@ -20,11 +20,24 @@ const mime = {
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    if (pathname === "/mock-provider/v1/chat/completions") {
+      let body = "";
+      for await (const chunk of request) body += chunk;
+      const payload = JSON.parse(body || "{}");
+      response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ choices: [{ message: payload.tools?.length
+        ? { role: "assistant", content: null, tool_calls: [{ id: "probe-1", type: "function",
+            function: { name: "paillasse_capability_probe", arguments: "{\\"token\\":\\"ok\\"}" } }] }
+        : { role: "assistant", content: "ok" } }] }));
+      return;
+    }
     if (pathname === "/mock-provider/v1/models") {
       response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ data: [
-        { id: "mock-chat-model", name: "Mock Chat" },
-        { id: "mock-judge-model", name: "Mock Judge" }
+        { id: "mock-chat-model", name: "Mock Chat", type: "llm", context_length: 32768,
+          supported_parameters: ["tools"], architecture: { input_modalities: ["text", "image"] } },
+        { id: "mock-judge-model", name: "Mock Judge", type: "llm", supported_parameters: [],
+          architecture: { input_modalities: ["text"] } }
       ] }));
       return;
     }
@@ -123,6 +136,11 @@ try {
   await conversationModel.fill("mock-chat-model");
   await conversationModel.dispatchEvent("change");
   await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Modèle enregistré"));
+  await page.waitForFunction(() => document.querySelector('[data-capability="tools"][data-state="supported"]') !== null);
+  await page.waitForFunction(() => document.querySelector('[data-capability="vision"][data-state="supported"]') !== null);
+  page.once("dialog", dialog => dialog.accept());
+  await page.locator("#provider-list button").filter({ hasText: "Tester l'appel d'outil" }).first().click();
+  await page.waitForFunction(() => document.querySelector('[data-capability="tools"][data-source="probe"][data-state="supported"]') !== null);
   const evaluationModel = page.locator('input[list="models-local-test-provider-evaluation"]');
   await evaluationModel.fill("mock-judge-model");
   await evaluationModel.dispatchEvent("change");

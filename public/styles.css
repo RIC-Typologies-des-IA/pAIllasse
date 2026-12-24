@@ -100,6 +100,12 @@ button.danger-button { color: var(--ric-danger); border-color: var(--ric-danger-
 .provider-model-row { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(200px, 1.3fr) auto; gap: .7rem; align-items: end; }
 #provider-preset { width: 100%; }
 .provider-card > button { margin-top: .65rem; }
+.model-capability-panel { margin: .35rem 0; }
+.model-capability-list { display: flex; flex-wrap: wrap; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.model-capability-list li { padding: .2rem .45rem; border-radius: .35rem; background: var(--ric-border); font-size: .78rem; }
+.model-capability-list li[data-state="supported"] { border: 1px solid #36845c; }
+.model-capability-list li[data-state="unsupported"] { border: 1px solid #a34a4a; }
+.model-capability-list li[data-state="unknown"] { opacity: .75; }
 .provider-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
 .task-checkboxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
 .task-checkboxes label { display: flex; align-items: center; gap: .45rem; font-weight: 500; }

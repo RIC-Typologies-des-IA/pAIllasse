@@ -1,6 +1,6 @@
 import { get, put } from "./src/storage/indexeddb.js";
 import { saveCredential, loadCredential, deleteCredential } from "./src/security/credential-vault.js";
-import { fetchModelCatalog } from "./src/inference.js";
+import { fetchModelCatalog, probeToolCalling } from "./src/inference.js";
 import { listProviderPresets, getProviderPreset } from "./src/inference/provider-presets.js";
 import {
   createInferenceConfiguration, validateInferenceConfiguration, assignTaskRoute
@@ -16,6 +16,8 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
   const storageKey = "inference-config:" + productId;
   let config = createInferenceConfiguration();
   let writable = storageAvailable && !!database;
+  const modelCatalogs = new Map();
+  const toolProbeResults = new Map();
 
   const setStatus = (message, error = false) => {
     byId("inference-status").textContent = message;
@@ -139,6 +141,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         protocol: kind === "provider" ? item.protocol : "openai-compatible",
         credentials: kind === "gateway" ? "include" : "omit"
       });
+      if (kind === "provider") modelCatalogs.set(id, new Map(models.map(model => [model.id, model])));
       datalist.replaceChildren();
       for (const model of models) {
         const option = document.createElement("option");
@@ -151,6 +154,41 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         : `Aucun modèle listé pour ${taskId} ; saisissez l'identifiant manuellement.`);
       input.focus();
     } catch (error) { setStatus(error.message, true); }
+  }
+
+  function renderModelCapabilities(container, providerId, modelId) {
+    container.replaceChildren();
+    const model = modelCatalogs.get(providerId)?.get(modelId);
+    const overrides = toolProbeResults.get(providerId + ":" + modelId);
+    const capabilities = { ...(model?.capabilities || {}) };
+    if (overrides) capabilities.tools = overrides;
+    const labels = { chat: "Dialogue", tools: "Appel d'outils", vision: "Vision", streaming: "Streaming", transcription: "Transcription", embeddings: "Embeddings" };
+    const list = document.createElement("ul");
+    list.className = "model-capability-list";
+    for (const [id, label] of Object.entries(labels)) {
+      const assessment = capabilities[id] || { status: "unknown", source: "none" };
+      const item = document.createElement("li");
+      item.dataset.capability = id;
+      item.dataset.state = assessment.status;
+      item.dataset.source = assessment.source || "none";
+      const state = assessment.status === "supported" ? "Confirmé" : assessment.status === "unsupported" ? "Non pris en charge" : "Inconnu";
+      const source = assessment.source === "probe" ? " · test explicite" : assessment.source === "catalog" ? " · catalogue" : "";
+      item.textContent = label + " : " + state + source;
+      list.append(item);
+    }
+    container.append(list);
+    if (typeof model?.context === "number") {
+      const context = document.createElement("p");
+      context.className = "provider-meta";
+      context.textContent = "Fenêtre de contexte annoncée : " + model.context.toLocaleString("fr-FR") + " tokens.";
+      container.append(context);
+    }
+    if (!model && !overrides) {
+      const note = document.createElement("p");
+      note.className = "provider-meta";
+      note.textContent = "Aucune métadonnée de catalogue pour ce modèle. Les capacités restent inconnues.";
+      container.append(note);
+    }
   }
 
   function renderProviderCards() {
@@ -218,11 +256,35 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
             await persist(next);
             config = next;
             renderRoutes();
+            renderModelCapabilities(capabilityPanel, provider.id, input.value.trim());
             setStatus("Modèle enregistré.");
           } catch (error) { setStatus(error.message, true); }
         });
+        const capabilityPanel = document.createElement("div");
+        capabilityPanel.className = "model-capability-panel";
+        renderModelCapabilities(capabilityPanel, provider.id, input.value.trim());
+        const toolProbe = document.createElement("button");
+        toolProbe.type = "button";
+        toolProbe.textContent = "Tester l'appel d'outil";
+        toolProbe.disabled = !writable || !input.value.trim();
+        toolProbe.addEventListener("click", async () => {
+          const modelId = input.value.trim();
+          if (!modelId || !window.confirm("Ce test envoie une courte requête au modèle et peut consommer quelques tokens. Continuer ?")) return;
+          try {
+            const apiKey = await loadCredential(database, provider.credentialId || provider.id) || "";
+            const result = await probeToolCalling({ baseUrl: provider.baseUrl, model: modelId, apiKey, protocol: provider.protocol, credentials: "omit" });
+            toolProbeResults.set(provider.id + ":" + modelId, result);
+            renderModelCapabilities(capabilityPanel, provider.id, modelId);
+            setStatus(result.status === "supported" ? "Appel d'outil confirmé pour " + modelId + "."
+              : "La requête a été acceptée sans appel d'outil ; capacité laissée inconnue.");
+          } catch (error) { setStatus("Test des outils impossible : " + error.message, true); }
+        });
+        input.addEventListener("input", () => {
+          toolProbe.disabled = !writable || !input.value.trim();
+          renderModelCapabilities(capabilityPanel, provider.id, input.value.trim());
+        });
         row.append(label, input, discover);
-        modelGrid.append(row, datalist);
+        modelGrid.append(row, datalist, capabilityPanel, toolProbe);
       }
       card.append(modelGrid);
 

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatCompletionsEndpoint, chatCompletion, chatCompletionMessage, audioTranscriptionsEndpoint, transcribeAudio, audioBufferToWav, listModels, fetchModelCatalog, listLemonadeTranscriptionModels, resolveInferenceRoute } from "../src/inference.js";
+import { chatCompletionsEndpoint, chatCompletion, chatCompletionMessage, audioTranscriptionsEndpoint, transcribeAudio, audioBufferToWav, listModels, fetchModelCatalog, listLemonadeTranscriptionModels, resolveInferenceRoute, probeToolCalling } from "../src/inference.js";
 test("normalise les endpoints OpenAI compatibles",()=>{assert.equal(chatCompletionsEndpoint("https://api.example/v1"),"https://api.example/v1/chat/completions");assert.equal(chatCompletionsEndpoint("https://api.example"),"https://api.example/v1/chat/completions");assert.equal(chatCompletionsEndpoint("https://api.example/v1/chat/completions"),"https://api.example/v1/chat/completions");});
 test("refuse une URL vide",()=>assert.throws(()=>chatCompletionsEndpoint("  "),/adresse de l.?API/i));
 test("envoie le modèle, les messages et le bearer token",async()=>{let captured;const answer=await chatCompletion({baseUrl:"https://api.example/v1",model:"model-x",apiKey:"secret",messages:[{role:"user",content:"bonjour"}],fetchImpl:async(url,options)=>{captured={url,options};return{ok:true,json:async()=>({choices:[{message:{content:"Bonjour."}}]})};}});assert.equal(answer,"Bonjour.");assert.equal(captured.url,"https://api.example/v1/chat/completions");assert.equal(captured.options.headers.Authorization,"Bearer secret");assert.equal(JSON.parse(captured.options.body).model,"model-x");});
@@ -94,3 +94,37 @@ test("Chutes model discovery calls the official catalog with Bearer authenticati
 
 test("catalogue enrichi normalise le nom, la date et la fenêtre de contexte",async()=>{const catalog=await fetchModelCatalog({baseUrl:"https://api.example/v1",fetchImpl:async url=>{assert.equal(url,"https://api.example/v1/models");return{ok:true,json:async()=>({data:[{id:"slug-a",name:"Model A",created:1700000000,context_length:32768,description:"Test"},{id:"slug-b",display_name:"Model B",created_at:"2025-01-01T00:00:00Z",max_input_tokens:64000}]})};}});assert.deepEqual(catalog.map(x=>({id:x.id,name:x.name,context:x.context})),[{id:"slug-a",name:"Model A",context:32768},{id:"slug-b",name:"Model B",context:64000}]);});
 test("OpenRouter catalogue demande un tri popularité côté serveur",async()=>{let called;await fetchModelCatalog({baseUrl:"https://openrouter.ai/api/v1",sort:"popular",fetchImpl:async url=>{called=url;return{ok:true,json:async()=>({data:[{id:"popular-1"},{id:"popular-2"}]})};}});assert.equal(called,"https://openrouter.ai/api/v1/models?sort=most-popular");});
+
+test("probe confirms tool support only when the model actually returns a tool call", async () => {
+  const result = await probeToolCalling({
+    baseUrl: "https://api.example/v1", model: "tool-model",
+    fetchImpl: async (_url, options) => {
+      const body = JSON.parse(options.body);
+      assert.equal(body.tools[0].function.name, "paillasse_capability_probe");
+      return { ok: true, json: async () => ({ choices: [{ message: {
+        role: "assistant", content: null,
+        tool_calls: [{ id: "call-1", type: "function", function: {
+          name: "paillasse_capability_probe", arguments: "{\\"token\\":\\"ok\\"}"
+        } }]
+      } }] }) };
+    }
+  });
+  assert.equal(result.status, "supported");
+  assert.equal(result.source, "probe");
+});
+
+test("probe leaves tool support unknown when the model answers without calling the tool", async () => {
+  const result = await probeToolCalling({
+    baseUrl: "https://api.example/v1", model: "text-model",
+    fetchImpl: async () => ({ ok: true, json: async () => ({ choices: [{ message: { role: "assistant", content: "No tool call." } }] }) })
+  });
+  assert.equal(result.status, "unknown");
+});
+
+test("probe marks tool support absent only on an explicit provider rejection", async () => {
+  const result = await probeToolCalling({
+    baseUrl: "https://api.example/v1", model: "no-tools",
+    fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "This model does not support tools." } }) })
+  });
+  assert.equal(result.status, "unsupported");
+});
