@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+const read = path => readFile(new URL("../" + path, import.meta.url), "utf8");
+
+test("the shell exposes every DOM id referenced by its application module", async () => {
+  const [html, app] = await Promise.all([read("public/index.html"), read("public/app.js")]);
+  const ids = [...app.matchAll(/byId\("([^"]+)"\)/g)].map(match => match[1]);
+  const missing = [...new Set(ids)].filter(id => !html.includes(`id="${id}"`));
+  assert.deepEqual(missing, []);
+});
+
+test("the shell has accessible navigation, logo and prompt editor controls", async () => {
+  const html = await read("public/index.html");
+  assert.match(html, /<html lang="fr">/);
+  assert.match(html, /aria-label="Espaces de travail"/);
+  assert.match(html, /alt="Logo du Réseau Intelligence de la Complexité"/);
+  assert.match(html, /id="prompt-editor"/);
+  assert.match(html, /id="save-prompt"/);
+  assert.match(html, /id="create-profile-form"/);
+});
+
+test("the default product declares a generic prompt resource for the shared shell", async () => {
+  const config = JSON.parse(await read("public/product.json"));
+  assert.equal(config.product.id, "paillasse");
+  assert.equal(config.capabilities.promptLibrary, true);
+  assert.equal(config.prompts[0].kind, "system");
+  assert.equal(config.resources[config.prompts[0].id === "assistant-system" ? "systemPrompt" : "missing"], config.prompts[0].resource);
+});
+
+test("the service worker imports and caches the generated product resource manifest", async () => {
+  const worker = await read("public/sw.js");
+  const build = await read("scripts/build.mjs");
+  assert.match(worker, /importScripts\("\.\/version\.js", "\.\/product-assets\.js"\)/);
+  assert.match(worker, /PAILLASSE_PRODUCT_ASSETS/);
+  assert.match(build, /product-assets\.js/);
+  assert.match(build, /referencedResources/);
+});
+
+test("the PWA manifest uses a relative scope suitable for product deployments", async () => {
+  const manifest = JSON.parse(await read("public/manifest.webmanifest"));
+  assert.equal(manifest.start_url, "./");
+  assert.equal(manifest.scope, "./");
+  assert.equal(manifest.display, "standalone");
+});
