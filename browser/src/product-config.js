@@ -167,7 +167,7 @@ export function validateProductConfiguration(input) {
       if (prompt.description !== undefined) requireString(prompt.description, "prompts.items[].description", { max: 1000 });
       if (prompt.kind !== "builtin") throw new Error("Les prompts du descripteur doivent être de type builtin.");
       if (prompt.task !== undefined && !["llm", "scoring"].includes(prompt.task)) throw new Error("Tâche de prompt inconnue : " + prompt.task);
-      if (prompt.content !== undefined) requireString(prompt.content, "prompts.items[].content", { max: 50000 });
+      if (prompt.content !== undefined) requireString(prompt.content, "prompts.items[].content", { min: 1, max: 50000 });
       if (prompt.resourceUrl !== undefined) requireString(prompt.resourceUrl, "prompts.items[].resourceUrl", { min: 1, max: 2048 });
       if (prompt.content === undefined && prompt.resourceUrl === undefined) throw new Error("Un prompt doit fournir content ou resourceUrl : " + prompt.id);
     }
@@ -188,7 +188,8 @@ export function resolveProductResourceUrl(reference, descriptorUrl, { allowedOri
   requireString(reference, "Référence de ressource", { min: 1, max: 2048 });
   const base = new URL(descriptorUrl);
   const target = new URL(reference, base);
-  if (!["https:", "http:"].includes(target.protocol) || target.username || target.password) {
+  const localTarget = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  if (!["https:", "http:"].includes(target.protocol) || (target.protocol !== "https:" && !localTarget) || target.username || target.password) {
     throw new Error("URL de ressource produit non autorisée.");
   }
   if (target.origin !== base.origin && !allowedOrigins.includes(target.origin)) {
