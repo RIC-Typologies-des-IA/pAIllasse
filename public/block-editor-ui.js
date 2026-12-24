@@ -240,7 +240,8 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
     syncTitle();
     if (!dirty) return;
     try {
-      const saved = await savePersonalBlockDocument(database, current, { expectedRevision: storageRevision });
+      const documentToSave = { ...current, title: title.value };
+      const saved = await savePersonalBlockDocument(database, documentToSave, { expectedRevision: storageRevision });
       current = saved.document;
       storageRevision = saved.revision;
       dirty = false;
