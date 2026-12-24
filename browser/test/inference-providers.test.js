@@ -160,6 +160,16 @@ test("generic HTTP scoring sends the product rubric and validates provider score
   assert.deepEqual(result.scores, { quality: 4.5, relevance: 2.5 });
 });
 
+test("Lemonade provider requires a local endpoint for every inference task", async () => {
+  const registry = createDefaultInferenceRegistry({ fetchImpl: async () => new Response("{}", { status: 200 }) });
+  await assert.rejects(() => registry.execute({
+    providerId: "lemonade",
+    task: "llm",
+    profile: { baseUrl: "https://remote.example", model: "model" },
+    payload: { messages: [] }
+  }), /doit rester local/);
+});
+
 test("default registry exposes providers only for their declared capabilities", async () => {
   const registry = createDefaultInferenceRegistry({ fetchImpl: async () => new Response("{}", { status: 200 }) });
   assert.deepEqual(registry.list("llm").map(provider => provider.id).sort(), ["anthropic", "lemonade", "openai-compatible"]);
