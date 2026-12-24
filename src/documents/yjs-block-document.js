@@ -14,23 +14,27 @@ function requireDocument(doc) {
       typeof doc.transact !== "function") throw new TypeError("Un document Yjs est requis.");
 }
 
+function toYRows(sourceRows) {
+  const rows = new Y.Array();
+  for (const cells of sourceRows) {
+    const row = new Y.Array();
+    for (const cell of cells) {
+      const text = new Y.Text();
+      if (cell) text.insert(0, cell);
+      row.push([text]);
+    }
+    rows.push([row]);
+  }
+  return rows;
+}
+
 function toYBlock(block) {
   const value = new Y.Map();
   value.set("id", block.id);
   value.set("type", block.type);
   value.set("attrs", { ...block.attrs });
   if (block.type === "table") {
-    const rows = new Y.Array();
-    for (const cells of block.rows) {
-      const row = new Y.Array();
-      for (const cell of cells) {
-        const text = new Y.Text();
-        if (cell) text.insert(0, cell);
-        row.push([text]);
-      }
-      rows.push([row]);
-    }
-    value.set("rows", rows);
+    value.set("rows", toYRows(block.rows));
   } else {
     const text = new Y.Text();
     if (block.text) text.insert(0, block.text);
@@ -90,9 +94,10 @@ export function seedYjsBlockDocument(doc, initialDocument) {
   return doc;
 }
 
-export function openYjsBlockDocument({ doc, onChange = () => {} } = {}) {
+export function openYjsBlockDocument({ doc, onChange = () => {}, onError = () => {} } = {}) {
   requireDocument(doc);
   if (typeof onChange !== "function") throw new TypeError("onChange doit être une fonction.");
+  if (typeof onError !== "function") throw new TypeError("onError doit être une fonction.");
   const metadata = doc.getMap(META_KEY);
   const blocks = doc.getMap(BLOCKS_KEY);
   const order = doc.getArray(ORDER_KEY);
@@ -110,23 +115,22 @@ export function openYjsBlockDocument({ doc, onChange = () => {} } = {}) {
       seen.add(id);
       content.push(fromYBlock(blocks.get(id)));
     }
-    return {
-      document: {
-        schema: SCHEMA,
-        version: VERSION,
-        id: metadata.get("id"),
-        title: metadata.get("title"),
-        revision: 0,
-        blocks: content
-      },
-      stateVector: Y.encodeStateVector(doc)
+    const document = {
+      schema: SCHEMA,
+      version: VERSION,
+      id: metadata.get("id"),
+      title: metadata.get("title"),
+      revision: 0,
+      blocks: content
     };
+    assertBlockDocument(document);
+    return { document, stateVector: Y.encodeStateVector(doc) };
   }
 
   function notify() {
     if (closed) return;
     try { onChange(readSnapshot().document); } catch (error) {
-      queueMicrotask(() => { throw error; });
+      try { onError(error); } catch {}
     }
   }
   blocks.observeDeep(notify);
@@ -173,8 +177,7 @@ export function openYjsBlockDocument({ doc, onChange = () => {} } = {}) {
           }
           if (Object.hasOwn(operation.patch, "attrs")) block.set("attrs", { ...operation.patch.attrs });
           if (Object.hasOwn(operation.patch, "rows")) {
-            const replacement = toYBlock(candidate.blocks.find(item => item.id === operation.blockId));
-            block.set("rows", replacement.get("rows"));
+            block.set("rows", toYRows(candidate.blocks.find(item => item.id === operation.blockId).rows));
           }
         } else if (operation.type === "move") {
           const positions = [];
