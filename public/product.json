@@ -12,12 +12,52 @@
     "laboratoryTitle": "Laboratoire IA du RIC"
   },
   "capabilities": {
-    "promptLibrary": true
+    "promptLibrary": true,
+    "transcription": true,
+    "scoring": true
   },
   "inference": {
-    "tasks": []
+    "tasks": [
+      {
+        "id": "conversation",
+        "kind": "llm",
+        "label": "Conversation"
+      },
+      {
+        "id": "transcription",
+        "kind": "transcription",
+        "label": "Transcription audio"
+      },
+      {
+        "id": "evaluation",
+        "kind": "scoring",
+        "label": "Scoring",
+        "profile": "general-quality"
+      }
+    ]
   },
-  "scoringProfiles": [],
+  "scoringProfiles": [
+    {
+      "id": "general-quality",
+      "taskId": "evaluation",
+      "dimensions": [
+        {
+          "id": "clarity",
+          "label": "Clarté",
+          "instructions": "Évalue la clarté et la précision de la formulation.",
+          "min": 0,
+          "max": 1
+        },
+        {
+          "id": "grounding",
+          "label": "Ancrage",
+          "instructions": "Évalue si les affirmations sont étayées par les éléments disponibles.",
+          "min": 0,
+          "max": 1
+        }
+      ]
+    }
+  ],
   "workflows": [],
   "resources": {
     "systemPrompt": "resources/system-prompt.md"
