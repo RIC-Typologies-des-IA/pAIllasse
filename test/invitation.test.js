@@ -35,7 +35,7 @@ test("rejects expired and malformed invitation tokens", () => {
     projectId: "project-expiry", relays, lifetimeSeconds: 60, now: 1_000_000
   });
   assert.throws(() => parseInvitationToken(invitation.token, { now: invitation.expiresAt }), /invalides ou expirées/);
-  assert.throws(() => parseInvitationToken("%%%not-base64%%%"), /base64url invalide/);
+  assert.throws(() => parseInvitationToken("%%%not-base64%%%"), /illisible/);
   assert.throws(() => parseInvitationUrl("https://lab.example/paillasse/"), /fragment d'invitation/);
 });
 
