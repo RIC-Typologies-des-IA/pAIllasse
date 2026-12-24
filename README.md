@@ -2,7 +2,7 @@
 
 **pAIllasse** est le socle PWA expérimental et collaboratif du Laboratoire IA du Réseau Intelligence de la Complexité (RIC).
 
-Le projet fournit une application générique pour composer, configurer et comparer des moteurs d'inférence, conduire des expérimentations et travailler à plusieurs. Il ne contient pas la méthode métier d'une expérimentation particulière : celle-ci est apportée par une configuration de produit.
+Le projet fournit une application générique pour configurer des moteurs d'inférence, conduire des expérimentations et travailler à plusieurs. Il ne contient pas la méthode métier d'une expérimentation particulière : celle-ci est apportée par une configuration de produit.
 
 Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse. Les titres, textes, prompts, méthodes, workflows métier et profils de scoring propres à une expérimentation sont déclarés dans sa configuration.
 
@@ -10,8 +10,9 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 
 - Progressive Web App, interface commune, identité RIC et fonctionnement hors ligne.
 - Découverte, configuration et routage des moteurs d'inférence (LLM, transcription, scoring et capacités futures).
+- Chat privé local avec sélection du fournisseur et du modèle par conversation.
 - Harnais d'expérimentation : variantes, branches, exécutions, comparaisons et traçabilité.
-- Collaboration temps réel, présence, invitations, découverte et contrôle technique des accès.
+- Collaboration temps réel : invitations, signalisation Nostr, WebRTC, synchronisation Yjs, identités et contrôle cryptographique des accès.
 - Édition de prompts, documents, workflows et annotations génériques.
 - Contrat versionné de configuration des produits et points d'extension.
 
@@ -21,16 +22,23 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 
 ## Architecture et état du projet
 
-Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assistant-ICARE se fera par responsabilités et contrats, pas par copie globale de son répertoire PWA.
+Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
 Lire [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md), le [contrat d'inférence générique](docs/inference-contract.md), le [contrat d'expérimentation et de workflow](docs/experiment-workflow-contract.md), le [contrat d'espace de travail, de prompts et d'annotations](docs/workspace-contract.md), le [contrat de stockage](docs/storage-contract.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
 
-Les données historiques sont copiées vers le stockage pAIllasse sans modifier ni supprimer la base source. La reprise ICARE est déclenchée uniquement pour le produit ICARE ; l'import de sauvegardes inter-origines reste à implémenter.
+Les données historiques sont copiées vers le stockage pAIllasse sans modifier ni supprimer la base source. La reprise ICARE est déclenchée uniquement pour le produit ICARE. Les conversations de la première interface sont privées et locales ; le parcours utilisateur de collaboration et les conversations partagées restent à raccorder aux identités et permissions.
 
 ## Développement
 
-Depuis le répertoire `browser`, exécuter `npm install`, puis `npm run build` pour produire le bundle PWA `app.bundle.js`. En développement, `npm run build:watch` reconstruit le bundle à chaque modification.
+Depuis le répertoire `browser` :
 
-Le socle est une PWA statique, conçue pour être déployable sans serveur applicatif obligatoire. Les capacités collaboratives et les adaptateurs réseau peuvent utiliser des services externes, mais leurs contrats restent indépendants du produit métier.
+```bash
+npm install
+npm run build
+npm test
+npm run check
+```
 
-Le shell PWA, le chargeur de configuration, le stockage produit et les contrats d'inférence sont dans `browser/`. Voir le [guide du client navigateur](browser/README.md). Après `npm install`, les tests se lancent depuis `browser/` avec `npm test` et `npm run check`.
+Le build produit les bundles PWA et un répertoire `dist/` prêt à être publié comme site statique. Le workflow GitHub Pages est prévu pour construire et déployer ce répertoire sur chaque mise à jour de `main` ; le paramètre Pages du dépôt doit utiliser la source **GitHub Actions**.
+
+Les appels aux fournisseurs sont effectués directement depuis le navigateur. Les fournisseurs distants doivent autoriser l'origine pAIllasse par CORS et utiliser HTTPS ; HTTP n'est accepté que pour les services locaux.
