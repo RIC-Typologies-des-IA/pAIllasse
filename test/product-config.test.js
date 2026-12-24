@@ -76,6 +76,14 @@ test("requires scoring profiles to reference an existing scoring task", () => {
   assert.ok(validateProductConfig(config).errors.some(error => error.includes("tâche de scoring existante")));
 });
 
+test("validates scoring profile references from inference tasks", () => {
+  const config = minimalProduct();
+  config.inference.tasks[1].profile = "quality";
+  assert.equal(validateProductConfig(config).valid, true);
+  config.inference.tasks[1].profile = "missing";
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("profil de scoring absent")));
+});
+
 test("rejects unsafe resource paths, including encoded separators", () => {
   for (const path of ["../secret.txt", "/etc/passwd", "https://example.test/x", "resources/%2e%2e/secret", "resources/%2f..%2fsecret"]) {
     assert.equal(isSafeProductResourcePath(path), false, path);
