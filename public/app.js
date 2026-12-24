@@ -10,6 +10,7 @@ import {
 } from "./src/storage/indexeddb.js";
 import { mountInferenceUI } from "./inference-ui.js";
 import { mountDocumentsUI } from "./documents-ui.js";
+import { mountBlockEditorUI } from "./block-editor-ui.js";
 import { mountChatUI } from "./chat-ui.js";
 
 const byId = id => document.getElementById(id);
@@ -413,6 +414,11 @@ async function start() {
       catch (error) {
         byId("document-status").textContent = error.message;
         byId("document-status").classList.add("error");
+      }
+      try { await mountBlockEditorUI({ database, storageAvailable }); }
+      catch (error) {
+        byId("block-document-status").textContent = error.message;
+        byId("block-document-status").classList.add("error");
       }
     }
   } catch (error) {
