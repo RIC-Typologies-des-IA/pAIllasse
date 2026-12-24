@@ -21,7 +21,9 @@ function showError(error) {
 
 function renderProduct(product) {
   document.documentElement.lang = product.identity.locale;
-  document.title = product.identity.title + " · pAIllasse";
+  document.title = product.identity.subtitle
+    ? product.identity.title + " · " + product.identity.subtitle
+    : product.identity.title;
 
   const header = element("header", "topbar");
   const brand = element("div", "brand");
@@ -30,10 +32,12 @@ function renderProduct(product) {
   logo.alt = "Réseau Intelligence de la Complexité";
   logo.width = 74;
   logo.height = 79;
-  brand.append(logo, element("div", "brand-copy",
-    product.identity.title
-  ));
-  brand.append(element("p", "brand-subtitle", product.identity.subtitle));
+  const brandText = element("div", "brand-text");
+  brandText.append(
+    element("div", "brand-copy", product.identity.title),
+    element("p", "brand-subtitle", product.identity.subtitle)
+  );
+  brand.append(logo, brandText);
   header.append(brand, element("span", "platform-label", "pAIllasse · Lab IA du RIC"));
 
   const main = element("main", "main-content");
