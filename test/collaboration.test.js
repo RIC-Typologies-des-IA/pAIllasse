@@ -216,7 +216,7 @@ test("denies writes from a read-only peer and supports explicit revocation", asy
   });
   const memberHub = createPeerSyncHub({
     doc: member,
-    localPermissions: ["read", "write"],
+    localPermissions: ["read"],
     authorizePeer: async () => ({ allowed: true, permissions: ["read", "write"] })
   });
   const channels = createChannelPair();

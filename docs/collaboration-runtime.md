@@ -35,7 +35,7 @@ Ce format est nouveau et ne réécrit aucune donnée historique. Il n'y a pas de
 
 ## Transport
 
-`createPeerSyncHub` accepte des canaux de données déjà négociés. Il ne crée pas la connexion réseau. Il exige explicitement les droits locaux et un callback `authorizePeer` qui valide chaque pair ; sans décision positive, l'accès est refusé. Les droits `read` et `write` sont distincts. `revokePeer` ferme le canal et retire le pair du hub.
+`createPeerSyncHub` accepte des canaux de données déjà négociés. Il ne crée pas la connexion réseau. Il exige explicitement les droits locaux et un callback `authorizePeer` qui valide chaque pair ; sans décision positive, l'accès est refusé. Les droits `read` et `write` sont distincts. Un participant local en lecture seule peut demander et recevoir les mises à jour, mais ne peut ni émettre ses propres changements ni répondre à une demande de synchronisation d’un autre pair. `revokePeer` ferme le canal et retire le pair du hub.
 
 Le propriétaire du client doit attacher le hub dès la création ou la réception du DataChannel, avant son événement `open`, afin que les deux côtés soient prêts pour l'échange initial des vecteurs d'état.
 

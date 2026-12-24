@@ -151,7 +151,7 @@ export function createPeerSyncHub({
         void (async () => {
           const frame = decodeFrame(await messageBytes(event.data), maxMessageBytes);
           if (frame.type === MESSAGE_STATE_VECTOR) {
-            if (!localRights.has("read") || !peer.permissions.has("read")) return;
+            if (!localRights.has("write") || !peer.permissions.has("read")) return;
             const missing = Y.encodeStateAsUpdate(doc, frame.payload);
             if (missing.byteLength) send(MESSAGE_UPDATE, missing);
             return;
