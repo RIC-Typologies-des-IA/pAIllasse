@@ -111,6 +111,7 @@ test("comment anchors follow stable block identity and recover shifted quotes", 
 });
 
 test("tables reject ragged rows and unsupported document versions", () => {
+  assert.equal(createBlock("table", { id: "default-table" }).rows.length, 2);
   assert.throws(() => createBlockDocument({
     id: "doc-bad",
     blocks: [{ id: "table-1", type: "table", attrs: {}, rows: [["A", "B"], ["C"]] }]
