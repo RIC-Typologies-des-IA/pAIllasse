@@ -42,6 +42,10 @@ Le bouton **Mes documents** ouvre un éditeur distinct du chat et des documents 
 
 L'enregistrement est explicite et protégé par un contrôle de révision dans une transaction IndexedDB : si un autre onglet a enregistré une version plus récente, l'écriture obsolète est refusée. Les documents sont privés, isolés par produit et identité locale ; ils ne sont pas partagés automatiquement avec un projet.
 
+## Scoring des expériences
+
+Le module `src/inference/scoring.js` évalue un texte à partir du profil `scoring` du produit. Il peut utiliser un fournisseur LLM générique ou un fournisseur dédié `task: scoring` tel que `http-scoring`. Les valeurs numériques, booléennes et catégorielles sont validées par les contrats d'inférence. `scoreExperimentOutput()` prépare les scores et leur provenance pour `recordExperimentRun()`. L'interface de scoring n'est pas encore exposée ; cette tranche fournit le contrat et le moteur utilisables par les runners.
+
 ## Collaboration
 
 Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
