@@ -176,6 +176,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   }
 
   function renderCurrent() {
+    console.log("block renderCurrent", current?.id, current?.title);
     title.value = current?.title || "";
     renderBlocks();
     updateControls();
@@ -195,6 +196,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   }
 
   async function load(id) {
+    console.log("block load", id, "current", current?.id, "initialized", initialized);
     const loaded = await loadPersonalBlockDocument(database, id);
     if (!loaded) throw new Error("Ce document n'existe plus.");
     current = loaded.document;
@@ -220,6 +222,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   title.addEventListener("change", syncTitle);
 
   select.addEventListener("change", async () => {
+    console.log("block select change", select.value, "current", current?.id, "initialized", initialized);
     if (!initialized || !select.value || select.value === current?.id) return;
     if (!confirmDiscard()) {
       select.value = current?.id || "";
