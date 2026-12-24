@@ -1,6 +1,6 @@
 # Configuration des moteurs d'inférence
 
-Statut : modèle de configuration et résolution des routes v1 implémentés ; interface de configuration et découverte interactive à venir.
+Statut : modèle de configuration, résolution des routes et interface de configuration v1 implémentés. La CI couvre la découverte des modèles sur un endpoint simulé et la persistance chiffrée des credentials.
 
 ## 1. Principe
 
@@ -75,9 +75,9 @@ Le moteur `scoreTextWithModel` construit ses consignes à partir d'un profil fou
 
 Le moteur vérifie que la réponse du modèle est un objet JSON valide contenant exactement les dimensions demandées et des scores numériques dans les bornes. Il ne contient aucune dimension I-C-A-R-E : le produit Assistant-ICARE déclarera son propre profil à cinq dimensions.
 
-## 5. À venir
+## 5. Limites actuelles
 
-- Interface pour ajouter et configurer les fournisseurs et Gateways.
-- Découverte interactive des modèles, avec sélection distincte par tâche.
-- Gestion des credentials depuis l'interface, sans les exposer dans les exports de configuration.
-- Tests navigateur des appels directs, des Gateways et des moteurs locaux.
+- La découverte utilise le catalogue `/models` compatible OpenAI ou Anthropic ; les variantes spécifiques à certains moteurs locaux (par exemple les catalogues audio spécialisés) restent à ajouter.
+- Les fournisseurs déjà créés ne disposent pas encore d'un écran complet d'édition de leur URL et de leur protocole ; on peut modifier les modèles, remplacer la clé et supprimer/recréer le fournisseur.
+- Le smoke test navigateur utilise un endpoint local simulé. Les tests de compatibilité avec des fournisseurs réels et des Gateways déployées restent à effectuer.
+- L'exécution des tâches depuis un espace de travail et l'interface de lancement du scoring seront intégrées avec les vues d'expérimentation.
