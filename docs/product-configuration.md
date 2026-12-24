@@ -59,7 +59,7 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
     "criteria": [],
     "mode": "multilabel"
   },
-  "workflow": {
+  "prompts": {\n    "defaultId": "system",\n    "items": [\n      { "id": "system", "name": "Prompt système", "kind": "builtin", "task": "llm", "resourceUrl": "./prompts/system.md" }\n    ]\n  },\n  "workflow": {
     "default": "./workflows/default.json"
   },
   "collaboration": {
