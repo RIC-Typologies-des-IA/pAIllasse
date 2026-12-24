@@ -26,6 +26,7 @@
     <button type="button" class="nav-button active" data-view="overview" aria-current="page">Accueil</button>
     <button type="button" class="nav-button" data-view="prompts" id="prompts-nav" hidden>Prompts</button>
     <button type="button" class="nav-button" data-view="inference" id="inference-nav" hidden>Moteurs</button>
+    <button type="button" class="nav-button" data-view="documents" id="documents-nav" hidden>Laboratoire</button>
   </nav>
 
   <main>
@@ -163,6 +164,33 @@
         <h2 id="gateways-title">Gateways configurées</h2>
         <div id="gateway-list" class="provider-list"></div>
       </section>
+    </section>
+
+    <section id="documents-view" class="view" hidden aria-labelledby="documents-title">
+      <header class="view-header">
+        <p class="eyebrow">DOCUMENTS DU PRODUIT</p>
+        <h1 id="documents-title">Laboratoire</h1>
+        <p class="description">Consulter les documents fournis par le produit et enregistrer des variantes locales sans modifier les ressources d'origine.</p>
+      </header>
+      <div class="documents-layout">
+        <aside class="documents-sidebar">
+          <label for="product-document-select">Document</label>
+          <select id="product-document-select"></select>
+          <p id="document-category" class="provider-meta"></p>
+          <p id="document-usage" class="hint"></p>
+          <p id="document-impact" class="hint"></p>
+        </aside>
+        <section class="documents-editor" aria-labelledby="document-title">
+          <h2 id="document-title">Document</h2>
+          <p id="document-status" class="status" role="status" aria-live="polite">Chargement des documents…</p>
+          <label class="editor-label" for="document-editor">Contenu</label>
+          <textarea id="document-editor" class="document-editor" rows="24" spellcheck="true"></textarea>
+          <div class="button-row">
+            <button type="button" id="save-document" class="primary-button">Enregistrer ma variante</button>
+            <button type="button" id="reset-document">Restaurer la version du produit</button>
+          </div>
+        </section>
+      </div>
     </section>
   </main>
 </body>
