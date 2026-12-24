@@ -110,7 +110,7 @@ export async function openExistingDatabaseReadOnly({ name, indexedDBImpl = globa
   const knownDatabases = await indexedDBImpl.databases();
   if (!knownDatabases.some(database => database.name === name)) return null;
 
-  return new Promise((resolve, reject) => {
+  const database = await new Promise((resolve, reject) => {
     const request = indexedDBImpl.open(name);
     let unexpectedlyCreated = false;
     request.onupgradeneeded = event => {
@@ -128,8 +128,18 @@ export async function openExistingDatabaseReadOnly({ name, indexedDBImpl = globa
       request.result.onversionchange = () => request.result.close();
       resolve(request.result);
     };
-    request.onerror = () => reject(request.error || new Error("Impossible d'ouvrir la base historique en lecture seule."));
+    request.onerror = () => reject(request.error || new Error("Impossible d'ouvrir la base historique."));
     request.onblocked = () => reject(new Error("Ouverture de la base historique bloquée par un autre onglet."));
+  });
+
+  // Expose only read operations so product-specific importers cannot mutate the source.
+  return Object.freeze({
+    name: database.name,
+    version: database.version,
+    hasStore: storeName => database.objectStoreNames.contains(storeName),
+    get: (storeName, key) => readFromStore(database, storeName, key),
+    getAll: storeName => readAllFromStore(database, storeName),
+    close: () => database.close()
   });
 }
 
@@ -141,6 +151,21 @@ export async function readAllFromStore(database, storeName) {
     const records = await requestResult(transaction.objectStore(storeName).getAll());
     await done;
     return records;
+  } catch (error) {
+    await done.catch(() => {});
+    throw error;
+  }
+}
+
+
+export async function readFromStore(database, storeName, key) {
+  if (!database?.objectStoreNames?.contains(storeName)) throw new TypeError("Magasin historique absent : " + storeName);
+  const transaction = database.transaction(storeName, "readonly");
+  const done = transactionDone(transaction);
+  try {
+    const record = await requestResult(transaction.objectStore(storeName).get(key));
+    await done;
+    return record;
   } catch (error) {
     await done.catch(() => {});
     throw error;
