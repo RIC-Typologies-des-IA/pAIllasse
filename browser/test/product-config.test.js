@@ -92,6 +92,23 @@ test("validates task-specific provider profiles without accepting embedded secre
   assert.throws(() => validateProductConfiguration(querySecret), /Endpoint de profil non autorisé/);
 });
 
+test("validates product-provided prompt presets and default selection", () => {
+  const valid = product();
+  valid.prompts = {
+    defaultId: "system",
+    items: [{ id: "system", name: "Prompt système", kind: "builtin", task: "llm", content: "Instructions." }]
+  };
+  assert.equal(validateProductConfiguration(valid).prompts.defaultId, "system");
+
+  const missingContent = product();
+  missingContent.prompts = { items: [{ id: "empty", name: "Vide", kind: "builtin" }] };
+  assert.throws(() => validateProductConfiguration(missingContent), /content ou resourceUrl/);
+
+  const invalidDefault = product();
+  invalidDefault.prompts = { defaultId: "missing", items: [{ id: "system", name: "Prompt", kind: "builtin", content: "x" }] };
+  assert.throws(() => validateProductConfiguration(invalidDefault), /defaultId/);
+});
+
 test("rejects unknown descriptor properties", () => {
   const invalid = product();
   invalid.identity.unapprovedScript = "window.alert(1)";
