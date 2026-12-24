@@ -47,11 +47,13 @@ for (const reference of files) {
     throw new Error("Ressource absente de l'artefact Pages : " + reference);
   }
 }
+let includesNodeModules = false;
 try {
   await access(path.join(distRoot, "node_modules"));
-  throw new Error("L'artefact Pages ne doit pas embarquer node_modules.");
-} catch (error) {
-  if (error?.message?.includes("node_modules")) throw error;
+  includesNodeModules = true;
+} catch {
+  // Absence attendue dans l'artefact statique.
 }
+if (includesNodeModules) throw new Error("L'artefact Pages ne doit pas embarquer node_modules.");
 console.log("PWA assets checked:", files.length, "· Pages artifact checked");
 
