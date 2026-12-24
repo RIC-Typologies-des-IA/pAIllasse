@@ -14,6 +14,9 @@ function validatePersonalRecord(record, expectedId) {
   if (record.document.id !== record.id) {
     throw new Error("L'identité du document enregistré ne correspond pas à sa clé ; aucune correction automatique.");
   }
+  if (record.document.revision !== record.revision) {
+    throw new Error("La révision du contenu ne correspond pas à la révision persistée ; aucune correction automatique.");
+  }
   return record;
 }
 
