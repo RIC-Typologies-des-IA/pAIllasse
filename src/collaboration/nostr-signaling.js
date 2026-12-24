@@ -176,6 +176,7 @@ export async function createNostrSignalingSession({
   const sessionId = randomId();
   const { topic, encryptionKey } = await deriveRoom(invitationSecret, projectId);
   const seenMessageIds = new Map();
+  const messageListeners = new Set([onMessage]);
   let subscription = null;
   let closed = false;
   let readySettled = false;
@@ -231,7 +232,10 @@ export async function createNostrSignalingSession({
     while (seenMessageIds.size > MAX_SEEN_MESSAGES) {
       seenMessageIds.delete(seenMessageIds.keys().next().value);
     }
-    await onMessage(envelope);
+    for (const listener of [...messageListeners]) {
+      try { await listener(envelope); }
+      catch (error) { report(error); }
+    }
   }
 
   try {
@@ -324,6 +328,12 @@ export async function createNostrSignalingSession({
     publicKey,
     sessionId,
     send,
+    subscribe(listener) {
+      if (closed) throw new Error("La session de signalisation est fermée.");
+      if (typeof listener !== "function") throw new TypeError("Le listener doit être une fonction.");
+      messageListeners.add(listener);
+      return () => messageListeners.delete(listener);
+    },
     get closed() { return closed; },
     close() {
       if (closed) return;
@@ -335,6 +345,7 @@ export async function createNostrSignalingSession({
       invitationSecret.fill(0);
       secretKey.fill(0);
       seenMessageIds.clear();
+      messageListeners.clear();
     }
   };
 }

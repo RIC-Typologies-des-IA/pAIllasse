@@ -178,86 +178,111 @@ try {
   assert.equal(await page.locator('#task-routes select[data-task-id="transcription"]').inputValue(), "gateway:shared-gateway");
 
   const collaborationSmoke = await page.evaluate(async () => {
-    const { Y, createPeerSyncHub } = await import("./collaboration.js");
-    const leftPeer = new RTCPeerConnection({ iceServers: [] });
-    const rightPeer = new RTCPeerConnection({ iceServers: [] });
-    const leftChannel = leftPeer.createDataChannel("paillasse-collaboration-v1");
+    const {
+      Y, createPeerSyncHub, createNostrSignalingSession, createWebRtcMesh
+    } = await import("./collaboration.js");
+    const network = {
+      subscriptions: [],
+      subscribe(relays, filter, params) {
+        const subscription = { filter, params, closed: false };
+        this.subscriptions.push(subscription);
+        queueMicrotask(() => params.oneose?.());
+        return { close() { subscription.closed = true; } };
+      },
+      publish(relays, event) {
+        for (const subscription of this.subscriptions) {
+          if (subscription.closed || !subscription.filter.kinds.includes(event.kind)) continue;
+          const topics = subscription.filter["#d"] || [];
+          if (!event.tags.some(tag => tag[0] === "d" && topics.includes(tag[1]))) continue;
+          queueMicrotask(() => {
+            if (!subscription.closed) subscription.params.onevent(event);
+          });
+        }
+        return [Promise.resolve(event.id)];
+      }
+    };
+    const createPool = () => ({
+      subscribe: (...args) => network.subscribe(...args),
+      publish: (...args) => network.publish(...args),
+      destroy() {}
+    });
+    const inviteSecret = crypto.getRandomValues(new Uint8Array(32));
+    const [signalingA, signalingB] = await Promise.all([
+      createNostrSignalingSession({
+        relays: ["wss://relay-smoke.invalid"],
+        projectId: "pAIllasse-browser-smoke",
+        inviteSecret,
+        pool: createPool()
+      }),
+      createNostrSignalingSession({
+        relays: ["wss://relay-smoke.invalid"],
+        projectId: "pAIllasse-browser-smoke",
+        inviteSecret,
+        pool: createPool()
+      })
+    ]);
+    const docA = new Y.Doc();
+    const docB = new Y.Doc();
     const allowPeer = async () => ({ allowed: true, permissions: ["read", "write"] });
-    const leftDoc = new Y.Doc();
-    const leftHub = createPeerSyncHub({
-      doc: leftDoc, localPermissions: ["read", "write"], authorizePeer: allowPeer
+    const hubA = createPeerSyncHub({
+      doc: docA, localPermissions: ["read", "write"], authorizePeer: allowPeer
     });
-    await leftHub.attachDataChannel("right-browser", leftChannel);
-    let rightDoc, rightHub;
-    const rightChannelReady = new Promise((resolve, reject) => {
-      const timeout = setTimeout(() => reject(new Error("Le canal WebRTC distant n'a pas été créé.")), 15000);
-      rightPeer.addEventListener("datachannel", event => {
-        clearTimeout(timeout);
-        rightDoc = new Y.Doc();
-        rightHub = createPeerSyncHub({
-          doc: rightDoc, localPermissions: ["read", "write"], authorizePeer: allowPeer
-        });
-        void rightHub.attachDataChannel("left-browser", event.channel)
-          .then(() => resolve(event.channel), reject);
-      }, { once: true });
+    const hubB = createPeerSyncHub({
+      doc: docB, localPermissions: ["read", "write"], authorizePeer: allowPeer
     });
-    const waitForIce = async peer => {
-      if (peer.iceGatheringState === "complete") return;
-      await new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("La collecte ICE n'est pas terminée.")), 15000);
-        const changed = () => {
-          if (peer.iceGatheringState !== "complete") return;
-          clearTimeout(timeout);
-          peer.removeEventListener("icegatheringstatechange", changed);
-          resolve();
-        };
-        peer.addEventListener("icegatheringstatechange", changed);
-      });
-    };
-    const waitForOpen = channel => {
-      if (channel.readyState === "open") return Promise.resolve();
-      return new Promise((resolve, reject) => {
-        const timeout = setTimeout(() => reject(new Error("Le DataChannel WebRTC ne s'est pas ouvert.")), 15000);
-        channel.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
-        channel.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("Erreur d'ouverture du DataChannel.")); }, { once: true });
-      });
-    };
+    const meshA = createWebRtcMesh({
+      signaling: signalingA,
+      iceServers: [],
+      authorizePeer: allowPeer,
+      onDataChannel: async ({ peerId, channel }) => {
+        await hubA.attachDataChannel(peerId, channel);
+        return () => hubA.revokePeer(peerId);
+      },
+      helloIntervalMs: 1000,
+      connectionTimeoutMs: 20000
+    });
+    const meshB = createWebRtcMesh({
+      signaling: signalingB,
+      iceServers: [],
+      authorizePeer: allowPeer,
+      onDataChannel: async ({ peerId, channel }) => {
+        await hubB.attachDataChannel(peerId, channel);
+        return () => hubB.revokePeer(peerId);
+      },
+      helloIntervalMs: 1000,
+      connectionTimeoutMs: 20000
+    });
     const waitFor = async predicate => {
-      for (let attempt = 0; attempt < 300; attempt++) {
+      for (let attempt = 0; attempt < 500; attempt++) {
         if (predicate()) return;
         await new Promise(resolve => setTimeout(resolve, 10));
       }
-      throw new Error("Les documents Yjs n'ont pas convergé sur WebRTC.");
+      throw new Error("La collaboration de bout en bout Nostr/WebRTC n'a pas convergé.");
     };
     try {
-      await leftPeer.setLocalDescription(await leftPeer.createOffer());
-      await waitForIce(leftPeer);
-      await rightPeer.setRemoteDescription(leftPeer.localDescription);
-      await rightPeer.setLocalDescription(await rightPeer.createAnswer());
-      await waitForIce(rightPeer);
-      await leftPeer.setRemoteDescription(rightPeer.localDescription);
-      const rightChannel = await rightChannelReady;
-      await Promise.all([waitForOpen(leftChannel), waitForOpen(rightChannel)]);
-
-      rightDoc.getText("content").insert(0, "beta");
-      leftDoc.getText("content").insert(0, "alpha");
+      await Promise.all([meshA.start(), meshB.start()]);
+      await waitFor(() => meshA.connectedPeerIds.length === 1 && meshB.connectedPeerIds.length === 1);
+      docA.getText("content").insert(0, "alpha");
+      docB.getText("content").insert(0, "beta");
       await waitFor(() => {
-        const left = leftDoc.getText("content").toString();
-        const right = rightDoc.getText("content").toString();
+        const left = docA.getText("content").toString();
+        const right = docB.getText("content").toString();
         return left === right && left.includes("alpha") && left.includes("beta");
       });
       return {
-        connected: leftChannel.readyState === "open" && rightChannel.readyState === "open",
-        converged: leftDoc.getText("content").toString() === rightDoc.getText("content").toString(),
-        content: leftDoc.getText("content").toString()
+        connected: meshA.connectedPeerIds.length === 1 && meshB.connectedPeerIds.length === 1,
+        converged: docA.getText("content").toString() === docB.getText("content").toString(),
+        content: docA.getText("content").toString()
       };
     } finally {
-      leftHub.close();
-      rightHub?.close();
-      leftDoc.destroy();
-      rightDoc?.destroy();
-      leftPeer.close();
-      rightPeer.close();
+      meshA.close();
+      meshB.close();
+      hubA.close();
+      hubB.close();
+      signalingA.close();
+      signalingB.close();
+      docA.destroy();
+      docB.destroy();
     }
   });
   assert.equal(collaborationSmoke.connected, true);
