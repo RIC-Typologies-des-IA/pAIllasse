@@ -91,6 +91,7 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     if (!isRecord(task) || !nonEmpty(task.id) || !/^[a-z0-9][a-z0-9.-]*$/.test(task.id) || !TASK_KINDS.has(task.kind)) {
       errors.push(`inference.tasks[${index}] doit définir un id stable et un kind pris en charge.`);
     }
+    if (task?.label !== undefined && !nonEmpty(task.label)) errors.push(`inference.tasks[${index}].label doit être une chaîne non vide.`);
     if (task?.profile !== undefined && (typeof task.profile !== "string" || !task.profile.trim())) errors.push(`inference.tasks[${index}].profile doit être un identifiant de profil.`);
     if (task?.kind !== "scoring" && task?.profile !== undefined) errors.push(`Seule une tâche de scoring peut référencer un profil.`);
     if (task?.kind === "scoring" && config.capabilities?.scoring !== true) errors.push(`La tâche ${task.id} exige la capacité scoring.`);
