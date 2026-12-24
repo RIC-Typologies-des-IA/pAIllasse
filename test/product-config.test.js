@@ -98,7 +98,7 @@ test("validates scoring profile references from inference tasks", () => {
 });
 
 test("rejects unsafe resource paths, including encoded separators", () => {
-  for (const path of ["../secret.txt", "/etc/passwd", "https://example.test/x", "resources/%2e%2e/secret", "resources/%2f..%2fsecret"]) {
+  for (const path of ["../secret.txt", "/etc/passwd", "https://example.test/x", "assets/ric-logo.png", "resources/%2e%2e/secret", "resources/%2f..%2fsecret"]) {
     assert.equal(isSafeProductResourcePath(path), false, path);
   }
   assert.equal(isSafeProductResourcePath("resources/workflow.json"), true);
