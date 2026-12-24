@@ -176,9 +176,6 @@ export function createWebRtcMesh({
         localDescriptionSent: false,
         pendingLocalCandidates: [],
         pendingRemoteCandidates: [],
-        dataChannelReady: null,
-        dataChannelTimer: null,
-        rejectDataChannelReady: null,
         connectionTimer: null,
         closed: false
       };
@@ -281,21 +278,13 @@ export function createWebRtcMesh({
     });
 
     if (role === "answerer") {
-      peer.dataChannelReady = new Promise((resolve, reject) => {
-        peer.rejectDataChannelReady = reject;
-        peer.dataChannelTimer = setTimeout(() => {
-          peer.dataChannelTimer = null;
-          peer.rejectDataChannelReady = null;
-          reject(new Error("Le pair n'a pas fourni le DataChannel attendu."));
-        }, connectionTimeoutMs);
-        pc.addEventListener("datachannel", event => {
-          notify(peer.peerId, "datachannel-received", { connectionId: peer.connectionId });
-          if (peer.dataChannelTimer !== null) clearTimeout(peer.dataChannelTimer);
-          peer.dataChannelTimer = null;
-          peer.rejectDataChannelReady = null;
-          void attachDataChannel(peer, event.channel).then(resolve, reject);
-        }, { once: true });
-      });
+      pc.addEventListener("datachannel", event => {
+        notify(peer.peerId, "datachannel-received", { connectionId: peer.connectionId });
+        void attachDataChannel(peer, event.channel).catch(error => {
+          report(error, peer.peerId);
+          void closePeer(peer.peerId, "datachannel-attach-failed");
+        });
+      }, { once: true });
     }
 
     peer.connectionTimer = setTimeout(() => {
@@ -312,11 +301,6 @@ export function createWebRtcMesh({
     peers.delete(peerId);
     peer.closed = true;
     if (peer.connectionTimer !== null) clearTimeout(peer.connectionTimer);
-    if (peer.dataChannelTimer !== null) clearTimeout(peer.dataChannelTimer);
-    if (peer.rejectDataChannelReady) {
-      peer.rejectDataChannelReady(new Error("La connexion pair-à-pair a été fermée avant le DataChannel."));
-      peer.rejectDataChannelReady = null;
-    }
     for (const key of pendingCandidates.keys()) {
       if (key.startsWith(peerId + ":")) pendingCandidates.delete(key);
     }
@@ -412,8 +396,6 @@ export function createWebRtcMesh({
         sdpHasSctpPort: payload.description.sdp.includes("sctp-port")
       });
       await flushRemoteCandidates(peer);
-      await peer.dataChannelReady;
-      notify(peerId, "datachannel-attached", { connectionId: peer.connectionId });
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       const sent = await sendSignal("answer", {

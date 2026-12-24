@@ -46,6 +46,7 @@ class FakeDataChannel {
 
 class FakePeerConnection {
   static instances = [];
+  static emitDataChannel = true;
   constructor(configuration) {
     this.configuration = configuration;
     this.listeners = new Map();
@@ -84,10 +85,10 @@ class FakePeerConnection {
   }
   async setRemoteDescription(description) {
     this.remoteDescription = description;
-    if (description.type === "offer") {
+    if (description.type === "offer" && FakePeerConnection.emitDataChannel) {
       const channel = new FakeDataChannel();
       queueMicrotask(() => this.dispatch("datachannel", { channel }));
-    } else {
+    } else if (description.type === "answer") {
       this.connectionState = "connected";
       queueMicrotask(() => this.dispatch("connectionstatechange", {}));
     }
@@ -148,6 +149,33 @@ test("uses a deterministic offerer and negotiates one DataChannel per authorized
   } finally {
     left.close();
     right.close();
+  }
+});
+
+
+test("sends the SDP answer without waiting for the remote DataChannel event", async () => {
+  FakePeerConnection.instances = [];
+  FakePeerConnection.emitDataChannel = false;
+  const [leftSignal, rightSignal] = createPair();
+  const rightStates = [];
+  const left = createWebRtcMesh({
+    signaling: leftSignal, authorizePeer: allowPeer,
+    RTCPeerConnectionImpl: FakePeerConnection
+  });
+  const right = createWebRtcMesh({
+    signaling: rightSignal, authorizePeer: allowPeer,
+    RTCPeerConnectionImpl: FakePeerConnection,
+    onPeerState: state => rightStates.push(state)
+  });
+  try {
+    await Promise.all([left.start(), right.start()]);
+    await waitFor(() => rightStates.some(state => state.state === "answer-sent"));
+    const answerer = FakePeerConnection.instances.find(pc => pc.localDescription?.type === "answer");
+    assert.ok(answerer, "le pair récepteur doit envoyer sa réponse SDP sans attendre le DataChannel");
+  } finally {
+    left.close();
+    right.close();
+    FakePeerConnection.emitDataChannel = true;
   }
 });
 
