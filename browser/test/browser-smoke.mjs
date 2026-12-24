@@ -121,7 +121,27 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.getByText("Bonjour depuis le modèle local.", { exact: true }).waitFor({ timeout: 10000 });
   await page.getByText("Bonjour", { exact: true }).first().waitFor();
-  console.log("Browser smoke passed: provider discovery, encrypted credential, chat completion and local history.");
+
+  await page.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await page.getByRole("button", { name: "+ Nouveau" }).click();
+  await page.locator(".document-title-input").fill("Notes de test");
+  await page.getByRole("button", { name: "+ Paragraphe" }).click();
+  await page.locator(".block-textarea").fill("Bloc conservé après rechargement.");
+  await page.getByRole("button", { name: "Enregistrer" }).click();
+  await page.getByText(/Enregistré · révision 1/).waitFor({ timeout: 10000 });
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await page.getByRole("button", { name: "Notes de test", exact: true }).click();
+  await page.locator(".block-textarea").waitFor();
+  if (await page.locator(".block-textarea").inputValue() !== "Bloc conservé après rechargement.") {
+    throw new Error("Le document personnel à blocs n'a pas été restauré.");
+  }
+  const downloadPromise = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Exporter Markdown" }).click();
+  const download = await downloadPromise;
+  if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
+
+  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
   await context.close();
 } finally {
   await browser.close();
