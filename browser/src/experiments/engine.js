@@ -104,6 +104,7 @@ export function recordExperimentRun(state, {
   model = null,
   parameters = {},
   scores = null,
+  scoring = null,
   workspaceSnapshotAfter = null
 } = {}) {
   const next = createExperimentState(state);
@@ -121,6 +122,7 @@ export function recordExperimentRun(state, {
     model: clone(model),
     parameters: clone(parameters),
     scores: clone(scores),
+    ...(scoring ? { scoring: clone(scoring) } : {}),
     createdAt: new Date().toISOString()
   };
   next.runs.push(run);
