@@ -7,6 +7,45 @@ const isRecord = value => value !== null && typeof value === "object" && !Array.
 const nonEmpty = value => typeof value === "string" && value.trim().length > 0;
 const uniqueBy = (items, key) => new Set(items.map(item => item?.[key])).size === items.length;
 
+function parseVersion(value) {
+  const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(String(value || ""));
+  return match ? match.slice(1).map(Number) : null;
+}
+
+function parseRuntimeRange(value) {
+  if (!nonEmpty(value)) return null;
+  const clauses = value.trim().split(/\s+/).map(clause => {
+    const match = /^(>=|>|<=|<|=)?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(clause);
+    return match ? { operator: match[1] || "=", version: match.slice(2).map(Number) } : null;
+  });
+  return clauses.length && clauses.every(Boolean) ? clauses : null;
+}
+
+function compareVersions(left, right) {
+  for (let index = 0; index < 3; index++) {
+    if (left[index] !== right[index]) return left[index] < right[index] ? -1 : 1;
+  }
+  return 0;
+}
+
+export function isValidRuntimeRange(range) {
+  return parseRuntimeRange(range) !== null;
+}
+
+export function isRuntimeCompatible(range, runtimeVersion) {
+  const clauses = parseRuntimeRange(range);
+  const current = parseVersion(runtimeVersion);
+  if (!clauses || !current) return false;
+  return clauses.every(({ operator, version }) => {
+    const comparison = compareVersions(current, version);
+    if (operator === ">=") return comparison >= 0;
+    if (operator === ">") return comparison > 0;
+    if (operator === "<=") return comparison <= 0;
+    if (operator === "<") return comparison < 0;
+    return comparison === 0;
+  });
+}
+
 export function isSafeProductResourcePath(value) {
   if (!nonEmpty(value) || value.startsWith("/") || value.includes("\\") ||
       /^[a-z][a-z0-9+.-]*:/i.test(value) || value.includes("?") || value.includes("#")) return false;
@@ -18,7 +57,7 @@ export function isSafeProductResourcePath(value) {
   }
 }
 
-export function validateProductConfig(config) {
+export function validateProductConfig(config, { runtimeVersion } = {}) {
   const errors = [];
   if (!isRecord(config)) return { valid: false, errors: ["La configuration produit doit être un objet JSON."] };
   if (config.schemaVersion !== 1) errors.push("schemaVersion doit valoir 1.");
@@ -49,15 +88,18 @@ export function validateProductConfig(config) {
   if (!Array.isArray(taskValue)) errors.push("inference.tasks doit être un tableau.");
   if (!uniqueBy(tasks, "id")) errors.push("Les identifiants de tâches d'inférence doivent être uniques.");
   for (const [index, task] of tasks.entries()) {
-    if (!isRecord(task) || !nonEmpty(task.id) || !TASK_KINDS.has(task.kind)) {
-      errors.push(`inference.tasks[${index}] doit définir un id et un kind pris en charge.`);
+    if (!isRecord(task) || !nonEmpty(task.id) || !/^[a-z0-9][a-z0-9.-]*$/.test(task.id) || !TASK_KINDS.has(task.kind)) {
+      errors.push(`inference.tasks[${index}] doit définir un id stable et un kind pris en charge.`);
     }
+    if (task?.kind === "scoring" && config.capabilities?.scoring !== true) errors.push(`La tâche ${task.id} exige la capacité scoring.`);
+    if (task?.kind === "transcription" && config.capabilities?.transcription !== true) errors.push(`La tâche ${task.id} exige la capacité transcription.`);
   }
 
   const profileValue = config.scoringProfiles ?? [];
   const profiles = Array.isArray(profileValue) ? profileValue : [];
   if (!Array.isArray(profileValue)) errors.push("scoringProfiles doit être un tableau.");
   if (!uniqueBy(profiles, "id")) errors.push("Les identifiants de profils de scoring doivent être uniques.");
+  if (profiles.length && config.capabilities?.scoring !== true) errors.push("Les profils de scoring exigent la capacité scoring.");
   for (const [index, profile] of profiles.entries()) {
     if (!isRecord(profile) || !nonEmpty(profile.id) || !nonEmpty(profile.taskId)) {
       errors.push(`scoringProfiles[${index}] doit définir id et taskId.`);
@@ -111,18 +153,28 @@ export function validateProductConfig(config) {
     }
   }
 
-  if (!isRecord(config.compatibility) || !nonEmpty(config.compatibility.runtime)) errors.push("compatibility.runtime doit déclarer la plage de versions du runtime.");
+  const runtimeRange = config.compatibility?.runtime;
+  if (!isRecord(config.compatibility) || !isValidRuntimeRange(runtimeRange)) {
+    errors.push("compatibility.runtime doit être une plage semver simple, par exemple >=0.1.0 <1.0.0.");
+  } else if (runtimeVersion && !isRuntimeCompatible(runtimeRange, runtimeVersion)) {
+    errors.push(`Le produit exige le runtime ${runtimeRange}, incompatible avec pAIllasse ${runtimeVersion}.`);
+  }
+
   return { valid: errors.length === 0, errors };
 }
 
-export async function loadProductConfig({ url = "./product.json", fetchImpl = globalThis.fetch } = {}) {
+export async function loadProductConfig({
+  url = "./product.json",
+  runtimeVersion = "0.1.0",
+  fetchImpl = globalThis.fetch
+} = {}) {
   if (typeof fetchImpl !== "function") throw new Error("Fetch n'est pas disponible pour charger la configuration produit.");
   const response = await fetchImpl(url, { cache: "no-cache" });
   if (!response.ok) throw new Error(`Configuration produit indisponible (${response.status}).`);
   let config;
   try { config = await response.json(); }
   catch { throw new Error("La configuration produit n'est pas un JSON valide."); }
-  const validation = validateProductConfig(config);
+  const validation = validateProductConfig(config, { runtimeVersion });
   if (!validation.valid) throw new Error("Configuration produit invalide : " + validation.errors.join(" "));
   return config;
 }
