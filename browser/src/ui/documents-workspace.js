@@ -33,6 +33,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   let documentState = null;
   let persistedRevision = 0;
   let dirty = false;
+  let saving = false;
 
   const topbar = element("header", "topbar");
   const brand = element("div", "brand");
@@ -92,13 +93,14 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   }
 
   function leaveCurrent() {
+    if (saving) return false;
     if (dirty && !globalThis.confirm("Ce document contient des modifications non enregistrées. Les abandonner ?")) return false;
     return true;
   }
 
   function setDirty(value = true) {
     dirty = value;
-    saveButton.disabled = !dirty || !documentState;
+    saveButton.disabled = saving || !dirty || !documentState;
     if (dirty) setStatus("Modifications non enregistrées.", "warning");
   }
 
@@ -303,8 +305,14 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   }
 
   async function saveCurrent() {
-    if (!documentState || !dirty) return;
+    if (!documentState || !dirty || saving) return;
+    saving = true;
     saveButton.disabled = true;
+    titleInput.disabled = true;
+    deleteButton.disabled = true;
+    exportButton.disabled = true;
+    for (const control of editor.querySelectorAll("input, textarea, select, button")) control.disabled = true;
+    for (const control of toolbar.querySelectorAll("button")) control.disabled = true;
     try {
       const saved = await savePersonalBlockDocument(database, productId, ownerId, documentState, {
         expectedRevision: persistedRevision
@@ -316,13 +324,20 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
       renderEditor();
       await refreshList();
     } catch (error) {
-      saveButton.disabled = false;
       setStatus(error?.message || "Enregistrement impossible.", "error");
+    } finally {
+      saving = false;
+      titleInput.disabled = !documentState;
+      deleteButton.disabled = !documentState;
+      exportButton.disabled = !documentState;
+      for (const control of editor.querySelectorAll("input, textarea, select, button")) control.disabled = false;
+      for (const control of toolbar.querySelectorAll("button")) control.disabled = !documentState;
+      saveButton.disabled = !dirty || !documentState;
     }
   }
 
   async function deleteCurrent() {
-    if (!activeDocument || !globalThis.confirm("Supprimer définitivement ce document personnel ?")) return;
+    if (saving || !activeDocument || !globalThis.confirm("Supprimer définitivement ce document personnel ?")) return;
     try {
       await deletePersonalBlockDocument(database, productId, ownerId, activeDocument.id);
       activeDocument = null;
