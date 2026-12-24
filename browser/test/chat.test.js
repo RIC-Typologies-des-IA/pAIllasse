@@ -5,7 +5,7 @@ import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import {
   createConversation, resolveConversationPolicy, assertConversationCreationAllowed,
   createConversationRecord, appendConversationMessage, listConversationMessages,
-  listConversations, canReadConversation, canWriteConversation, updateConversationInference, updateConversationPrompt
+  listConversations, canReadConversation, canWriteConversation, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
 } from "../src/chat/conversations.js";
 
 const productId = "org.ric.chat";
@@ -41,6 +41,9 @@ test("validates per-conversation provider overrides without accepting credential
   assert.equal(createConversation({
     productId, ownerId: "alice", scope: "personal", visibility: "private", promptOverride: "prompt-default"
   }).promptOverride, "prompt-default");
+  assert.equal(createConversation({
+    productId, ownerId: "alice", scope: "personal", visibility: "private", promptOverride: PRODUCT_PROMPT_OVERRIDE
+  }).promptOverride, PRODUCT_PROMPT_OVERRIDE);
   assert.throws(() => createConversation({
     productId, ownerId: "alice", scope: "personal", visibility: "private", promptOverride: "bad prompt id"
   }), /Surcharge de prompt/);
@@ -107,6 +110,8 @@ test("stores per-conversation prompt selection and restricts changes to writers"
     }, { actorId: "alice", policy });
     const updated = await updateConversationPrompt(db, productId, conversation.id, "prompt-alternate", { actorId: "alice" });
     assert.equal(updated.promptOverride, "prompt-alternate");
+    const reset = await updateConversationPrompt(db, productId, conversation.id, PRODUCT_PROMPT_OVERRIDE, { actorId: "alice" });
+    assert.equal(reset.promptOverride, PRODUCT_PROMPT_OVERRIDE);
     assert.equal(updated.schemaVersion, 2);
     assert.equal((await listConversations(db, productId, { actorId: "alice" }))[0].promptOverride, "prompt-alternate");
     await assert.rejects(() => updateConversationPrompt(db, productId, conversation.id, null, { actorId: "bob" }), /droit de modifier/);
