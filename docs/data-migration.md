@@ -77,7 +77,7 @@ Le contrat v1 est implémenté dans `docs/storage-contract.md` et `browser/src/s
 
 ### Étape 3 — Adaptateur de reprise
 
-L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit `icare-browser` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source. Le module `browser/src/storage/initialize.js` l'exécute au démarrage du produit ICARE et l'interface affiche le résultat.
+L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit `icare-browser` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source. Un adaptateur distinct permet également de réimporter les anciens fichiers `icare-personal-customizations`. Le module `browser/src/storage/initialize.js` l'exécute au démarrage du produit ICARE et l'interface affiche le résultat.
 
 La reprise est idempotente magasin par magasin. Un marqueur est écrit dans la même transaction que les données copiées. Une migration interrompue peut reprendre sans dupliquer les enregistrements.
 
