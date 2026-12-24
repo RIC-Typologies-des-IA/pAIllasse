@@ -90,7 +90,7 @@ function projectIdFromSetting(record) {
   return match?.[1] || null;
 }
 
-export function mapLegacyProject(record, productId = ICARE_PRODUCT_ID) {
+export function mapLegacyProject(record, productId = ICARE_PRODUCT_ID, sourceName = LEGACY_DATABASE_NAME) {
   requireRecordId(record, "projects");
   if (typeof record.name !== "string" || !record.name) throw new TypeError("Projet ICARE sans nom : " + record.id);
   return {
@@ -101,11 +101,11 @@ export function mapLegacyProject(record, productId = ICARE_PRODUCT_ID) {
     createdAt: record.createdAt || null,
     updatedAt: record.updatedAt || record.createdAt || null,
     payload: clone(record),
-    source: { database: LEGACY_DATABASE_NAME, store: "projects", key: record.id }
+    source: { database: sourceName, store: "projects", key: record.id }
   };
 }
 
-export function mapLegacyTurn(record, productId = ICARE_PRODUCT_ID) {
+export function mapLegacyTurn(record, productId = ICARE_PRODUCT_ID, sourceName = LEGACY_DATABASE_NAME) {
   requireRecordId(record, "turns");
   if (typeof record.projectId !== "string" || !record.projectId) {
     throw new TypeError("Tour ICARE sans projet : " + record.id);
@@ -122,7 +122,7 @@ export function mapLegacyTurn(record, productId = ICARE_PRODUCT_ID) {
   };
 }
 
-export function mapLegacySetting(record, productId = ICARE_PRODUCT_ID) {
+export function mapLegacySetting(record, productId = ICARE_PRODUCT_ID, sourceName = LEGACY_DATABASE_NAME) {
   requireRecordId(record, "settings");
   return {
     productId,
@@ -180,34 +180,38 @@ export async function migrateLegacyIcareDatabase({
 
   const counts = {};
   let migratedAnyStore = false;
+  const sourceVersion = source.version;
   try {
+    const pendingStores = [];
     for (const storeName of LEGACY_STORES) {
       if (!source.objectStoreNames.contains(storeName)) {
         throw new Error("La base historique ne contient pas le magasin attendu : " + storeName);
       }
-      const markerId = sourceName + ":v" + source.version + ":" + storeName;
+      const markerId = sourceName + ":v" + sourceVersion + ":" + storeName;
       if (await getMigrationMarker(destination, markerId)) {
         counts[storeName] = 0;
         continue;
       }
-
       const existingCount = await countForProduct(destination, storeName, productId);
       if (existingCount > 0) {
         throw new Error("Migration interrompue sans marqueur : des données pAIllasse existent déjà pour " + productId + " dans " + storeName + ".");
       }
+      pendingStores.push({ storeName, markerId });
+    }
 
+    for (const { storeName, markerId } of pendingStores) {
       const legacyRecords = await readAll(source, storeName);
       const mapper = storeName === "projects"
         ? mapLegacyProject
         : storeName === "turns"
           ? mapLegacyTurn
           : mapLegacySetting;
-      const records = legacyRecords.map(record => mapper(record, productId));
+      const records = legacyRecords.map(record => mapper(record, productId, sourceName));
       const marker = {
         id: markerId,
         productId,
         sourceName,
-        sourceVersion: source.version,
+        sourceVersion,
         store: storeName,
         recordCount: records.length,
         completedAt: new Date().toISOString()
@@ -224,7 +228,7 @@ export async function migrateLegacyIcareDatabase({
     status: migratedAnyStore ? "migrated" : "already-migrated",
     productId,
     sourceName,
-    sourceVersion: source.version,
+    sourceVersion,
     counts,
     db: destination
   };
