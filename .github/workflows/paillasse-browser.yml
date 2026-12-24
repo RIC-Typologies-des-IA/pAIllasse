@@ -33,6 +33,7 @@ jobs:
         run: npm test
       - name: Check PWA shell assets
         run: |
+          node browser/scripts/check-pwa-assets.mjs
           test -s browser/index.html
           test -s browser/styles.css
           test -s browser/sw.js
