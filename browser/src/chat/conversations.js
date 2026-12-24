@@ -174,6 +174,7 @@ export async function updateConversationInference(database, productId, conversat
   }
   const updated = {
     ...conversation,
+    schemaVersion: 2,
     inferenceOverride: normalizeInferenceOverride(inferenceOverride),
     updatedAt: new Date().toISOString()
   };
