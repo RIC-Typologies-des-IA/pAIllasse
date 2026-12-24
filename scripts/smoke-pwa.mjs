@@ -100,6 +100,20 @@ try {
   await page.locator("#save-document").click();
   await page.waitForFunction(() => document.querySelector("#document-status")?.textContent.includes("Variante locale enregistrée"));
 
+  await page.locator("#block-document-new").click();
+  await page.locator("#block-document-title").fill("Compte rendu de test");
+  await page.locator('[data-add-block="heading"]').click();
+  await page.locator('#block-editor textarea[aria-label="Titre"]').fill("Objectif");
+  await page.locator('[data-add-block="paragraph"]').click();
+  await page.locator('#block-editor textarea[aria-label="Paragraphe"]').last().fill("Document personnel persistant.");
+  await page.locator('[data-add-block="table"]').click();
+  await page.locator('#block-editor input[aria-label="Cellule 2, colonne 2"]').fill("validé");
+  await page.locator("#block-document-save").click();
+  await page.waitForFunction(() => document.querySelector("#block-document-status")?.textContent.includes("Document personnel enregistré"));
+  await page.locator("#block-document-export").click();
+  assert.match(await page.locator("#block-document-markdown").inputValue(), /Document personnel persistant/);
+  assert.match(await page.locator("#block-document-markdown").inputValue(), /validé/);
+
   await page.locator("#prompts-nav").click();
   await page.waitForFunction(() => document.querySelector("#prompt-editor")?.value.includes("assistant expérimental"));
   await page.locator("#prompt-editor").fill("Version A — consignes de test.");
@@ -227,6 +241,9 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.locator("#documents-nav").click();
   await page.waitForFunction(() => document.querySelector("#document-editor")?.value.includes("Variante locale du guide"));
+  await page.waitForFunction(() => [...document.querySelector("#block-document-select").options].some(option => option.textContent === "Compte rendu de test"));
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
+  assert.match(await page.locator("#block-editor").innerText(), /Document personnel persistant/);
   await page.locator("#reset-document").click();
   await page.waitForFunction(() => document.querySelector("#document-status")?.textContent.includes("Version du produit restaurée"));
   await page.locator("#prompts-nav").click();
