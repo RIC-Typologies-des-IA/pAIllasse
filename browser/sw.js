@@ -4,7 +4,7 @@ const FILES = [
   "./",
   "./index.html",
   "./styles.css",
-  "./src/app.js",
+  "./app.bundle.js",
   "./src/product-config.js",
   "./src/storage/indexeddb.js",
   "./src/storage/legacy-icare-migration.js",
