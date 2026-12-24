@@ -11,10 +11,10 @@ const product = JSON.parse(await readFile(resolve(publicDir, "product.json"), "u
 const validation = validateProductConfig(product, { runtimeVersion: pkg.version });
 if (!validation.valid) throw new Error("Invalid product.json: " + validation.errors.join(" "));
 
-const referencedResources = new Set([
+const referencedResources = [...new Set([
   ...Object.values(product.resources || {}),
   ...(product.workflows || []).map(workflow => workflow.resource)
-]);
+])];
 for (const resource of referencedResources) {
   const path = resolve(publicDir, decodeURIComponent(resource));
   if (!path.startsWith(publicDir + "/")) throw new Error("Product resource escapes public/: " + resource);
@@ -35,4 +35,6 @@ await rm(encodedLogo);
 const buildId = process.env.PAILLASSE_BUILD_ID || "dev";
 await writeFile(resolve(output, "version.js"),
   `self.PAILLASSE_VERSION = ${JSON.stringify(pkg.version)};\nself.PAILLASSE_BUILD_ID = ${JSON.stringify(buildId)};\n`);
-console.log(`Built pAIllasse ${pkg.version} (${buildId}) in dist/ with product ${product.product.id}`);
+await writeFile(resolve(output, "product-assets.js"),
+  `self.PAILLASSE_PRODUCT_ASSETS = ${JSON.stringify(referencedResources)};\n`);
+console.log(`Built pAIllasse ${pkg.version} (${buildId}) in dist/ with product ${product.product.id} and ${referencedResources.length} offline resources`);
