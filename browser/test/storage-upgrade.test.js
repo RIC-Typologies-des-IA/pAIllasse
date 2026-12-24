@@ -106,3 +106,46 @@ test("persists private conversations and messages and deletes their project data
     await deleteDatabase(name);
   }
 });
+
+test("upgrades the existing v2 operation journal to v3 without losing signed records", async () => {
+  const name = "paillasse-v2-upgrade-" + crypto.randomUUID();
+  const request = indexedDB.open(name, 2);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    const projects = db.createObjectStore("projects", { keyPath: ["productId", "id"] });
+    projects.createIndex("byProduct", "productId");
+    const turns = db.createObjectStore("turns", { keyPath: ["productId", "id"] });
+    turns.createIndex("byProduct", "productId");
+    turns.createIndex("byProductProject", ["productId", "projectId"]);
+    const settings = db.createObjectStore("settings", { keyPath: ["productId", "key"] });
+    settings.createIndex("byProduct", "productId");
+    settings.createIndex("byProductProject", ["productId", "projectId"]);
+    const operations = db.createObjectStore("operations", { keyPath: ["productId", "opId"] });
+    operations.createIndex("byProduct", "productId");
+    operations.createIndex("byProductProject", ["productId", "projectId"]);
+    operations.createIndex("byProductType", ["productId", "type"]);
+    db.createObjectStore("migrationMarkers", { keyPath: "id" });
+  };
+  const oldDb = await new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const tx = oldDb.transaction("operations", "readwrite");
+  tx.objectStore("operations").put({
+    productId: "org.ric.test", opId: "grant-1", projectId: "project-a",
+    type: "access.grant", record: { grantId: "grant-1", signature: "signed" }
+  });
+  await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
+  oldDb.close();
+
+  const upgraded = await openPaillasseDatabase({ name });
+  try {
+    assert.equal(upgraded.version, 3);
+    const operations = await listOperations(upgraded, "org.ric.test", "project-a");
+    assert.equal(operations.length, 1);
+    assert.equal(operations[0].record.signature, "signed");
+  } finally {
+    upgraded.close();
+    await deleteDatabase(name);
+  }
+});
