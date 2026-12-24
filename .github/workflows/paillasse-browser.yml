@@ -33,6 +33,8 @@ jobs:
       - name: Run unit tests
         working-directory: browser
         run: npm test
+      - name: Enforce product-independent inference core
+        run: "! grep -R -n ICARE browser/src/inference"
       - name: Check PWA shell assets
         run: |
           node browser/scripts/check-pwa-assets.mjs
