@@ -35,6 +35,8 @@ jobs:
         run: npm test
       - name: Enforce product-independent inference core
         run: "! grep -R -n ICARE browser/src/inference"
+      - name: Enforce product-independent experiment and workflow engines
+        run: "! grep -R -n ICARE browser/src/experiments browser/src/workflows"
       - name: Check PWA shell assets
         run: |
           node browser/scripts/check-pwa-assets.mjs

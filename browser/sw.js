@@ -18,6 +18,8 @@ const FILES = [
   "./src/inference/providers/lemonade.js",
   "./src/inference/providers/http-scoring.js",
   "./src/inference/providers/index.js",
+  "./src/experiments/engine.js",
+  "./src/workflows/engine.js",
   "./product.json",
   "./product.schema.json",
   "./manifest.webmanifest",

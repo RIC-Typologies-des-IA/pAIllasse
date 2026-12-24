@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js && node --check scripts/check-pwa-assets.mjs && node --check src/storage/indexeddb.js && node --check src/storage/legacy-icare-migration.js && node --check src/storage/initialize.js && node --check src/inference/contracts.js && node --check src/inference/routing.js && node --check src/inference/provider-registry.js && node --check src/inference/http.js && node --check src/inference/providers/openai-compatible.js && node --check src/inference/providers/anthropic.js && node --check src/inference/providers/lemonade.js && node --check src/inference/providers/http-scoring.js && node --check src/inference/providers/index.js"
+    "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js && node --check scripts/check-pwa-assets.mjs && node --check src/storage/indexeddb.js && node --check src/storage/legacy-icare-migration.js && node --check src/storage/initialize.js && node --check src/inference/contracts.js && node --check src/inference/routing.js && node --check src/inference/provider-registry.js && node --check src/inference/http.js && node --check src/inference/providers/openai-compatible.js && node --check src/inference/providers/anthropic.js && node --check src/inference/providers/lemonade.js && node --check src/inference/providers/http-scoring.js && node --check src/inference/providers/index.js && node --check src/experiments/engine.js && node --check src/workflows/engine.js"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.4"
