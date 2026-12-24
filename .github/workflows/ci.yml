@@ -20,9 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          # Test the PR branch directly. The synthetic merge commit can be
-          # temporarily unavailable for a newly initialized repository.
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          # Use the branch name rather than the synthetic PR merge SHA.
+          # The repository's commit IDs are SHA-256 length and checkout@v4
+          # currently interprets a 64-character ref as a branch/tag name.
+          ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
           node-version: 24
