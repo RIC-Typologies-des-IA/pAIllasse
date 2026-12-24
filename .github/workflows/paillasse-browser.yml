@@ -1,0 +1,41 @@
+name: pAIllasse browser checks
+
+on:
+  pull_request:
+  push:
+    branches-ignore: [main]
+    paths:
+      - "browser/**"
+      - ".github/workflows/paillasse-browser.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    name: Browser foundation checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Validate JavaScript modules
+        working-directory: browser
+        run: npm run check
+      - name: Validate JSON descriptors
+        run: |
+          python -m json.tool browser/product.json >/dev/null
+          python -m json.tool browser/product.schema.json >/dev/null
+          python -m json.tool browser/manifest.webmanifest >/dev/null
+      - name: Run unit tests
+        working-directory: browser
+        run: npm test
+      - name: Check PWA shell assets
+        run: |
+          test -s browser/index.html
+          test -s browser/styles.css
+          test -s browser/sw.js
+          test -s browser/ric-logo.png
+          grep -q 'src/app.js' browser/index.html
+          ! grep -q './app.js' browser/sw.js
