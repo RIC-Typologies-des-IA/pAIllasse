@@ -15,8 +15,8 @@ export function createAccessPolicy(configuration = {}) {
   if (defaultRole && !roles.has(defaultRole)) throw new Error("Le rôle par défaut n'existe pas.");
   if (!approvalRequired && !defaultRole) throw new Error("Un rôle par défaut est requis lorsque l'approbation est désactivée.");
 
-  const role = roleId => roles.get(roleId) || null;
-  const can = (roleId, permission) => !!role(roleId)?.permissions.includes(permission);
+  const getRole = roleId => roles.get(roleId) || null;
+  const can = (roleId, permission) => !!getRole(roleId)?.permissions.includes(permission);
   const authorizeAction = (roleId, permission) => ({
     allowed: can(roleId, permission),
     roleId: roleId || null,
@@ -29,7 +29,7 @@ export function createAccessPolicy(configuration = {}) {
     defaultRole,
     roles: [...roles.values()].map(clone),
     can,
-    role,
+    role: roleId => getRole(roleId) ? clone(getRole(roleId)) : null,
     authorizeAction,
     assertPermission(roleId, permission) {
       if (!can(roleId, permission)) throw new Error("Action non autorisée : " + permission);
