@@ -7,7 +7,7 @@ import {
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
-  listConversationMessages, updateConversationInference, updateConversationPrompt
+  listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
 } from "../chat/conversations.js";
 import {
   loadWorkspace, saveWorkspace, mergeProductPrompts, selectPrompt,
@@ -178,23 +178,28 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     profileSelect.value = activeProfileId;
   }
 
+  function effectivePromptSelection() {
+    return activeConversation?.promptOverride ?? workspaceState.activePromptId ?? PRODUCT_PROMPT_OVERRIDE;
+  }
+
   function effectivePromptId() {
-    return activeConversation?.promptOverride ?? workspaceState.activePromptId ?? null;
+    const selection = effectivePromptSelection();
+    return selection === PRODUCT_PROMPT_OVERRIDE ? null : selection;
   }
 
   function refreshPromptSelect() {
     promptSelect.replaceChildren();
     const fallbackLabel = product.content?.systemPrompt ? "Prompt système du produit" : "Aucun prompt";
     const fallback = element("option", "", fallbackLabel);
-    fallback.value = "";
+    fallback.value = PRODUCT_PROMPT_OVERRIDE;
     promptSelect.append(fallback);
     for (const prompt of chatPrompts()) {
       const option = element("option", "", (prompt.name || prompt.id) + (prompt.kind === "builtin" ? " · produit" : " · personnel"));
       option.value = prompt.id;
       promptSelect.append(option);
     }
-    const selected = effectivePromptId();
-    promptSelect.value = chatPrompts().some(prompt => prompt.id === selected) ? selected : "";
+    const selected = effectivePromptSelection();
+    promptSelect.value = selected === PRODUCT_PROMPT_OVERRIDE || chatPrompts().some(prompt => prompt.id === selected) ? selected : PRODUCT_PROMPT_OVERRIDE;
   }
 
   function renderMessages() {
@@ -332,7 +337,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   });
 
   promptSelect.addEventListener("change", async () => {
-    const promptId = promptSelect.value || null;
+    const promptId = promptSelect.value === PRODUCT_PROMPT_OVERRIDE ? PRODUCT_PROMPT_OVERRIDE : (promptSelect.value || null);
     if (activeConversation) {
       activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, promptId, { actorId });
     } else {
