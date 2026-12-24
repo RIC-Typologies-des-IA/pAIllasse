@@ -1,6 +1,6 @@
 # Contrat de stockage pAIllasse
 
-Statut : contrat v1 implémenté dans le client navigateur. Le raccordement du stockage au parcours principal de l'application et la migration automatique au démarrage restent à faire.
+Statut : contrat v1 implémenté dans le client navigateur. Le shell initialise le stockage pour chaque produit et lance la reprise non destructive lorsque le produit chargé est Assistant ICARE.
 
 ## Base
 
@@ -64,7 +64,7 @@ Le socle n'interprète pas les champs contenus dans `payload` ou `value`. Le pro
 
 ## API actuelle
 
-Le module `browser/src/storage/indexeddb.js` expose l'ouverture de la base, les opérations sur les projets, les tours et les paramètres, ainsi que la suppression d'un projet dans le périmètre d'un seul produit.
+Le module `browser/src/storage/indexeddb.js` expose l'ouverture de la base, les opérations sur les projets, les tours et les paramètres, ainsi que la suppression d'un projet dans le périmètre d'un seul produit. `browser/src/storage/initialize.js` ouvre le stockage au démarrage et déclenche la migration uniquement lorsque l'identifiant du produit est `org.ric.assistant-icare`.
 
 Les clés composées assurent l'isolation. La suppression d'un projet ne touche ni un autre produit, ni les paramètres globaux qui ne sont pas rattachés à ce projet.
 
@@ -81,10 +81,10 @@ L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit la base `icare-
 - Une migration ne remplace jamais des données pAIllasse préexistantes sans marqueur.
 - La base historique n'est jamais modifiée ni supprimée.
 
-La copie des préférences localStorage est séparée et non destructive. Les anciennes clés restent présentes.
+La copie des préférences localStorage est séparée et non destructive. Les anciennes clés restent présentes. Le shell affiche l'état de la reprise et les volumes copiés ; en cas d'échec, il signale que la base historique est restée intacte.
 
 ## Limites
 
-L'adaptateur de migration n'est pas encore appelé automatiquement par le shell PWA. Le branchement au démarrage sera ajouté après validation des tests d'intégration et du parcours de récupération utilisateur.
+Le parcours d'import de sauvegardes inter-origines n'est pas encore branché. Si la PWA ne partage pas l'origine de l'ancienne application, aucune base locale ICARE ne sera visible et l'import manuel restera nécessaire.
 
 Les enregistrements ICARE sont conservés sous forme opaque. Le futur adaptateur produit ICARE sera seul à les interpréter et à les transformer vers son modèle métier.

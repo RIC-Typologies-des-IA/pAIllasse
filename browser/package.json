@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js && node --check scripts/check-pwa-assets.mjs && node --check src/storage/indexeddb.js && node --check src/storage/legacy-icare-migration.js"
+    "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js && node --check scripts/check-pwa-assets.mjs && node --check src/storage/indexeddb.js && node --check src/storage/legacy-icare-migration.js && node --check src/storage/initialize.js"
   },
   "devDependencies": {
     "fake-indexeddb": "6.2.4"

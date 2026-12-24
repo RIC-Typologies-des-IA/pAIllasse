@@ -47,3 +47,17 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
   .eyebrow { color: #e5c76d; }
   .footer { color: #aab8ca; border-color: #35465e; }
 }
+
+.storage-status {
+  margin-top: 1.5rem; padding: 1rem 1.2rem; border: 1px solid #d9e0e9;
+  border-radius: 12px; background: #eef2f7; color: #35465e; line-height: 1.55;
+}
+.storage-status strong { display: block; margin-bottom: .25rem; }
+.storage-status p { margin: 0; }
+.storage-status[data-state="warning"] { border-color: #d7a09a; background: #fff1ef; color: #782d27; }
+.storage-status[data-state="ready"] { border-color: #a9cbb5; background: #eef8f1; color: #24543a; }
+@media (prefers-color-scheme: dark) {
+  .storage-status { background: #1b2a40; border-color: #35465e; color: #c4cfde; }
+  .storage-status[data-state="warning"] { background: #402725; border-color: #7d4a45; color: #f0c4bd; }
+  .storage-status[data-state="ready"] { background: #1e3b30; border-color: #3c7257; color: #c2e6d0; }
+}
