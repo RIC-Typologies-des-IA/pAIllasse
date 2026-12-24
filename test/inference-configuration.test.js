@@ -57,6 +57,21 @@ test("resolves a direct provider and retrieves its credential separately", () =>
   assert.equal(JSON.stringify(config).includes("secret-from-local-vault"), false);
 });
 
+test("preserves an explicit Anthropic protocol for a proxy provider", () => {
+  const anthropicProvider = {
+    ...provider, id: "anthropic-proxy", protocol: "anthropic",
+    baseUrl: "https://proxy.example.test/v1",
+    enabledTasks: ["conversation"], models: { conversation: "claude-model" }
+  };
+  const config = createInferenceConfiguration({
+    providers: [anthropicProvider],
+    routes: { conversation: { kind: "provider", providerId: "anthropic-proxy" } }
+  });
+  const resolved = resolveConfiguredInferenceTask({ config, tasks, taskId: "conversation" });
+  assert.equal(resolved.protocol, "anthropic");
+  assert.equal(resolved.model, "claude-model");
+});
+
 test("resolves a gateway route without exposing an API key", () => {
   const config = createInferenceConfiguration({
     gateways: [gateway],
