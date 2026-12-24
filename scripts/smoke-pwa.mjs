@@ -241,7 +241,32 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.locator("#documents-nav").click();
   await page.waitForFunction(() => document.querySelector("#document-editor")?.value.includes("Variante locale du guide"));
-  await page.waitForFunction(() => [...document.querySelector("#block-document-select").options].some(option => option.textContent === "Compte rendu de test"));
+  await page.waitForFunction(() => {
+    const select = document.querySelector("#block-document-select");
+    const status = document.querySelector("#block-document-status");
+    return [...(select?.options || [])].some(option => option.textContent === "Compte rendu de test") ||
+      status?.classList.contains("error");
+  });
+  const personalDocumentDebug = await page.evaluate(async () => {
+    const request = indexedDB.open("paillasse-paillasse");
+    const db = await new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const records = await new Promise((resolve, reject) => {
+      const read = db.transaction("documents", "readonly").objectStore("documents").getAll();
+      read.onsuccess = () => resolve(read.result);
+      read.onerror = () => reject(read.error);
+    });
+    db.close();
+    return {
+      status: document.querySelector("#block-document-status")?.textContent,
+      options: [...document.querySelector("#block-document-select").options].map(option => option.textContent),
+      records: records.map(record => ({ id: record.id, scope: record.scope, title: record.document?.title, revision: record.revision, contentRevision: record.document?.revision }))
+    };
+  });
+  console.log("Personal document reload diagnostic:", JSON.stringify(personalDocumentDebug));
+  assert.ok(personalDocumentDebug.options.includes("Compte rendu de test"), "Personal document was not restored: " + JSON.stringify(personalDocumentDebug));
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   assert.equal(await page.locator('#block-editor textarea[aria-label="Paragraphe"]').inputValue(), "Document personnel persistant.");
   await page.locator("#reset-document").click();
