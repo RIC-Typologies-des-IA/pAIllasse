@@ -102,6 +102,7 @@ try {
 
   await page.locator("#block-document-new").click();
   await page.locator("#block-document-title").fill("Compte rendu de test");
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   await page.locator('[data-add-block="heading"]').click();
   await page.locator('#block-editor textarea[aria-label="Titre"]').fill("Objectif");
   await page.locator('[data-add-block="paragraph"]').click();
