@@ -41,8 +41,9 @@ export async function loadInferenceProfiles(db, product) {
   });
 }
 
-export async function saveInferenceProfile(db, productId, input, { secret = "" } = {}) {
-  const current = await getSetting(db, productId, INFERENCE_PROFILES_KEY) || [];
+export async function saveInferenceProfile(db, productId, input, { secret = "", defaultProfiles = [] } = {}) {
+  const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+  const current = Array.isArray(stored) ? stored : defaultProfiles;
   const profile = normalizeInferenceProfile(input);
   let credentialRef = profile.credentialRef;
   if (secret) {
@@ -55,8 +56,9 @@ export async function saveInferenceProfile(db, productId, input, { secret = "" }
   return normalizeInferenceProfile(savedProfile);
 }
 
-export async function removeInferenceProfile(db, productId, profileId) {
-  const current = await getSetting(db, productId, INFERENCE_PROFILES_KEY) || [];
+export async function removeInferenceProfile(db, productId, profileId, { defaultProfiles = [] } = {}) {
+  const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+  const current = Array.isArray(stored) ? stored : defaultProfiles;
   const target = current.find(item => item.id === profileId);
   if (!target) return false;
   await putSetting(db, productId, INFERENCE_PROFILES_KEY, current.filter(item => item.id !== profileId));
