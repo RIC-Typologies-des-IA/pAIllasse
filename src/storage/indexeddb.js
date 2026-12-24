@@ -66,9 +66,14 @@ async function runRequest(database, storeName, mode, makeRequest) {
   if (!Object.hasOwn(STORE_DEFINITIONS, storeName)) throw new TypeError("Magasin de données inconnu : " + storeName);
   const transaction = database.transaction(storeName, mode);
   const done = transactionDone(transaction);
-  const result = await requestResult(makeRequest(transaction.objectStore(storeName)));
-  await done;
-  return result;
+  try {
+    const result = await requestResult(makeRequest(transaction.objectStore(storeName)));
+    await done;
+    return result;
+  } catch (error) {
+    await done.catch(() => {});
+    throw error;
+  }
 }
 
 export const get = (database, storeName, key) =>
@@ -82,6 +87,9 @@ export const getAllByIndex = (database, storeName, indexName, query) =>
     if (!store.indexNames.contains(indexName)) throw new TypeError("Index inconnu : " + storeName + "." + indexName);
     return store.index(indexName).getAll(query);
   });
+
+export const add = (database, storeName, value) =>
+  runRequest(database, storeName, "readwrite", store => store.add(value));
 
 export const put = (database, storeName, value) =>
   runRequest(database, storeName, "readwrite", store => store.put(value));
