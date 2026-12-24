@@ -58,6 +58,12 @@ test("rejects unsupported schema versions and duplicate criterion identifiers", 
   assert.throws(() => validateProductConfiguration(invalid), /dupliqué/);
 });
 
+test("rejects unknown descriptor properties", () => {
+  const invalid = product();
+  invalid.identity.unapprovedScript = "window.alert(1)";
+  assert.throws(() => validateProductConfiguration(invalid), /propriété inconnue/);
+});
+
 test("rejects unknown inference capabilities", () => {
   const invalid = product();
   invalid.capabilities.inference.push("icare-five-dimensions");
