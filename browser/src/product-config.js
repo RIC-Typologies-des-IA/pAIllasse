@@ -269,7 +269,8 @@ export async function loadProductConfiguration(reference, {
   if (typeof fetchImpl !== "function") throw new Error("Aucun fournisseur fetch disponible.");
   const url = new URL(reference, baseUrl);
   const base = new URL(baseUrl);
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+  const localDescriptor = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (!["https:", "http:"].includes(url.protocol) || (url.protocol !== "https:" && !localDescriptor) || url.username || url.password) {
     throw new Error("URL de configuration produit non autorisée.");
   }
   if (url.origin !== base.origin && !allowedOrigins.includes(url.origin)) {
