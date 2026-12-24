@@ -2,9 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
-  isSafeProductResourcePath,
-  loadProductConfig,
-  validateProductConfig
+  isSafeProductResourcePath, isValidRuntimeRange, isRuntimeCompatible,
+  loadProductConfig, validateProductConfig
 } from "../src/product-config.js";
 
 const minimalProduct = () => ({
@@ -31,6 +30,23 @@ test("accepts a product config without ICARE-specific vocabulary", () => {
 test("validates the actual pAIllasse default product descriptor", async () => {
   const config = JSON.parse(await readFile(new URL("../public/product.json", import.meta.url), "utf8"));
   assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+});
+
+test("validates and enforces the declared runtime version range", () => {
+  assert.equal(isValidRuntimeRange(">=0.1.0 <1.0.0"), true);
+  assert.equal(isValidRuntimeRange("latest"), false);
+  assert.equal(isRuntimeCompatible(">=0.1.0 <1.0.0", "0.1.0"), true);
+  assert.equal(isRuntimeCompatible(">=0.1.0 <1.0.0", "0.9.9"), true);
+  assert.equal(isRuntimeCompatible(">=0.1.0 <1.0.0", "1.0.0"), false);
+  assert.equal(validateProductConfig(minimalProduct(), { runtimeVersion: "1.0.0" }).valid, false);
+});
+
+test("requires explicit capabilities for scoring and transcription tasks", () => {
+  const config = minimalProduct();
+  config.capabilities.scoring = false;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("exige la capacité scoring")));
+  config.inference.tasks = [{ id: "speech", kind: "transcription" }];
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("exige la capacité transcription")));
 });
 
 test("rejects unknown capabilities rather than silently ignoring them", () => {
@@ -80,6 +96,7 @@ test("loads and validates the product config before returning it", async () => {
   const config = minimalProduct();
   const loaded = await loadProductConfig({
     url: "/product.json",
+    runtimeVersion: "0.1.0",
     fetchImpl: async (url, options) => {
       assert.equal(url, "/product.json");
       assert.equal(options.cache, "no-cache");
