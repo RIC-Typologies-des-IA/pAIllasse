@@ -40,6 +40,12 @@ jobs:
         run: |
           npm run check
           node scripts/check-pwa-assets.mjs
+      - name: Install Chromium for browser smoke tests
+        working-directory: browser
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke test
+        working-directory: browser
+        run: npm run test:browser
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
