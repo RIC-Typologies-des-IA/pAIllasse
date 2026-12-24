@@ -41,6 +41,9 @@ test("the service worker imports and caches the generated product resource manif
   const build = await read("scripts/build.mjs");
   assert.match(worker, /importScripts\("\.\/version\.js", "\.\/product-assets\.js"\)/);
   assert.match(worker, /PAILLASSE_PRODUCT_ASSETS/);
+  assert.match(worker, /request.headers.has\("Authorization"\)/);
+  assert.match(worker, /request.credentials === "include"/);
+  assert.match(worker, /request.cache === "no-store"/);
   assert.match(build, /product-assets\.js/);
   assert.match(build, /referencedResources/);
 });
