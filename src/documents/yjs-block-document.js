@@ -48,7 +48,7 @@ function fromYBlock(value) {
   const block = {
     id: value.get("id"),
     type: value.get("type"),
-    attrs: value.get("attrs") || {}
+    attrs: { ...(value.get("attrs") || {}) }
   };
   if (block.type === "table") {
     const rows = value.get("rows");
