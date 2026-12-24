@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit tests and PWA build
+    name: Unit tests, PWA build and browser smoke
     runs-on: ubuntu-latest
     steps:
       - name: Configure Git for the repository's SHA-256 object format
