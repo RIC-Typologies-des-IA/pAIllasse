@@ -35,6 +35,10 @@ jobs:
         run: npm test
       - name: Build the static PWA
         run: npm run build
+      - name: Install Chromium for browser smoke tests
+        run: npx playwright install --with-deps chromium
+      - name: Run the PWA browser smoke test
+        run: npm run smoke:pwa
       - name: Verify the assembled PWA
         run: |
           test -s dist/index.html
