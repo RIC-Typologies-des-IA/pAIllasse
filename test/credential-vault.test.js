@@ -35,6 +35,22 @@ test("stores provider secrets encrypted and round-trips them", { skip: !indexedD
   }
 });
 
+test("concurrent first writes converge on one encryption key", { skip: !indexedDBAvailable }, async () => {
+  const productId = testId();
+  const database = await openProductDatabase({ productId });
+  try {
+    await Promise.all([
+      saveCredential(database, "provider:a", "secret-a"),
+      saveCredential(database, "provider:b", "secret-b")
+    ]);
+    assert.equal(await loadCredential(database, "provider:a"), "secret-a");
+    assert.equal(await loadCredential(database, "provider:b"), "secret-b");
+  } finally {
+    closeProductDatabase(database);
+    await deleteDatabase("paillasse-" + productId);
+  }
+});
+
 test("supports replacing and deleting individual credentials", { skip: !indexedDBAvailable }, async () => {
   const productId = testId();
   const database = await openProductDatabase({ productId });
