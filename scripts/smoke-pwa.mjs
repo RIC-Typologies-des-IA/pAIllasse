@@ -54,6 +54,9 @@ try {
   const page = await browser.newPage();
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("requestfailed", request => {
+    if (request.url().includes("mock-provider")) console.log("Mock provider request failed:", request.url(), request.failure()?.errorText);
+  });
 
   await page.goto(origin, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelector("#runtime-status")?.textContent.includes("chargée et validée"));
@@ -87,6 +90,12 @@ try {
   await page.locator("#provider-form button").click();
   await page.waitForSelector("#provider-list .provider-card h3");
   await page.locator("#provider-list button").filter({ hasText: "Découvrir" }).first().click();
+  await page.waitForFunction(() => {
+    const status = document.querySelector("#inference-status");
+    return status?.textContent.includes("modèles découverts") || status?.classList.contains("error");
+  });
+  const discoveryStatus = await page.locator("#inference-status").innerText();
+  assert.match(discoveryStatus, /modèles découverts/, "Model discovery failed: " + discoveryStatus);
   await page.waitForSelector('datalist#models-local-test-provider-conversation option[value="mock-chat-model"]');
   const conversationModel = page.locator('input[list="models-local-test-provider-conversation"]');
   await conversationModel.fill("mock-chat-model");
