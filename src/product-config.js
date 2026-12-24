@@ -91,6 +91,8 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     if (!isRecord(task) || !nonEmpty(task.id) || !/^[a-z0-9][a-z0-9.-]*$/.test(task.id) || !TASK_KINDS.has(task.kind)) {
       errors.push(`inference.tasks[${index}] doit définir un id stable et un kind pris en charge.`);
     }
+    if (task?.profile !== undefined && (typeof task.profile !== "string" || !task.profile.trim())) errors.push(`inference.tasks[${index}].profile doit être un identifiant de profil.`);
+    if (task?.kind !== "scoring" && task?.profile !== undefined) errors.push(`Seule une tâche de scoring peut référencer un profil.`);
     if (task?.kind === "scoring" && config.capabilities?.scoring !== true) errors.push(`La tâche ${task.id} exige la capacité scoring.`);
     if (task?.kind === "transcription" && config.capabilities?.transcription !== true) errors.push(`La tâche ${task.id} exige la capacité transcription.`);
   }
@@ -119,6 +121,12 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
       if (dimension?.min !== undefined && (typeof dimension.min !== "number" || !Number.isFinite(dimension.min))) errors.push("La borne min d'une dimension doit être numérique et finie.");
       if (dimension?.max !== undefined && (typeof dimension.max !== "number" || !Number.isFinite(dimension.max))) errors.push("La borne max d'une dimension doit être numérique et finie.");
       if (typeof dimension?.min === "number" && typeof dimension?.max === "number" && dimension.min >= dimension.max) errors.push("La borne min d'une dimension doit être inférieure à sa borne max.");
+    }
+  }
+
+  for (const [index, task] of tasks.entries()) {
+    if (task?.profile && !profiles.some(profile => profile?.id === task.profile && profile?.taskId === task.id)) {
+      errors.push(`inference.tasks[${index}].profile référence un profil de scoring absent ou associé à une autre tâche.`);
     }
   }
 
