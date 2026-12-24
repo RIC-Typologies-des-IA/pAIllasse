@@ -89,7 +89,7 @@ Une configuration produit est une entrée externe. Le chargeur valide les types,
 
 Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni code exécutable. Les secrets restent dans le coffre local ou dans le fournisseur de secrets de l'organisation.
 
-`resolveProductResourceUrl` fournit le contrôle d'origine pour les futures ressources du produit. Le chargeur actuel met en cache le descripteur validé. Le chargement des documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
+`resolveProductResourceUrl` contrôle l'origine des ressources. Le chargeur récupère et met en cache les prompts référencés par `resourceUrl`. Le chargement des autres documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
 
 ## Compatibilité
 
