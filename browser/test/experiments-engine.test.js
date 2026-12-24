@@ -50,6 +50,7 @@ test("records runs, updates snapshots and computes arbitrary numeric and categor
     userMessage: "question",
     assistantMessage: "réponse B",
     scores: { user: { quality: 4, relevance: 2, category: "weak", coherence: 5 }, assistant: { quality: 3 } },
+    scoring: { profileId: "quality", provenance: { provider: "mock-llm", model: "judge-v1" } },
     workspaceSnapshotAfter: { criteria: { quality: "updated" } }
   });
   const comparison = compareExperimentRuns(first.run, second.run);
@@ -60,6 +61,7 @@ test("records runs, updates snapshots and computes arbitrary numeric and categor
   assert.equal(comparison.assistantScoreDelta.quality, -1);
   assert.equal(comparison.assistantChanged, true);
   assert.equal(second.state.branches[0].workspaceSnapshot.criteria.quality, "updated");
+  assert.deepEqual(second.run.scoring, { profileId: "quality", provenance: { provider: "mock-llm", model: "judge-v1" } });
 });
 
 test("compares direct score maps without treating a criterion named user as a side container", () => {
