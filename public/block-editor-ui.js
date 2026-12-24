@@ -29,12 +29,21 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   let current = null;
   let storageRevision = null;
   let dirty = false;
+  let initialized = false;
   const writable = Boolean(database && storageAvailable);
+  const addButtons = [...document.querySelectorAll("[data-add-block]")];
+
+  function updateControls() {
+    newButton.disabled = !writable || !initialized;
+    saveButton.disabled = !writable || !initialized || !current || !dirty;
+    exportButton.disabled = !current;
+    for (const button of addButtons) button.disabled = !writable || !initialized || !current;
+  }
 
   const setStatus = (message, error = false) => {
     status.textContent = message;
     status.classList.toggle("error", error);
-    saveButton.disabled = !writable || !current || !dirty;
+    updateControls();
   };
 
   function updateDocument(operation) {
@@ -45,7 +54,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
     });
     dirty = true;
     setStatus("Modifications non enregistrées.");
-    saveButton.disabled = !writable;
+    updateControls();
   }
 
   function makeButton(label, action, className = "") {
@@ -169,8 +178,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   function renderCurrent() {
     title.value = current?.title || "";
     renderBlocks();
-    saveButton.disabled = !writable || !current || !dirty;
-    exportButton.disabled = !current;
+    updateControls();
   }
 
   async function refreshList(selectedId = current?.id || "") {
@@ -212,7 +220,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   title.addEventListener("change", syncTitle);
 
   select.addEventListener("change", async () => {
-    if (!select.value || select.value === current?.id) return;
+    if (!initialized || !select.value || select.value === current?.id) return;
     if (!confirmDiscard()) {
       select.value = current?.id || "";
       return;
@@ -222,7 +230,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   });
 
   newButton.addEventListener("click", async () => {
-    if (!writable || !confirmDiscard()) return;
+    if (!initialized || !writable || !confirmDiscard()) return;
     try {
       const created = await createPersonalBlockDocument(database, { title: "Nouveau document" });
       current = created.document;
@@ -237,7 +245,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   });
 
   saveButton.addEventListener("click", async () => {
-    if (!writable || !current) return;
+    if (!initialized || !writable || !current) return;
     syncTitle();
     if (!dirty) return;
     try {
@@ -252,9 +260,9 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
     } catch (error) { setStatus(error.message, true); }
   });
 
-  for (const button of document.querySelectorAll("[data-add-block]")) {
+  for (const button of addButtons) {
     button.addEventListener("click", () => {
-      if (!current || !writable) return;
+      if (!initialized || !current || !writable) return;
       const type = button.dataset.addBlock;
       const options = type === "heading" ? { text: "", attrs: { level: 2 } }
         : type === "list-item" ? { text: "", attrs: { ordered: false } }
@@ -275,13 +283,12 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
     setStatus("Markdown généré. Copiez le contenu si vous souhaitez le réutiliser.");
   });
 
-  for (const element of document.querySelectorAll("#block-document-new, #block-document-save, [data-add-block]")) {
-    element.disabled = !writable;
-  }
+  updateControls();
 
   if (!database) {
     current = null;
     renderCurrent();
+    initialized = true;
     setStatus("Stockage local indisponible : les documents personnels ne peuvent pas être chargés.", true);
     return;
   }
@@ -297,5 +304,8 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   } catch (error) {
     renderCurrent();
     setStatus(error.message, true);
+  } finally {
+    initialized = true;
+    updateControls();
   }
 }
