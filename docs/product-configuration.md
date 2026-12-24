@@ -78,7 +78,7 @@ Cet exemple illustre les responsabilités. Le schéma JSON v1 formalise les cham
 - `content` référence des ressources documentaires. Les chemins relatifs sont résolus depuis l'URL du descripteur.
 - `capabilities` ne peut activer que des capacités présentes dans le registre du socle.
 - `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur. Les tâches génériques sont `llm`, `transcription` et `scoring`.
-- `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.
+- `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.\n- `prompts.items` déclare les prompts fournis en lecture seule par le produit ; les prompts personnels restent dans l'espace de travail.
 - `workflow.default` référence un workflow validé par le moteur générique.
 - `collaboration.policy` référence une politique déclarative de rôles et d'opérations. Le moteur d'autorisation reste dans pAIllasse.
 - Une configuration inconnue ou invalide doit produire une erreur explicite. Le socle ne doit pas démarrer silencieusement avec une configuration partielle.
