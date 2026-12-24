@@ -71,5 +71,15 @@
   "compatibility": {
     "runtime": ">=0.1.0 <1.0.0"
   },
-  "prompts": []
+  "prompts": [],
+  "documents": [
+    {
+      "id": "sample-workflow",
+      "title": "Sample workflow",
+      "resource": "resources/workflow.json",
+      "format": "json",
+      "category": "Example",
+      "editable": true
+    }
+  ]
 }
