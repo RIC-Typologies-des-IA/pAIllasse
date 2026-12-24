@@ -137,7 +137,7 @@ export async function mountChatUI({ productConfig, database, storageAvailable })
         const prompt = productConfig.prompts?.find(item => item.kind === "system");
         if (!prompt?.resource) return "";
         const url = new URL("./" + prompt.resource, import.meta.url);
-        const response = await fetch(url, { cache: "no-store" });
+        const response = await fetch(url);
         if (!response.ok) throw new Error("Impossible de charger le prompt système du produit.");
         return response.text();
       })();

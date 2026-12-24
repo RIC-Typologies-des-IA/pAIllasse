@@ -213,7 +213,9 @@ La portée et la visibilité sont deux dimensions distinctes :
 - une conversation de projet partagée exige la politique correspondante et la permission `write` lors de sa création ;
 - la lecture et l'écriture d'un fil partagé exigent respectivement les permissions projet `read` et `write`.
 
-Le modèle ne fournit aucun défaut de portée ni de visibilité : la politique de l'environnement/projet doit autoriser explicitement les combinaisons. L'interface ne doit pas déduire une politique à partir du type d'application.
+Le modèle ne fournit aucun défaut de portée ni de visibilité : la politique de l'environnement/projet doit autoriser explicitement les combinaisons. L'interface ne doit pas déduire une politique à partir du type d'application. Les permissions projet transmises au domaine doivent provenir d'une autorisation vérifiée par `authorizeProjectPeer`, jamais d'un état de formulaire ou d'une valeur déclarée par l'interface.
+
+Le produit pAIllasse active actuellement les conversations personnelles privées. Le modèle prend en charge les fils de projet privés ou partagés, mais leur réplication entre pairs n'est pas encore raccordée : les déclarer dans une politique ne suffit donc pas à les rendre collaboratifs dans l'interface actuelle.
 
 La migration IndexedDB v1 → v2 ajoute le magasin de conversations et l'index `messages.conversationId`. Les anciens messages restent intacts ; aucun contenu existant n'est converti.
 
