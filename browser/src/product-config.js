@@ -177,6 +177,70 @@ export function validateProductConfiguration(input) {
     }
   }
 
+
+  if (input.collaboration !== undefined) {
+    requireObject(input.collaboration, "collaboration");
+    rejectUnknownKeys(input.collaboration, ["enabled", "relays", "iceServers", "maxPeers", "audioEnabled", "access"], "collaboration");
+    if (input.collaboration.enabled !== undefined && typeof input.collaboration.enabled !== "boolean") throw new TypeError("collaboration.enabled doit être booléen.");
+    if (input.collaboration.relays !== undefined) {
+      if (!Array.isArray(input.collaboration.relays) || input.collaboration.relays.length > 20) throw new TypeError("collaboration.relays doit être un tableau de 0 à 20 relais.");
+      const relaySet = new Set();
+      for (const relay of input.collaboration.relays) {
+        const url = new URL(requireString(relay, "collaboration.relays[]", { min: 1, max: 2048 }));
+        if (url.protocol !== "wss:" || url.username || url.password || url.search || url.hash) throw new Error("Relais Nostr non autorisé : " + relay);
+        if (relaySet.has(url.href.replace(/\/$/, ""))) throw new Error("Relais Nostr dupliqué : " + relay);
+        relaySet.add(url.href.replace(/\/$/, ""));
+      }
+    }
+    if (input.collaboration.maxPeers !== undefined && (!Number.isInteger(input.collaboration.maxPeers) || input.collaboration.maxPeers < 2 || input.collaboration.maxPeers > 32)) throw new Error("collaboration.maxPeers doit être compris entre 2 et 32.");
+    if (input.collaboration.audioEnabled !== undefined && typeof input.collaboration.audioEnabled !== "boolean") throw new TypeError("collaboration.audioEnabled doit être booléen.");
+    if (input.collaboration.iceServers !== undefined) {
+      if (!Array.isArray(input.collaboration.iceServers) || input.collaboration.iceServers.length > 20) throw new TypeError("collaboration.iceServers doit contenir au plus 20 entrées.");
+      for (const server of input.collaboration.iceServers) {
+        requireObject(server, "collaboration.iceServers[]");
+        rejectUnknownKeys(server, ["urls", "username", "credentialRef"], "collaboration.iceServers[]");
+        const urls = Array.isArray(server.urls) ? server.urls : [server.urls];
+        if (!urls.length || urls.length > 10) throw new Error("Une entrée ICE doit fournir de 1 à 10 URL.");
+        for (const value of urls) {
+          requireString(value, "collaboration.iceServers[].urls", { min: 1, max: 2048 });
+          if (!/^(stun|stuns|turn|turns):/i.test(value)) throw new Error("URL ICE non autorisée : " + value);
+          if (/[?&](?:username|password|credential)=/i.test(value) || /^(?:turn|turns):[^/]*@/i.test(value)) throw new Error("Les identifiants ICE ne doivent pas être intégrés à l'URL.");
+        }
+        if (server.username !== undefined) requireString(server.username, "collaboration.iceServers[].username", { max: 256 });
+        if (server.credentialRef !== undefined) requireString(server.credentialRef, "collaboration.iceServers[].credentialRef", { min: 1, max: 256 });
+      }
+    }
+    if (input.collaboration.access !== undefined) {
+      const access = input.collaboration.access;
+      requireObject(access, "collaboration.access");
+      rejectUnknownKeys(access, ["approvalRequired", "defaultRole", "roles"], "collaboration.access");
+      if (access.approvalRequired !== undefined && typeof access.approvalRequired !== "boolean") throw new TypeError("collaboration.access.approvalRequired doit être booléen.");
+      if (!Array.isArray(access.roles) || access.roles.length < 1 || access.roles.length > 32) throw new Error("collaboration.access.roles doit contenir de 1 à 32 rôles.");
+      const roleIds = new Set();
+      const permissions = new Set(["read", "write", "comment", "invite", "approve", "manage", "audio"]);
+      for (const role of access.roles) {
+        requireObject(role, "collaboration.access.roles[]");
+        rejectUnknownKeys(role, ["id", "label", "permissions"], "collaboration.access.roles[]");
+        requireString(role.id, "collaboration.access.roles[].id", { min: 1, max: 80 });
+        if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(role.id) || roleIds.has(role.id)) throw new Error("Identifiant de rôle invalide ou dupliqué : " + role.id);
+        roleIds.add(role.id);
+        requireString(role.label, "collaboration.access.roles[].label", { min: 1, max: 120 });
+        if (!Array.isArray(role.permissions)) throw new Error("Les permissions d'un rôle doivent être un tableau.");
+        if (new Set(role.permissions).size !== role.permissions.length) throw new Error("Permissions dupliquées pour le rôle " + role.id);
+        for (const permission of role.permissions) if (!permissions.has(permission)) throw new Error("Permission inconnue : " + permission);
+      }
+      if (access.defaultRole !== undefined) {
+        requireString(access.defaultRole, "collaboration.access.defaultRole", { min: 1, max: 80 });
+        if (!roleIds.has(access.defaultRole)) throw new Error("collaboration.access.defaultRole ne référence aucun rôle.");
+      }
+      if (access.approvalRequired === false && !access.defaultRole) throw new Error("Un rôle par défaut est requis lorsque l'approbation est désactivée.");
+    }
+    if (input.collaboration.enabled === true) {
+      if (input.capabilities?.collaboration !== true) throw new Error("La capacité collaboration doit être activée dans capabilities.");
+      if (!input.collaboration.relays?.length) throw new Error("Au moins un relais Nostr est requis pour activer la collaboration.");
+      if (!input.collaboration.access?.roles?.length) throw new Error("Une politique d'accès avec rôles est requise pour activer la collaboration.");
+    }
+  }
   for (const key of ["workflow", "collaboration"]) {
     if (input[key] !== undefined) requireObject(input[key], key);
   }
