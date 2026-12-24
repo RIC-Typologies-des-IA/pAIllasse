@@ -398,26 +398,63 @@ export function restoreWorkspaceBackup(state, backup) {
 }
 
 export function proposalMarkdown({ productName = "Application", document, entry, traceLinks = [], motivation = "", scope = "document", change = null, items = null } = {}) {
+  const tick = String.fromCharCode(96);
+  const fence = tick.repeat(3);
   const rows = (items?.length ? items : [{ title: document?.title, path: document?.path, scope, change, entry, selected: true }]).filter(item => item.selected !== false);
   const sections = rows.map((item, index) => {
     if (item.scope === "operations") {
       const target = item.target || {}, operations = item.operations || [], sessionTarget = item.sessionTarget || {};
       const comments = (item.comments || []).map(comment => "- Commentaire " + comment.nature + " : " + comment.text + (describeTextAnchor(comment.anchor) ? " — ancre : " + describeTextAnchor(comment.anchor) : ""));
-      return ["## Ressource " + (index + 1) + " — " + item.title, "", "- Chemin : `" + item.path + "`", "- Identifiant stable : `" + (target.resourceId || item.docId) + "`",
-        "- Hachage de référence (SHA-256) : `" + (target.baseHash || "") + "`", "- Hachage final : `" + (item.contentHash || "non applicable") + "`",
-        "- Profil : " + (item.profileName || "Personnalisation"), "", "### Diff de référence", "", "```json",
-        JSON.stringify({ target, operations, expectedFinalHash: item.contentHash || null, metadata: item.metadata || null }, null, 2), "```", "",
-        "### Diff de session (historique explicatif)", "", "```json", JSON.stringify({ target: sessionTarget, operations: item.sessionOperations || [] }, null, 2), "```", "", ...comments].join("\n");
+      return [
+        "## Ressource " + (index + 1) + " — " + item.title,
+        "",
+        "- Chemin : " + tick + item.path + tick,
+        "- Identifiant stable : " + tick + (target.resourceId || item.docId) + tick,
+        "- Hachage de référence (SHA-256) : " + tick + (target.baseHash || "") + tick,
+        "- Hachage final : " + tick + (item.contentHash || "non applicable") + tick,
+        "- Profil : " + (item.profileName || "Personnalisation"),
+        "",
+        "### Diff de référence",
+        "",
+        fence + "json",
+        JSON.stringify({ target, operations, expectedFinalHash: item.contentHash || null, metadata: item.metadata || null }, null, 2),
+        fence,
+        "",
+        "### Diff de session (historique explicatif)",
+        "",
+        fence + "json",
+        JSON.stringify({ target: sessionTarget, operations: item.sessionOperations || [] }, null, 2),
+        fence,
+        "",
+        ...comments
+      ].join("\n");
     }
     const value = item.entry || {};
-    return ["## Ressource " + (index + 1) + " — " + item.title, "", "- Chemin : `" + item.path + "`",
-      "- Version de départ : " + String(value.base || "").length + " caractères", "- Version proposée : " + String(value.draft || "").length + " caractères"].join("\n");
+    return [
+      "## Ressource " + (index + 1) + " — " + item.title,
+      "",
+      "- Chemin : " + tick + item.path + tick,
+      "- Version de départ : " + String(value.base || "").length + " caractères",
+      "- Version proposée : " + String(value.draft || "").length + " caractères"
+    ].join("\n");
   }).join("\n\n");
   const traces = traceLinks.map(link => "- " + link.createdAt + " · " + (link.trace?.type || "trace")).join("\n") || "_Aucune trace._";
-  return ["# Proposition de contribution — " + productName, "", "- Préparée le : " + new Date().toISOString(),
+  return [
+    "# Proposition de contribution — " + productName,
+    "",
+    "- Préparée le : " + new Date().toISOString(),
     "- Format : contribution versionnée avec diff de référence et empreinte de l’état final.",
     "- Application : vérifier le hachage de référence, appliquer les opérations, puis vérifier l’empreinte finale.",
-    "", "## Motivation", motivation || "À compléter.", "", sections || "_Aucune contribution sélectionnée._", "", "## Traces associées", "", traces].join("\n").replaceAll("`", String.fromCharCode(96));
+    "",
+    "## Motivation",
+    motivation || "À compléter.",
+    "",
+    sections || "_Aucune contribution sélectionnée._",
+    "",
+    "## Traces associées",
+    "",
+    traces
+  ].join("\n");
 }
 
 export const workspaceStorageKey = projectId => projectId ? "laboratory:workspace:" + projectId : "laboratory:workspace";
