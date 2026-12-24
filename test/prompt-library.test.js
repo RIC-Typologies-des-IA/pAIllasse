@@ -77,6 +77,25 @@ test("compares prompt profiles by their effective content", () => {
   assert.equal(changes[0].right, "Different instructions");
 });
 
+test("rejects malformed persisted prompts and profiles", () => {
+  assert.throws(() => createPromptLibraryState({
+    prompts: [{ id: "broken", name: "Broken", kind: "builtin" }]
+  }), /prompt invalide/);
+  assert.throws(() => createPromptLibraryState({
+    prompts: [{ id: "ok", name: "OK", kind: "builtin", content: "x" }],
+    profiles: [{ id: "profile", name: "Profile", overrides: { ok: 42 } }]
+  }), /variante de prompt doit être une chaîne/);
+});
+
+test("drops overrides for prompts removed from the product configuration", () => {
+  const state = createPromptLibraryState({
+    prompts: [{ id: "current", name: "Current", kind: "builtin", content: "base" }],
+    profiles: [{ id: "profile", name: "Profile", activePromptId: "removed", overrides: { removed: "old", current: "custom" } }]
+  });
+  assert.equal(state.profiles[0].activePromptId, null);
+  assert.deepEqual(state.profiles[0].overrides, { current: "custom" });
+});
+
 test("rejects unknown prompts and profiles", () => {
   const state = stateWithBuiltins();
   assert.throws(() => selectPrompt(state, "missing"), /Prompt introuvable/);
