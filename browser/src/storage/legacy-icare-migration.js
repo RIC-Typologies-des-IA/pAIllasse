@@ -118,7 +118,7 @@ export function mapLegacyTurn(record, productId = ICARE_PRODUCT_ID, sourceName =
     createdAt: record.createdAt || null,
     kind: "conversation-turn",
     payload: clone(record),
-    source: { database: LEGACY_DATABASE_NAME, store: "turns", key: record.id }
+    source: { database: sourceName, store: "turns", key: record.id }
   };
 }
 
@@ -130,7 +130,7 @@ export function mapLegacySetting(record, productId = ICARE_PRODUCT_ID, sourceNam
     projectId: projectIdFromSetting(record),
     schemaVersion: 1,
     value: clone(record),
-    source: { database: LEGACY_DATABASE_NAME, store: "settings", key: record.id }
+    source: { database: sourceName, store: "settings", key: record.id }
   };
 }
 
