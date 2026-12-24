@@ -47,7 +47,7 @@ export function isRuntimeCompatible(range, runtimeVersion) {
 }
 
 export function isSafeProductResourcePath(value) {
-  if (!nonEmpty(value) || value.startsWith("/") || value.includes("\\") ||
+  if (!nonEmpty(value) || !value.startsWith("resources/") || value.startsWith("/") || value.includes("\\") ||
       /^[a-z][a-z0-9+.-]*:/i.test(value) || value.includes("?") || value.includes("#")) return false;
   try {
     const segments = value.split("/").map(segment => decodeURIComponent(segment));
