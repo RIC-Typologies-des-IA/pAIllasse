@@ -39,4 +39,19 @@ for (const attribute of ["src", "href"]) {
   }
 }
 
-console.log("PWA assets checked:", files.length);
+const distRoot = path.join(browserRoot, "dist");
+for (const reference of files) {
+  try {
+    await access(path.resolve(distRoot, reference));
+  } catch {
+    throw new Error("Ressource absente de l'artefact Pages : " + reference);
+  }
+}
+try {
+  await access(path.join(distRoot, "node_modules"));
+  throw new Error("L'artefact Pages ne doit pas embarquer node_modules.");
+} catch (error) {
+  if (error?.message?.includes("node_modules")) throw error;
+}
+console.log("PWA assets checked:", files.length, "· Pages artifact checked");
+
