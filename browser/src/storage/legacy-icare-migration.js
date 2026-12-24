@@ -91,7 +91,7 @@ function writeBatch(db, storeName, records, marker) {
 function projectIdFromSetting(record) {
   if (typeof record.projectId === "string" && record.projectId) return record.projectId;
   const key = record.id;
-  const match = /^(?:workspace|experiments):(.+)$/.exec(key)
+  const match = /^(?:workspace|experiments|workflow):(.+)$/.exec(key)
     || /^laboratory:workspace:(.+)$/.exec(key);
   return match?.[1] || null;
 }
