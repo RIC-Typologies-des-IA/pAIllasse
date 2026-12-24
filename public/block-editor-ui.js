@@ -247,10 +247,12 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
       await refreshList(current.id);
       renderCurrent();
       setStatus("Document personnel créé localement.");
-      title.focus();
-      title.select();
     } catch (error) { setStatus(error.message, true); }
-    finally { busy = false; updateControls(); }
+    finally {
+      busy = false;
+      updateControls();
+      if (current) { title.focus(); title.select(); }
+    }
   });
 
   saveButton.addEventListener("click", async () => {
