@@ -41,11 +41,16 @@ export function createWebRTCConnection({
 } = {}) {
   if (typeof RTCPeerConnectionImpl !== "function") throw new Error("WebRTC n'est pas disponible dans cet environnement.");
   const peer = new RTCPeerConnectionImpl({ iceServers });
-  let channel = null, closed = false, remoteDescriptionSet = false;
+  let channel = null, closed = false, closeNotified = false, remoteDescriptionSet = false;
   const pendingCandidates = [];
 
   const reportError = error => {
     try { onError(error); } catch { /* callback isolé */ }
+  };
+  const notifyClose = () => {
+    if (closeNotified) return;
+    closeNotified = true;
+    try { onClose(); } catch (error) { reportError(error); }
   };
   const emitSignal = signal => {
     try { Promise.resolve(onSignal(signal)).catch(reportError); } catch (error) { reportError(error); }
@@ -58,10 +63,10 @@ export function createWebRTCConnection({
     channel = value;
     channel.binaryType = "arraybuffer";
     channel.bufferedAmountLowThreshold = Math.floor(maxBufferedAmount / 2);
-    channel.onopen = () => onOpen();
-    channel.onmessage = event => onMessage(event.data);
+    channel.onopen = () => { try { onOpen(); } catch (error) { reportError(error); } };
+    channel.onmessage = event => { try { onMessage(event.data); } catch (error) { reportError(error); } };
     channel.onerror = reportError;
-    channel.onclose = () => onClose();
+    channel.onclose = notifyClose;
   };
   const flushCandidates = async () => {
     while (pendingCandidates.length) await peer.addIceCandidate(pendingCandidates.shift());
@@ -74,10 +79,10 @@ export function createWebRTCConnection({
     if (event.candidate) emitSignal({ type: "ice-candidate", candidate: event.candidate.toJSON?.() || event.candidate });
   };
   peer.onconnectionstatechange = () => {
-    onStateChange(peer.connectionState);
-    if (peer.connectionState === "failed" || peer.connectionState === "closed") onClose();
+    try { onStateChange(peer.connectionState); } catch (error) { reportError(error); }
+    if (peer.connectionState === "failed" || peer.connectionState === "closed") notifyClose();
   };
-  peer.oniceconnectionstatechange = () => onStateChange(peer.iceConnectionState);
+  peer.oniceconnectionstatechange = () => { try { onStateChange(peer.iceConnectionState); } catch (error) { reportError(error); } };
 
   return {
     peerConnection: peer,
@@ -121,7 +126,7 @@ export function createWebRTCConnection({
       closed = true;
       if (channel && channel.readyState !== "closed") channel.close();
       peer.close();
-      onClose();
+      notifyClose();
     }
   };
 }
