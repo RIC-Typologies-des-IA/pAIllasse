@@ -1,6 +1,6 @@
 # Modèle de stockage local pAIllasse
 
-Statut : schéma local v1 implémenté ; import global des anciennes données ICARE non encore intégré à l'interface.
+Statut : schéma local v1 et importeur programmatique ICARE v1 implémentés ; le parcours d'import n'est pas encore intégré à l'interface.
 
 ## 1. Isolation par produit
 
@@ -50,7 +50,7 @@ La stratégie de reprise est la suivante :
 6. chaque import est idempotent : les éléments déjà importés sont ignorés, les conflits sont signalés ;
 7. la base source reste intacte jusqu'à validation explicite de la reprise et de l'export de sauvegarde.
 
-Le premier importeur complet devra comparer les nombres de projets, de tours, de paramètres et de credentials migrés, puis vérifier un échantillon de projets et de branches. Une importation partielle ne devra jamais être présentée comme une restauration complète.
+L'importeur programmatique compare et rapporte les éléments importés, déjà présents, en conflit et les tours orphelins. Il peut être relancé sans écraser les données déjà importées. Il reste à comparer les nombres de projets, de tours, de paramètres et de credentials migrés sur un profil navigateur réel, puis à vérifier un échantillon de projets et de branches. Une importation partielle ne devra jamais être présentée comme une restauration complète.
 
 ## 5. État de livraison
 
