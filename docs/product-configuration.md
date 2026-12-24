@@ -1,6 +1,6 @@
 # Contrat de configuration d'un produit
 
-Statut : contrat v1 en cours d'implémentation. Le validateur, le schéma JSON et le contrôle de compatibilité sont présents dans pAIllasse ; le montage complet des espaces fonctionnels sera ajouté progressivement.
+Statut : contrat v1 implémenté pour le manifeste, la validation des ressources et le chargement des prompts ; le montage complet des espaces fonctionnels sera ajouté progressivement.
 
 ## 1. Principe
 
@@ -14,7 +14,7 @@ La configuration ne peut pas exécuter de JavaScript arbitraire. Elle sélection
 - `product` : identifiant stable, nom, nom court, description et texte d'accroche.
 - `presentation` : titres et libellés spécifiques au produit.
 - `capabilities` : capacités activées parmi celles proposées par le runtime.
-- `inference.tasks` : tâches déclarées (`llm`, `transcription`, `scoring`, `embedding`, `classification`) ; chaque tâche possède un identifiant stable et peut référencer un profil de scoring.
+- `prompts` : bibliothèque de prompts fournis par le produit, chacun associé à une ressource versionnée.\n- `inference.tasks` : tâches déclarées (`llm`, `transcription`, `scoring`, `embedding`, `classification`) ; chaque tâche possède un identifiant stable et peut référencer un profil de scoring.
 - `scoringProfiles` : profils métier indépendants du moteur, avec dimensions, libellés, consignes et bornes.
 - `workflows` : identifiants de workflows et ressources correspondantes.
 - `resources` : références relatives vers prompts, documents, ontologies, catalogues et autres contenus.
@@ -60,6 +60,9 @@ Cet exemple illustre la séparation ; les textes de dimensions sont indicatifs e
       { "id": "icare-evaluation", "kind": "scoring", "profile": "icare-five-dimensions" }
     ]
   },
+  "prompts": [
+    { "id": "system", "name": "Prompt système ICARE", "kind": "system", "resource": "resources/system-prompt.md" }
+  ],
   "scoringProfiles": [
     {
       "id": "icare-five-dimensions",
