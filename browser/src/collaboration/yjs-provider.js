@@ -29,6 +29,8 @@ export function createYjsProvider({
   chunkBytes = DEFAULT_CHUNK_BYTES,
   maxUpdateBytes = DEFAULT_MAX_UPDATE_BYTES,
   maxBufferedAmount = 1024 * 1024,
+  canSendUpdate = () => true,
+  canApplyUpdate = () => true,
   onError = () => {}
 } = {}) {
   if (!(doc instanceof Y.Doc)) throw new Error("Un document Yjs est requis.");
@@ -108,7 +110,7 @@ export function createYjsProvider({
   };
 
   const onDocUpdate = (update, updateOrigin) => {
-    if (updateOrigin !== origin) void sendPacket(SYNC, update).catch(reportError);
+    if (updateOrigin !== origin && canSendUpdate()) void sendPacket(SYNC, update).catch(reportError);
   };
   const onAwarenessUpdate = ({ added, updated, removed }, updateOrigin) => {
     if (updateOrigin === origin) return;
@@ -151,8 +153,9 @@ export function createYjsProvider({
         update.set(part, offset);
         offset += part.length;
       }
-      if (type === SYNC) Y.applyUpdate(doc, update, origin);
-      else applyAwarenessUpdate(awareness, update, origin);
+      if (type === SYNC) {
+        if (canApplyUpdate()) Y.applyUpdate(doc, update, origin);
+      } else applyAwarenessUpdate(awareness, update, origin);
     } catch (error) {
       reportError(error);
     }
@@ -160,7 +163,7 @@ export function createYjsProvider({
 
   const handleOpen = async () => {
     try {
-      await sendPacket(SYNC, Y.encodeStateAsUpdate(doc));
+      if (canSendUpdate()) await sendPacket(SYNC, Y.encodeStateAsUpdate(doc));
       await sendLocalAwareness();
     } catch (error) {
       reportError(error);
@@ -179,7 +182,7 @@ export function createYjsProvider({
 
   return {
     awareness,
-    sendState: () => sendPacket(SYNC, Y.encodeStateAsUpdate(doc)),
+    sendState: () => canSendUpdate() ? sendPacket(SYNC, Y.encodeStateAsUpdate(doc)) : Promise.resolve(false),
     sendAwareness: sendLocalAwareness,
     close() {
       if (closed) return;
