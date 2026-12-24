@@ -96,6 +96,11 @@ try {
   assert.match(comparison, /Version B/);
 
   await page.locator("#inference-nav").click();
+  await page.locator("#provider-preset").selectOption("ollama");
+  assert.equal(await page.locator("#provider-name").inputValue(), "Ollama");
+  assert.equal(await page.locator("#provider-base-url").inputValue(), "http://127.0.0.1:11434/v1");
+  await page.locator("#provider-preset").selectOption("");
+  assert.equal(await page.locator("#provider-api-key").evaluate(input => input.required), false);
   await page.locator("#provider-name").fill("Local test provider");
   await page.locator("#provider-base-url").fill(origin + "/mock-provider/v1");
   await page.locator("#provider-api-key").fill("test-secret-123");
@@ -103,6 +108,9 @@ try {
   await page.locator('#provider-task-options-list input[value="evaluation"]').check();
   await page.locator("#provider-form button").click();
   await page.waitForSelector("#provider-list .provider-card h3");
+  await page.locator("#provider-list button").filter({ hasText: "Tester l'accès au catalogue" }).first().click();
+  await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Accès au catalogue confirmé"));
+  assert.match(await page.locator("#inference-status").innerText(), /2 modèle\\(s\\) listé\\(s\\)/);
   await page.locator("#provider-list button").filter({ hasText: "Découvrir" }).first().click();
   await page.waitForFunction(() => {
     const status = document.querySelector("#inference-status");

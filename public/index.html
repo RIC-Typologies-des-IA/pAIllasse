@@ -124,6 +124,9 @@
       <div class="inference-forms">
         <form id="provider-form" class="action-card">
           <h2>Ajouter un fournisseur direct</h2>
+          <label for="provider-preset">Démarrer depuis un fournisseur connu</label>
+          <select id="provider-preset"><option value="">Configuration personnalisée</option></select>
+          <p class="hint">Le preset renseigne le protocole et l'adresse ; vous gardez la main sur les champs et les tâches.</p>
           <label for="provider-name">Nom</label>
           <input id="provider-name" required maxlength="80" placeholder="Moteur local">
           <label for="provider-protocol">Protocole</label>

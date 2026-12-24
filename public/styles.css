@@ -98,6 +98,8 @@ button.danger-button { color: var(--ric-danger); border-color: var(--ric-danger-
 .provider-meta { color: var(--ric-muted); font-size: .82rem; overflow-wrap: anywhere; }
 .provider-model-grid { display: grid; gap: .8rem; margin-top: 1rem; }
 .provider-model-row { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(200px, 1.3fr) auto; gap: .7rem; align-items: end; }
+#provider-preset { width: 100%; }
+.provider-card > button { margin-top: .65rem; }
 .provider-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
 .task-checkboxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
 .task-checkboxes label { display: flex; align-items: center; gap: .45rem; font-weight: 500; }

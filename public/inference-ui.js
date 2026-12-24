@@ -1,6 +1,7 @@
 import { get, put } from "./src/storage/indexeddb.js";
 import { saveCredential, loadCredential, deleteCredential } from "./src/security/credential-vault.js";
 import { fetchModelCatalog } from "./src/inference.js";
+import { listProviderPresets, getProviderPreset } from "./src/inference/provider-presets.js";
 import {
   createInferenceConfiguration, validateInferenceConfiguration, assignTaskRoute
 } from "./src/inference/configuration.js";
@@ -169,6 +170,20 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       meta.className = "provider-meta";
       meta.textContent = provider.baseUrl + " · " + provider.protocol;
       card.append(title, meta);
+      const catalogTest = document.createElement("button");
+      catalogTest.type = "button";
+      catalogTest.textContent = "Tester l'accès au catalogue";
+      catalogTest.disabled = !writable;
+      catalogTest.addEventListener("click", async () => {
+        try {
+          const apiKey = await loadCredential(database, provider.credentialId || provider.id) || "";
+          const models = await fetchModelCatalog({ baseUrl: provider.baseUrl, apiKey, protocol: provider.protocol, credentials: "omit" });
+          setStatus(models.length
+            ? "Accès au catalogue confirmé pour " + provider.name + " : " + models.length + " modèle(s) listé(s)."
+            : "L'endpoint de " + provider.name + " répond, mais ne publie aucun modèle dans son catalogue.");
+        } catch (error) { setStatus("Échec de l'accès au catalogue de " + provider.name + " : " + error.message, true); }
+      });
+      card.append(catalogTest);
       const modelGrid = document.createElement("div");
       modelGrid.className = "provider-model-grid";
       for (const taskId of provider.enabledTasks) {
@@ -346,6 +361,27 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
     renderGatewayCards();
   }
 
+  function bindProviderPresets() {
+    const select = byId("provider-preset");
+    for (const preset of listProviderPresets()) {
+      const option = document.createElement("option");
+      option.value = preset.id;
+      option.textContent = preset.label;
+      select.append(option);
+    }
+    select.addEventListener("change", () => {
+      const preset = getProviderPreset(select.value);
+      const apiKey = byId("provider-api-key");
+      apiKey.required = !!preset?.requiresApiKey;
+      apiKey.placeholder = preset?.requiresApiKey ? "Clé API du fournisseur"
+        : preset?.local ? "Facultative pour ce moteur local" : "Clé API (facultative selon le fournisseur)";
+      if (!preset) return;
+      byId("provider-name").value = preset.name;
+      byId("provider-protocol").value = preset.protocol;
+      byId("provider-base-url").value = preset.baseUrl;
+    });
+  }
+
   function bindForms() {
     byId("provider-form").addEventListener("submit", async event => {
       event.preventDefault();
@@ -418,6 +454,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
     }
   }
 
+  bindProviderPresets();
   bindForms();
   for (const form of document.querySelectorAll("#provider-form, #gateway-form")) {
     for (const field of form.querySelectorAll("input, select, button")) field.disabled = !writable;

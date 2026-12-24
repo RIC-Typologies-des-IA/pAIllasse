@@ -39,6 +39,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 - [Cartographie de l'extraction de la PWA Assistant-ICARE](docs/browser-extraction-map.md)
 - [Stockage local et reprise non destructive des données](docs/storage-model.md)
 - [Configuration des moteurs d'inférence et scoring générique](docs/inference-configuration.md)
+- [Intégration de l'architecture Offidia](docs/offidia-integration.md)
 - [Prototype du runtime de collaboration](docs/collaboration-runtime.md)
 - [ADR 0002 — Rendez-vous Nostr et transport WebRTC](docs/adr/0002-nostr-rendezvous-webrtc.md)
 - [ADR 0003 — Identité durable et grants d'accès signés](docs/adr/0003-project-identity-and-access-grants.md)
