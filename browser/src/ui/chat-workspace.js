@@ -339,7 +339,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
         dialog.close();
       }));
       row.append(button("Supprimer", "button button-small button-danger", async () => {
-        await removeInferenceProfile(database, productId, profile.id);
+        await removeInferenceProfile(database, productId, profile.id, { defaultProfiles: product.inference?.profiles || [] });
         profiles = await loadInferenceProfiles(database, product);
         refreshProfileSelect();
         dialog.close();
@@ -434,7 +434,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
           id, label: labelInput.value.trim() || preset.name,
           task: "llm", provider: providerId, presetId: preset.id,
           baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null
-        }, { secret: secret.value });
+        }, { secret: secret.value, defaultProfiles: product.inference?.profiles || [] });
         profiles = await loadInferenceProfiles(database, product);
         activeProfileId = saved.id;
         refreshProfileSelect();
