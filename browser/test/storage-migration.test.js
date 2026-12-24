@@ -3,13 +3,16 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import {
+  deleteProject,
   getProject,
   getSetting,
   getSettingRecord,
   listProjects,
   listTurns,
   openPaillasseDatabase,
-  putProject
+  putProject,
+  putSetting,
+  putTurn
 } from "../src/storage/indexeddb.js";
 import {
   copyLegacyLocalPreferences,
@@ -100,6 +103,7 @@ test("migrates ICARE projects, turns, workspace, experiments, laboratory and cre
   const projects = await listProjects(db, ICARE_PRODUCT_ID);
   const turns = await listTurns(db, ICARE_PRODUCT_ID, "project-1");
   assert.equal(projects[0].title, "Projet historique");
+  assert.equal(projects[0].source.database, sourceName);
   assert.equal(projects[0].payload.id, "project-1");
   assert.equal(turns[0].payload.assistant, "Réponse");
   assert.equal(turns[0].payload.experiment.branchId, "branch-1");
@@ -157,4 +161,24 @@ test("copies theme and navigation preferences without deleting their legacy keys
   assert.equal(storage.getItem("icare-theme"), "dark");
   assert.equal(storage.getItem("paillasse:theme:" + ICARE_PRODUCT_ID), "dark");
   assert.equal(JSON.parse(storage.getItem("paillasse:navigation:" + ICARE_PRODUCT_ID)).lastProjectId, "project-1");
+});
+
+test("isolates identical project identifiers by product and deletes only one product's data", async () => {
+  const db = await openPaillasseDatabase({ name: unique("paillasse-browser") });
+  const otherProduct = "org.ric.other-product";
+  await putProject(db, ICARE_PRODUCT_ID, { id: "shared-id", title: "ICARE" });
+  await putProject(db, otherProduct, { id: "shared-id", title: "Autre produit" });
+  await putTurn(db, ICARE_PRODUCT_ID, { id: "turn-1", projectId: "shared-id", createdAt: "2026-01-01" });
+  await putSetting(db, ICARE_PRODUCT_ID, "workspace:shared-id", { content: "ICARE" }, { projectId: "shared-id" });
+  await putSetting(db, otherProduct, "workspace:shared-id", { content: "Autre produit" }, { projectId: "shared-id" });
+
+  assert.equal((await getProject(db, ICARE_PRODUCT_ID, "shared-id")).title, "ICARE");
+  assert.equal((await getProject(db, otherProduct, "shared-id")).title, "Autre produit");
+  await deleteProject(db, ICARE_PRODUCT_ID, "shared-id");
+  assert.equal(await getProject(db, ICARE_PRODUCT_ID, "shared-id"), undefined);
+  assert.equal(await getProject(db, otherProduct, "shared-id").then(project => project.title), "Autre produit");
+  assert.deepEqual(await listTurns(db, ICARE_PRODUCT_ID, "shared-id"), []);
+  assert.equal(await getSetting(db, ICARE_PRODUCT_ID, "workspace:shared-id"), null);
+  assert.equal((await getSetting(db, otherProduct, "workspace:shared-id")).content, "Autre produit");
+  db.close();
 });
