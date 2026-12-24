@@ -12,7 +12,7 @@ La configuration ne peut pas exécuter de JavaScript arbitraire. Elle sélection
 
 - `schemaVersion` : version du contrat de configuration.
 - `product` : identifiant stable, nom, nom court, description et texte d'accroche.
-- `presentation` : titres et libellés spécifiques au produit.
+- `presentation` : titre de l'espace et du laboratoire, libellés de navigation, principes d'accueil et palette de couleurs limitée à des jetons CSS autorisés. Le logo RIC et la mention « Laboratoire IA du RIC » restent fournis par le shell commun.
 - `capabilities` : capacités activées parmi celles proposées par le runtime.
 - `collaboration` : rôles, permissions, rôle par défaut et durée des invitations ; les rôles sont propres au produit, tandis que le moteur d'accès reste générique. La v1 impose une approbation explicite du propriétaire.
 - `prompts` : bibliothèque de prompts fournis par le produit, chacun associé à une ressource versionnée.\n- `inference.tasks` : tâches déclarées (`llm`, `transcription`, `scoring`, `embedding`, `classification`) ; chaque tâche possède un identifiant stable et peut référencer un profil de scoring.
@@ -24,7 +24,7 @@ La configuration ne peut pas exécuter de JavaScript arbitraire. Elle sélection
 
 Le contrat est publié dans [`schemas/product.schema.json`](../schemas/product.schema.json) et vérifié par `validateProductConfig`. Le chargeur compare aussi la version réelle du runtime à la plage déclarée. La syntaxe v1 accepte des comparateurs semver simples combinés, par exemple `>=0.1.0 <1.0.0`.
 
-Le logo RIC et la mention institutionnelle du Laboratoire IA sont des éléments du shell pAIllasse, pas des ressources substituables par le produit. Le produit peut définir son nom, son sous-titre et ses textes.
+Le logo RIC et la mention institutionnelle du Laboratoire IA sont des éléments du shell pAIllasse, pas des ressources substituables par le produit. Le produit peut définir son nom, son sous-titre, les libellés de navigation, les textes d'accueil et une palette contrôlée. La palette n'autorise ni CSS arbitraire ni chargement de code.
 
 ## 3. Exemple conceptuel Assistant ICARE
 
@@ -41,8 +41,19 @@ Cet exemple illustre la séparation ; les textes de dimensions sont indicatifs e
     "tagline": "Dialogue maïeutique · représentation évolutive d’un système"
   },
   "presentation": {
-    "workspaceTitle": "Dialogue ICARE",
-    "laboratoryTitle": "Laboratoire d’évolution et de personnalisation"
+    "workspaceTitle": "Dialogue maïeutique",
+    "laboratoryTitle": "Référentiel ICARE",
+    "navigation": {
+      "home": "Dialogue",
+      "prompts": "Prompts système",
+      "inference": "Moteurs",
+      "documents": "Référentiel"
+    },
+    "principles": [
+      { "title": "Explorer", "description": "Faire émerger les représentations du système par le dialogue." },
+      { "title": "Structurer", "description": "Organiser les éléments et les relations identifiés." },
+      { "title": "Évaluer", "description": "Appliquer les dimensions ICARE définies par le produit." }
+    ]
   },
   "capabilities": {
     "experiments": true,
@@ -53,6 +64,17 @@ Cet exemple illustre la séparation ; les textes de dimensions sont indicatifs e
     "scoring": true,
     "documents": true,
     "comments": true
+  },
+  "collaboration": {
+    "roles": [
+      { "id": "owner", "label": "Propriétaire", "permissions": ["read", "write", "comment", "invite", "manage_members", "manage_project"] },
+      { "id": "editor", "label": "Éditeur", "permissions": ["read", "write", "comment"] },
+      { "id": "reviewer", "label": "Relecteur", "permissions": ["read", "comment"] },
+      { "id": "viewer", "label": "Lecteur", "permissions": ["read"] }
+    ],
+    "defaultRole": "viewer",
+    "requireOwnerApproval": true,
+    "invitationLifetimeSeconds": 86400
   },
   "inference": {
     "tasks": [
@@ -110,7 +132,7 @@ La construction produit un manifeste de ressources hors ligne. Le service worker
 
 ## 5. Assemblage et publication
 
-Le dépôt du produit conserve `product.json` et ses ressources. Le script de construction accepte déjà un répertoire produit externe :
+Le dépôt du produit conserve `product.json` et ses ressources. Le script de construction accepte un répertoire produit externe. Il génère aussi le titre HTML, les métadonnées et le manifeste PWA (`name`, `short_name`, description et couleurs) à partir de la configuration, tout en conservant le logo RIC commun :
 `PAILLASSE_PRODUCT_DIR=../Assistant-ICARE/product npm run build`.
 Il prend le shell et le logo RIC depuis pAIllasse, puis assemble le `product.json` et les ressources du répertoire produit. Le dépôt contient un exemple assemblable dans `examples/minimal-product/`, vérifié par la CI.
 

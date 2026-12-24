@@ -9,7 +9,40 @@
   },
   "presentation": {
     "workspaceTitle": "Espace d'expérimentation",
-    "laboratoryTitle": "Laboratoire IA du RIC"
+    "laboratoryTitle": "Laboratoire IA du RIC",
+    "navigation": {
+      "home": "Accueil",
+      "prompts": "Prompts",
+      "inference": "Moteurs",
+      "documents": "Laboratoire"
+    },
+    "principles": [
+      {
+        "title": "Composer",
+        "description": "Connecter différents moteurs d'inférence et choisir leur rôle dans une expérimentation."
+      },
+      {
+        "title": "Expérimenter",
+        "description": "Comparer des variantes, des configurations et des exécutions en conservant leur provenance."
+      },
+      {
+        "title": "Collaborer",
+        "description": "Construire un espace de travail partagé, indépendant d'une méthode métier particulière."
+      }
+    ],
+    "theme": {
+      "ink": "#172b4d",
+      "background": "#f3f5f8",
+      "surface": "#ffffff",
+      "border": "#dce3ed",
+      "muted": "#58677c",
+      "accent": "#365578",
+      "accentStrong": "#173c64",
+      "accentSoft": "#e7eef7",
+      "focus": "#8db5df",
+      "danger": "#8d2424",
+      "dangerSoft": "#fce8e8"
+    }
   },
   "capabilities": {
     "promptLibrary": true,

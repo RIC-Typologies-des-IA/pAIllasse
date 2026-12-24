@@ -49,6 +49,38 @@ if (productRoot !== await realpath(publicDir)) {
   }
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, character => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+  })[character]);
+}
+
+const theme = product.presentation?.theme || {};
+const themeColor = theme.ink || "#172b4d";
+const backgroundColor = theme.background || "#f3f5f8";
+const browserTitle = `${product.product.name} — Laboratoire IA du RIC`;
+const indexPath = resolve(output, "index.html");
+let indexHtml = await readFile(indexPath, "utf8");
+indexHtml = indexHtml
+  .replace(/<meta name="theme-color" content="[^"]*">/, `<meta name="theme-color" content="${escapeHtml(themeColor)}">`)
+  .replace(/<meta name="description" content="[^"]*">/, `<meta name="description" content="${escapeHtml(product.product.description)}">`)
+  .replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(browserTitle)}</title>`)
+  .replace(/<a class="brand" href="\.\/" id="brand-link" aria-label="[^"]*">/, `<a class="brand" href="./" id="brand-link" aria-label="Accueil ${escapeHtml(product.product.shortName || product.product.name)}">`)
+  .replace(/<strong id="shell-product-name">[^<]*<\/strong>/, `<strong id="shell-product-name">${escapeHtml(product.product.name)}</strong>`)
+  .replace(/<h1 id="product-name">[^<]*<\/h1>/, `<h1 id="product-name">${escapeHtml(product.product.name)}</h1>`)
+  .replace(/<p id="product-tagline" class="tagline">[^<]*<\/p>/, `<p id="product-tagline" class="tagline">${escapeHtml(product.product.tagline || "")}</p>`)
+  .replace(/<p id="product-description" class="description">[^<]*<\/p>/, `<p id="product-description" class="description">${escapeHtml(product.product.description)}</p>`);
+await writeFile(indexPath, indexHtml);
+
+const manifestPath = resolve(output, "manifest.webmanifest");
+const manifest = JSON.parse(await readFile(manifestPath, "utf8"));
+manifest.name = browserTitle;
+manifest.short_name = product.product.shortName || product.product.name;
+manifest.description = product.product.description;
+manifest.theme_color = themeColor;
+manifest.background_color = backgroundColor;
+await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + "\n");
+
 await cp(resolve(root, "src"), resolve(output, "src"), { recursive: true });
 
 await bundle({

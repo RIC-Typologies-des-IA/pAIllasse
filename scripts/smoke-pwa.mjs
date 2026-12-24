@@ -61,6 +61,14 @@ try {
   await page.goto(origin, { waitUntil: "networkidle" });
   await page.waitForFunction(() => document.querySelector("#runtime-status")?.textContent.includes("chargée et validée"));
   assert.match(await page.title(), /^pAIllasse/);
+  assert.equal(await page.locator("#shell-product-name").textContent(), "pAIllasse");
+  assert.equal(await page.locator("#workspace-eyebrow").textContent(), "Espace d'expérimentation");
+  assert.equal(await page.locator("#home-nav").textContent(), "Accueil");
+  assert.equal(await page.locator("#documents-nav").textContent(), "Laboratoire");
+  assert.equal(await page.locator("#principles-list article").count(), 3);
+  assert.equal(await page.locator("html").evaluate(element => getComputedStyle(element).getPropertyValue("--ric-ink").trim()), "#172b4d");
+  const manifest = await page.evaluate(async () => (await fetch("./manifest.webmanifest")).json());
+  assert.equal(manifest.name, "pAIllasse — Laboratoire IA du RIC");
   assert.equal(await page.locator("#prompts-nav").isVisible(), true);
 
   await page.locator("#documents-nav").click();

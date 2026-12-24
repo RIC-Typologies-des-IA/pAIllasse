@@ -71,9 +71,46 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     if (product.tagline !== undefined && typeof product.tagline !== "string") errors.push("product.tagline doit être une chaîne.");
   }
 
-  if (config.presentation !== undefined && !isRecord(config.presentation)) errors.push("presentation doit être un objet.");
-  else for (const [key, value] of Object.entries(config.presentation ?? {})) {
-    if (typeof value !== "string") errors.push(`presentation.${key} doit être une chaîne.`);
+  if (config.presentation !== undefined && !isRecord(config.presentation)) {
+    errors.push("presentation doit être un objet.");
+  } else if (isRecord(config.presentation)) {
+    const presentation = config.presentation;
+    for (const field of ["workspaceTitle", "laboratoryTitle"]) {
+      if (presentation[field] !== undefined && typeof presentation[field] !== "string") {
+        errors.push(`presentation.${field} doit être une chaîne.`);
+      }
+    }
+    const navigationKeys = new Set(["home", "prompts", "inference", "documents"]);
+    if (presentation.navigation !== undefined) {
+      if (!isRecord(presentation.navigation)) errors.push("presentation.navigation doit être un objet.");
+      else for (const [key, value] of Object.entries(presentation.navigation)) {
+        if (!navigationKeys.has(key)) errors.push(`Libellé de navigation inconnu : ${key}.`);
+        if (!nonEmpty(value)) errors.push(`presentation.navigation.${key} doit être une chaîne non vide.`);
+      }
+    }
+    if (presentation.principles !== undefined) {
+      if (!Array.isArray(presentation.principles) || presentation.principles.length > 6) {
+        errors.push("presentation.principles doit être un tableau de six éléments au maximum.");
+      } else for (const [index, principle] of presentation.principles.entries()) {
+        if (!isRecord(principle) || !nonEmpty(principle.title) || !nonEmpty(principle.description)) {
+          errors.push(`presentation.principles[${index}] doit définir un titre et une description.`);
+        }
+      }
+    }
+    const themeKeys = new Set(["ink", "background", "surface", "border", "muted", "accent", "accentStrong", "accentSoft", "focus", "danger", "dangerSoft"]);
+    if (presentation.theme !== undefined) {
+      if (!isRecord(presentation.theme)) errors.push("presentation.theme doit être un objet.");
+      else for (const [key, value] of Object.entries(presentation.theme)) {
+        if (!themeKeys.has(key)) errors.push(`Couleur de thème inconnue : ${key}.`);
+        if (typeof value !== "string" || !/^#[0-9a-fA-F]{6}$/.test(value)) {
+          errors.push(`presentation.theme.${key} doit être une couleur hexadécimale #RRGGBB.`);
+        }
+      }
+    }
+    const knownPresentationKeys = new Set(["workspaceTitle", "laboratoryTitle", "navigation", "principles", "theme"]);
+    for (const key of Object.keys(presentation)) {
+      if (!knownPresentationKeys.has(key)) errors.push(`Champ de présentation inconnu : ${key}.`);
+    }
   }
 
   if (!isRecord(config.capabilities)) errors.push("capabilities doit être un objet.");

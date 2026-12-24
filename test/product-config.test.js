@@ -33,6 +33,8 @@ test("publishes a parseable JSON Schema for product manifests", async () => {
   assert.ok(schema.required.includes("schemaVersion"));
   assert.ok(schema.properties.scoringProfiles);
   assert.ok(schema.properties.collaboration);
+  assert.ok(schema.properties.presentation.properties.theme);
+  assert.ok(schema.properties.presentation.properties.navigation);
 });
 
 test("validates the actual pAIllasse default product descriptor", async () => {
@@ -77,6 +79,30 @@ test("requires a policy when enabled and permits a dormant policy when disabled"
   assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
   config.collaboration.roles[0].permissions = [];
   assert.ok(validateProductConfig(config).errors.some(error => error.includes("permissions uniques")));
+});
+
+test("validates product-specific navigation, principles and bounded theme tokens", () => {
+  const config = minimalProduct();
+  config.presentation = {
+    workspaceTitle: "Dialogue ICARE",
+    laboratoryTitle: "Référentiel ICARE",
+    navigation: { home: "Dialogue", prompts: "Prompts système", inference: "Moteurs", documents: "Référentiel" },
+    principles: [
+      { title: "Explorer", description: "Faire émerger les représentations." },
+      { title: "Structurer", description: "Organiser les éléments du système." }
+    ],
+    theme: { ink: "#172b4d", background: "#f3f5f8", accentStrong: "#173c64" }
+  };
+  assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+
+  config.presentation.theme.ink = "navy";
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("#RRGGBB")));
+  config.presentation.theme.ink = "#172b4d";
+  config.presentation.navigation.unknown = "Non autorisé";
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("navigation inconnu")));
+  delete config.presentation.navigation.unknown;
+  config.presentation.principles = [{ title: "", description: "Texte" }];
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("titre et une description")));
 });
 
 test("validates and enforces the declared runtime version range", () => {

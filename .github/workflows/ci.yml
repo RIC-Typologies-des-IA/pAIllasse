@@ -35,8 +35,12 @@ jobs:
         run: npm test
       - name: Assemble an external product configuration
         run: PAILLASSE_PRODUCT_DIR=examples/minimal-product npm run build
+      - name: Verify external product branding
+        run: npm run verify:product-build
       - name: Build the default pAIllasse product
         run: npm run build
+      - name: Verify default product branding
+        run: npm run verify:product-build
       - name: Install Chromium for browser smoke tests
         run: npx playwright install --with-deps chromium
       - name: Run the PWA browser smoke test

@@ -20,6 +20,57 @@ let storageAvailable = false;
 
 const promptStateKey = productId => "prompt-library:" + productId;
 
+function applyProductPresentation() {
+  const presentation = productConfig.presentation || {};
+  const product = productConfig.product;
+  const navigation = presentation.navigation || {};
+  const themeDefaults = {
+    ink: "#172b4d",
+    background: "#f3f5f8",
+    surface: "#ffffff",
+    border: "#dce3ed",
+    muted: "#58677c",
+    accent: "#365578",
+    accentStrong: "#173c64",
+    accentSoft: "#e7eef7",
+    focus: "#8db5df",
+    danger: "#8d2424",
+    dangerSoft: "#fce8e8"
+  };
+  const theme = presentation.theme || {};
+  for (const [key, fallback] of Object.entries(themeDefaults)) {
+    const cssKey = key.replace(/[A-Z]/g, letter => "-" + letter.toLowerCase());
+    document.documentElement.style.setProperty("--ric-" + cssKey, theme[key] || fallback);
+  }
+
+  byId("brand-link").setAttribute("aria-label", `Accueil ${product.shortName || product.name}`);
+  byId("shell-product-name").textContent = product.name;
+  byId("workspace-eyebrow").textContent = presentation.workspaceTitle || "SOCLE PWA EXPÉRIMENTAL ET COLLABORATIF";
+  byId("home-nav").textContent = navigation.home || "Accueil";
+  byId("prompts-nav").textContent = navigation.prompts || "Prompts";
+  byId("inference-nav").textContent = navigation.inference || "Moteurs";
+  byId("documents-nav").textContent = navigation.documents || presentation.laboratoryTitle || "Laboratoire";
+  byId("documents-title").textContent = presentation.laboratoryTitle || "Laboratoire";
+
+  if (Array.isArray(presentation.principles)) {
+    const list = byId("principles-list");
+    list.replaceChildren();
+    for (const principle of presentation.principles) {
+      const article = document.createElement("article");
+      const title = document.createElement("h2");
+      title.textContent = principle.title;
+      const description = document.createElement("p");
+      description.textContent = principle.description;
+      article.append(title, description);
+      list.append(article);
+    }
+  }
+
+  document.title = `${product.name} — Laboratoire IA du RIC`;
+  document.querySelector('meta[name="description"]')?.setAttribute("content", product.description);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme.ink || themeDefaults.ink);
+}
+
 function setStatus(message, error = false) {
   byId("runtime-status").textContent = message;
   byId("runtime-status").classList.toggle("error", error);
@@ -307,7 +358,7 @@ async function start() {
 
   try {
     productConfig = await loadProductConfig({ runtimeVersion: window.PAILLASSE_VERSION || "0.1.0" });
-    document.title = `${productConfig.product.name} — Laboratoire IA du RIC`;
+    applyProductPresentation();
     byId("product-name").textContent = productConfig.product.name;
     byId("product-tagline").textContent = productConfig.product.tagline || productConfig.product.description;
     byId("product-description").textContent = productConfig.product.description;
@@ -319,7 +370,6 @@ async function start() {
     byId("inference-nav").hidden = inferenceTasks.length === 0;
     byId("documents-nav").hidden = !hasDocuments;
     const laboratoryTitle = productConfig.presentation?.laboratoryTitle || "Laboratoire";
-    byId("documents-nav").textContent = laboratoryTitle;
     byId("documents-title").textContent = laboratoryTitle;
     document.documentElement.dataset.product = productConfig.product.id;
     setStatus(`Configuration « ${productConfig.product.id} » chargée et validée.`);

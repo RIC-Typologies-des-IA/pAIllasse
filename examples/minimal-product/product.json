@@ -7,8 +7,37 @@
     "description": "A generic experimental product."
   },
   "presentation": {
-    "workspaceTitle": "Workspace",
-    "laboratoryTitle": "Experiment library"
+    "workspaceTitle": "Espace de démonstration",
+    "laboratoryTitle": "Ressources de démonstration",
+    "navigation": {
+      "home": "Vue d'ensemble",
+      "prompts": "Consignes",
+      "inference": "Moteurs",
+      "documents": "Ressources"
+    },
+    "principles": [
+      {
+        "title": "Décrire",
+        "description": "Définir un produit à partir de ressources déclaratives."
+      },
+      {
+        "title": "Assembler",
+        "description": "Construire le shell commun avec cette configuration."
+      }
+    ],
+    "theme": {
+      "ink": "#182b3a",
+      "background": "#f1f5f7",
+      "surface": "#ffffff",
+      "border": "#d7e1e8",
+      "muted": "#526878",
+      "accent": "#276078",
+      "accentStrong": "#18475a",
+      "accentSoft": "#e4f0f4",
+      "focus": "#91bfd0",
+      "danger": "#8a3434",
+      "dangerSoft": "#f8e7e7"
+    }
   },
   "capabilities": {
     "experiments": true,
