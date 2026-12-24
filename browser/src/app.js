@@ -2,6 +2,7 @@ import { loadProductConfiguration } from "./product-config.js";
 import { initializeProductStorage } from "./storage/initialize.js";
 
 const root = document.querySelector("#app");
+let applicationDatabase = null;
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -99,6 +100,7 @@ async function start() {
       allowedOrigins: [location.origin]
     });
     const storageState = await initializeProductStorage({ product });
+    applicationDatabase = storageState.db;
     renderProduct(product, storageState);
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       await navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" });
