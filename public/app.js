@@ -5,7 +5,7 @@ const byId = id => document.getElementById(id);
 async function start() {
   byId("runtime-version").textContent = window.PAILLASSE_VERSION ? `v${window.PAILLASSE_VERSION}` : "";
   try {
-    const product = await loadProductConfig();
+    const product = await loadProductConfig({ runtimeVersion: window.PAILLASSE_VERSION || "0.1.0" });
     document.title = `${product.product.name} — Laboratoire IA du RIC`;
     byId("product-name").textContent = product.product.name;
     byId("product-tagline").textContent = product.product.tagline || product.product.description;
