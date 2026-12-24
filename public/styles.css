@@ -72,6 +72,12 @@ button.danger-button { color: #8d2424; border-color: #e4bcbc; background: #fff8f
 .action-card button { align-self: flex-start; margin-top: .2rem; }
 .button-row { display: flex; flex-wrap: wrap; gap: .6rem; }
 .hint { margin: 0; font-size: .8rem; }
+.profile-comparison { display: grid; gap: .8rem; }
+.profile-comparison article { padding-top: .8rem; border-top: 1px solid #dce3ed; }
+.profile-comparison h3 { margin: .2rem 0 .6rem; font-size: .95rem; }
+.comparison-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; }
+.comparison-columns h4 { margin: 0 0 .35rem; font-size: .8rem; color: #58677c; }
+.comparison-columns pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; margin: 0; padding: .65rem; border-radius: .45rem; background: #f3f5f8; font: .78rem/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 @media (max-width: 720px) {
   .prompt-toolbar { grid-template-columns: 1fr; }
   .prompt-toolbar button { justify-self: start; }
