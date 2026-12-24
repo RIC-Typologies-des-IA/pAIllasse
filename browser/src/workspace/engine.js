@@ -479,9 +479,9 @@ export function proposalMarkdown({ productName = "Application", document, entry,
 export const workspaceStorageKey = projectId => projectId ? "laboratory:workspace:" + projectId : "laboratory:workspace";
 
 export async function loadWorkspace(db, productId, projectId = null) {
+  const global = await getSetting(db, productId, workspaceStorageKey(null));
   const scoped = projectId ? await getSetting(db, productId, workspaceStorageKey(projectId)) : null;
-  const global = scoped || (projectId ? await getSetting(db, productId, workspaceStorageKey(null)) : null);
-  return createWorkspaceState(global || {});
+  return createWorkspaceState(scoped || global || {});
 }
 
 export async function saveWorkspace(db, productId, projectId, state) {
