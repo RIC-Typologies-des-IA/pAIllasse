@@ -38,4 +38,4 @@ jobs:
           test -s browser/sw.js
           test -s browser/ric-logo.png
           grep -q 'src/app.js' browser/index.html
-          ! grep -q './app.js' browser/sw.js
+          ! grep -Fq './app.js' browser/sw.js
