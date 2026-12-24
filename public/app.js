@@ -9,6 +9,7 @@ import {
   openProductDatabase, closeProductDatabase, get, put
 } from "./src/storage/indexeddb.js";
 import { mountInferenceUI } from "./inference-ui.js";
+import { mountDocumentsUI } from "./documents-ui.js";
 
 const byId = id => document.getElementById(id);
 let productConfig = null;
@@ -298,6 +299,7 @@ async function start() {
     button.addEventListener("click", () => {
       if (button.dataset.view === "prompts" && !productConfig?.capabilities?.promptLibrary) return;
       if (button.dataset.view === "inference" && !(productConfig?.inference?.tasks?.length)) return;
+      if (button.dataset.view === "documents" && !(productConfig?.documents?.length)) return;
       if (promptDirty && !confirmDiscard()) return;
       setView(button.dataset.view);
     });
@@ -311,12 +313,18 @@ async function start() {
     byId("product-description").textContent = productConfig.product.description;
     const hasPromptLibrary = productConfig.capabilities.promptLibrary === true;
     const inferenceTasks = productConfig.inference?.tasks || [];
+    const productDocuments = productConfig.documents || [];
+    const hasDocuments = productDocuments.length > 0;
     byId("prompts-nav").hidden = !hasPromptLibrary;
     byId("inference-nav").hidden = inferenceTasks.length === 0;
+    byId("documents-nav").hidden = !hasDocuments;
+    const laboratoryTitle = productConfig.presentation?.laboratoryTitle || "Laboratoire";
+    byId("documents-nav").textContent = laboratoryTitle;
+    byId("documents-title").textContent = laboratoryTitle;
     document.documentElement.dataset.product = productConfig.product.id;
     setStatus(`Configuration « ${productConfig.product.id} » chargée et validée.`);
 
-    if (hasPromptLibrary || inferenceTasks.length) {
+    if (hasPromptLibrary || inferenceTasks.length || hasDocuments) {
       try {
         database = await openProductDatabase({ productId: productConfig.storage.productId });
         storageAvailable = true;
@@ -336,6 +344,13 @@ async function start() {
       catch (error) {
         byId("inference-status").textContent = error.message;
         byId("inference-status").classList.add("error");
+      }
+    }
+    if (hasDocuments) {
+      try { await mountDocumentsUI({ productConfig, database, storageAvailable }); }
+      catch (error) {
+        byId("document-status").textContent = error.message;
+        byId("document-status").classList.add("error");
       }
     }
   } catch (error) {
