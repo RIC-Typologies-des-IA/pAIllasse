@@ -307,3 +307,18 @@ export async function listConversationMessages(db, productId, conversationId) {
     .objectStore("messages").index("byProductConversation").getAll([productId, conversationId]));
   return records.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
 }
+
+export async function commitConversationMessage(db, productId, conversation, message) {
+  requireId(productId, "productId");
+  requireId(conversation?.id, "conversation.id");
+  requireId(message?.id, "message.id");
+  requireId(message?.conversationId, "message.conversationId");
+  if (message.conversationId !== conversation.id) throw new Error("Le message ne correspond pas à la conversation.");
+  const conversationRecord = { ...conversation, productId };
+  const messageRecord = { ...message, productId };
+  await writeTransaction(db, ["conversations", "messages"], transaction => {
+    transaction.objectStore("messages").add(messageRecord);
+    transaction.objectStore("conversations").put(conversationRecord);
+  });
+  return { conversation: conversationRecord, message: messageRecord };
+}
