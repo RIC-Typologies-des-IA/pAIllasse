@@ -23,6 +23,8 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   const url = new URL(request.url);
   if (url.origin !== location.origin || request.method !== "GET") return;
+  // Never cache authenticated or explicitly no-store requests (provider catalogs, gateways, private data).
+  if (request.headers.has("Authorization") || request.credentials === "include" || request.cache === "no-store") return;
   if (!url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
   if (request.mode === "navigate") {
     event.respondWith(fetch(request).then(response => {
