@@ -1,10 +1,11 @@
 const PRODUCT_ID_PATTERN = /^[a-z0-9][a-z0-9.-]*$/;
 const DATABASE_PREFIX = "paillasse-";
-const DATABASE_VERSION = 1;
+const DATABASE_VERSION = 2;
 
 const STORE_DEFINITIONS = Object.freeze({
   projects: { keyPath: "id", indexes: {} },
-  messages: { keyPath: "id", indexes: { projectId: "projectId", branchId: "branchId", createdAt: "createdAt" } },
+  conversations: { keyPath: "id", indexes: { scope: "scope", projectId: "projectId", ownerId: "ownerId", updatedAt: "updatedAt" } },
+  messages: { keyPath: "id", indexes: { projectId: "projectId", branchId: "branchId", conversationId: "conversationId", createdAt: "createdAt" } },
   artifacts: { keyPath: "id", indexes: { projectId: "projectId", kind: "kind" } },
   experiments: { keyPath: "id", indexes: { projectId: "projectId", parentId: "parentId", branchId: "branchId" } },
   operations: { keyPath: "opId", indexes: { projectId: "projectId", createdAt: "createdAt" } },

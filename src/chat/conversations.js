@@ -1,0 +1,113 @@
+import { add, get, getAll, getAllByIndex } from "../storage/indexeddb.js";
+
+const ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
+const PRODUCT_ID_PATTERN = /^[a-z0-9][a-z0-9.-]{0,127}$/;
+const SCOPES = new Set(["personal", "project"]);
+const VISIBILITIES = new Set(["private", "project"]);
+const MESSAGE_ROLES = new Set(["user", "assistant", "tool"]);
+const MESSAGE_STATUSES = new Set(["streaming", "complete", "error", "stopped"]);
+const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
+const validDate = value => typeof value === "string" && Number.isFinite(Date.parse(value));
+const randomId = prefix => prefix + ":" + (globalThis.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(36).slice(2));
+
+export function createConversation({ id = randomId("conversation"), productId, scope, visibility, projectId = null, ownerId, title = "", createdAt = new Date().toISOString(), updatedAt = createdAt } = {}) {
+  if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new TypeError("Identifiant de conversation invalide.");
+  if (typeof productId !== "string" || !PRODUCT_ID_PATTERN.test(productId)) throw new TypeError("Identifiant produit invalide.");
+  if (!SCOPES.has(scope)) throw new TypeError("La portée doit être personal ou project.");
+  if (!VISIBILITIES.has(visibility)) throw new TypeError("La visibilité doit être private ou project.");
+  if (typeof ownerId !== "string" || !ID_PATTERN.test(ownerId)) throw new TypeError("Identifiant du propriétaire invalide.");
+  if (typeof title !== "string" || title.length > 120) throw new TypeError("Titre de conversation invalide.");
+  if (!validDate(createdAt) || !validDate(updatedAt) || Date.parse(updatedAt) < Date.parse(createdAt)) throw new TypeError("Dates de conversation invalides.");
+  if (scope === "personal" && (projectId !== null || visibility !== "private")) throw new TypeError("Une conversation personnelle est privée et sans projet.");
+  if (scope === "project" && (typeof projectId !== "string" || !ID_PATTERN.test(projectId))) throw new TypeError("Une conversation de projet doit référencer un projet.");
+  return { schemaVersion: 1, id, productId, scope, visibility, projectId, ownerId, title, createdAt, updatedAt };
+}
+
+export function assertConversationCreationAllowed(conversation, { policy, projectPermissions = [] } = {}) {
+  if (!isRecord(policy) || !Array.isArray(policy.allowedScopes) || !policy.allowedScopes.includes(conversation.scope)) {
+    throw new Error("Cette portée de conversation n'est pas autorisée par la politique du produit.");
+  }
+  const allowedVisibilities = policy.allowedVisibilities?.[conversation.scope];
+  if (!Array.isArray(allowedVisibilities) || !allowedVisibilities.includes(conversation.visibility)) {
+    throw new Error("Cette visibilité de conversation n'est pas autorisée par la politique du produit.");
+  }
+  if (conversation.scope === "project") {
+    if (!projectPermissions.includes("read")) throw new Error("L'accès en lecture au projet est requis.");
+    if (conversation.visibility === "project" && !projectPermissions.includes("write")) throw new Error("La permission write est requise pour créer une conversation partagée.");
+  }
+  return true;
+}
+
+export function canReadConversation(conversation, { actorId, projectPermissions = [] } = {}) {
+  if (conversation.visibility === "private") return actorId === conversation.ownerId;
+  return conversation.scope === "project" && projectPermissions.includes("read");
+}
+
+export function canWriteConversation(conversation, { actorId, projectPermissions = [] } = {}) {
+  if (conversation.visibility === "private") return actorId === conversation.ownerId;
+  return conversation.scope === "project" && projectPermissions.includes("write");
+}
+
+export function createConversationMessage({ id = randomId("message"), conversationId, role, content, createdAt = new Date().toISOString(), status = "complete", taskId = "conversation", model = null, route = null, traceId = null, toolCallId = null } = {}) {
+  if (typeof id !== "string" || !ID_PATTERN.test(id)) throw new TypeError("Identifiant de message invalide.");
+  if (typeof conversationId !== "string" || !ID_PATTERN.test(conversationId)) throw new TypeError("Identifiant de conversation requis.");
+  if (!MESSAGE_ROLES.has(role)) throw new TypeError("Rôle de message invalide.");
+  if (typeof content !== "string") throw new TypeError("Le contenu du message doit être une chaîne.");
+  if (!validDate(createdAt)) throw new TypeError("Date de message invalide.");
+  if (!MESSAGE_STATUSES.has(status)) throw new TypeError("État de message invalide.");
+  if (typeof taskId !== "string" || !ID_PATTERN.test(taskId)) throw new TypeError("Identifiant de tâche invalide.");
+  for (const [label, value] of [["model", model], ["route", route], ["traceId", traceId], ["toolCallId", toolCallId]]) {
+    if (value !== null && (typeof value !== "string" || value.length > 512)) throw new TypeError(label + " invalide.");
+  }
+  return { id, conversationId, role, content, createdAt, status, taskId, model, route, traceId, toolCallId };
+}
+
+export async function createConversationRecord(database, input, { actorId, policy, projectPermissions = [] } = {}) {
+  if (typeof actorId !== "string" || !ID_PATTERN.test(actorId)) throw new TypeError("Identité locale requise.");
+  if (input?.ownerId && input.ownerId !== actorId) throw new Error("Une conversation doit appartenir à l'acteur qui la crée.");
+  const conversation = createConversation({ ...input, ownerId: actorId });
+  assertConversationCreationAllowed(conversation, { policy, projectPermissions });
+  await add(database, "conversations", conversation);
+  return conversation;
+}
+
+export async function listConversations(database, { actorId, projectPermissionsById = {} } = {}) {
+  const conversations = await getAll(database, "conversations");
+  return conversations.filter(conversation => canReadConversation(conversation, {
+    actorId, projectPermissions: projectPermissionsById[conversation.projectId] || []
+  })).sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+}
+
+function transactionDone(transaction) {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () => reject(transaction.error || new Error("Transaction de conversation interrompue."));
+    transaction.onerror = () => reject(transaction.error || new Error("Échec d'une transaction de conversation."));
+  });
+}
+
+export async function appendConversationMessage(database, input, { actorId, projectPermissions = [] } = {}) {
+  const conversation = await get(database, "conversations", input?.conversationId);
+  if (!conversation) throw new Error("Conversation introuvable.");
+  if (!canWriteConversation(conversation, { actorId, projectPermissions })) throw new Error("Vous ne disposez pas du droit d'écriture sur cette conversation.");
+  const message = createConversationMessage(input);
+  const title = message.role === "user" && !conversation.title ? message.content.trim().replace(/\s+/g, " ").slice(0, 80) : conversation.title;
+  const updatedConversation = { ...conversation, title, updatedAt: message.createdAt };
+  const transaction = database.transaction(["conversations", "messages"], "readwrite");
+  const done = transactionDone(transaction);
+  transaction.objectStore("messages").add({
+    ...message, productId: conversation.productId, projectId: conversation.projectId,
+    scope: conversation.scope, visibility: conversation.visibility
+  });
+  transaction.objectStore("conversations").put(updatedConversation);
+  await done;
+  return { conversation: updatedConversation, message };
+}
+
+export async function listConversationMessages(database, conversationId, { actorId, projectPermissions = [] } = {}) {
+  const conversation = await get(database, "conversations", conversationId);
+  if (!conversation) throw new Error("Conversation introuvable.");
+  if (!canReadConversation(conversation, { actorId, projectPermissions })) throw new Error("Vous ne disposez pas du droit de lecture sur cette conversation.");
+  const messages = await getAllByIndex(database, "messages", "conversationId", conversationId);
+  return messages.sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id));
+}

@@ -32,6 +32,8 @@ test("creates product-scoped stores and performs indexed CRUD", { skip: !indexed
     assert.equal(database.name, name);
     assert.ok(database.objectStoreNames.contains("projects"));
     assert.ok(database.objectStoreNames.contains("messages"));
+    assert.ok(database.objectStoreNames.contains("conversations"));
+    assert.ok(database.transaction("messages").objectStore("messages").indexNames.contains("conversationId"));
     assert.ok(database.objectStoreNames.contains("artifacts"));
     assert.ok(database.objectStoreNames.contains("experiments"));
     assert.ok(database.objectStoreNames.contains("operations"));
@@ -90,4 +92,40 @@ test("does not silently fall back when IndexedDB is unavailable", async () => {
     openProductDatabase({ productId: "sample", indexedDBImpl: null }),
     /IndexedDB n'est pas disponible/
   );
+});
+
+
+test("upgrades an existing v1 database additively without changing legacy messages", { skip: !indexedDBAvailable }, async () => {
+  const productId = testId();
+  const name = productDatabaseName(productId);
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.open(name, 1);
+    request.onupgradeneeded = () => {
+      const messages = request.result.createObjectStore("messages", { keyPath: "id" });
+      messages.createIndex("projectId", "projectId", { unique: false });
+      messages.createIndex("branchId", "branchId", { unique: false });
+      messages.createIndex("createdAt", "createdAt", { unique: false });
+    };
+    request.onsuccess = () => {
+      const database = request.result;
+      const transaction = database.transaction("messages", "readwrite");
+      transaction.objectStore("messages").put({
+        id: "legacy-message", projectId: "project-legacy", branchId: "main",
+        text: "Ne pas modifier", createdAt: "2026-01-01T00:00:00.000Z"
+      });
+      transaction.oncomplete = () => { database.close(); resolve(); };
+      transaction.onerror = () => reject(transaction.error);
+    };
+    request.onerror = () => reject(request.error);
+  });
+  const upgraded = await openProductDatabase({ productId });
+  try {
+    assert.equal(upgraded.version, 2);
+    assert.ok(upgraded.objectStoreNames.contains("conversations"));
+    assert.ok(upgraded.transaction("messages").objectStore("messages").indexNames.contains("conversationId"));
+    assert.deepEqual(await get(upgraded, "messages", "legacy-message"), {
+      id: "legacy-message", projectId: "project-legacy", branchId: "main",
+      text: "Ne pas modifier", createdAt: "2026-01-01T00:00:00.000Z"
+    });
+  } finally { closeProductDatabase(upgraded); await deleteDatabase(name); }
 });

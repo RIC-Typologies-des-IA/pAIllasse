@@ -197,3 +197,24 @@ Les métadonnées de catalogue peuvent confirmer certaines capacités lorsque le
 L'appel d'outil est vérifié séparément par une action manuelle explicite. Le test envoie une courte requête au modèle et ne considère la capacité comme confirmée que si un véritable appel d'outil revient. Le test peut consommer quelques tokens et demande donc confirmation.
 
 Les capacités sont calculées à la volée à partir du catalogue ou d'un test explicite. Le test d'appel d'outil est maintenant disponible dans l'interface, demande confirmation et ne modifie aucune donnée persistée. Elles ne sont pas ajoutées au schéma de configuration d'inférence et ne modifient aucune donnée utilisateur existante.
+
+
+## 11. Architecture du chat : conversations, messages et gouvernance
+
+L'architecture de chat reprend les bonnes idées d'Offidia (historique, création rapide, streaming, contexte explicite et actions contextualisées) sans reprendre son stockage localStorage ni l'attacher à une page documentaire.
+
+pAIllasse distingue les métadonnées d'une conversation de ses messages. Le magasin `conversations` porte l'identité, le produit, la portée, la visibilité, le propriétaire et les dates. Le magasin `messages` référence `conversationId` et conserve le rôle, le contenu, l'état, le modèle et la provenance de l'appel.
+
+La portée et la visibilité sont deux dimensions distinctes :
+
+- `scope: personal` implique `visibility: private` et aucun `projectId` ;
+- `scope: project` exige un `projectId` et peut être privé (fil personnel rattaché à un projet) ou partagé (`visibility: project`) ;
+- une conversation personnelle n'est jamais publiée implicitement ;
+- une conversation de projet partagée exige la politique correspondante et la permission `write` lors de sa création ;
+- la lecture et l'écriture d'un fil partagé exigent respectivement les permissions projet `read` et `write`.
+
+Le modèle ne fournit aucun défaut de portée ni de visibilité : la politique de l'environnement/projet doit autoriser explicitement les combinaisons. L'interface ne doit pas déduire une politique à partir du type d'application.
+
+La migration IndexedDB v1 → v2 ajoute le magasin de conversations et l'index `messages.conversationId`. Les anciens messages restent intacts ; aucun contenu existant n'est converti.
+
+Cette tranche pose le modèle de domaine et le stockage. Le panneau de chat, le streaming, l'historique visuel et les actions contextualisées arrivent ensuite au-dessus de ces contrats.

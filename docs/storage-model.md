@@ -1,6 +1,6 @@
 # Modèle de stockage local pAIllasse
 
-Statut : schéma local v1, coffre de credentials et façade générique de lecture historique implémentés. Les adaptateurs de migration propres à un produit restent dans le dépôt de ce produit.
+Statut : schéma local v2 (migration additive depuis v1), coffre de credentials et façade générique de lecture historique implémentés. Les adaptateurs de migration propres à un produit restent dans le dépôt de ce produit.
 
 ## 1. Isolation par produit
 
@@ -12,17 +12,20 @@ L'identifiant vient de `product.json` (`storage.productId`) et doit être un ide
 
 Le socle n'ouvre, ne renomme, ne migre et ne supprime automatiquement aucune base historique. Il ne contient pas de logique qui connaisse le nom `icare-browser` ou la structure d'un produit particulier.
 
-## 2. Magasins v1
+## 2. Magasins v2
 
 | Magasin | Clé primaire | Rôle générique | Index |
 |---|---|---|---|
 | `projects` | `id` | Identité durable et métadonnées des projets | — |
-| `messages` | `id` | Messages et tours de conversation | `projectId`, `branchId`, `createdAt` |
+| `conversations` | `id` | Métadonnées des conversations, portée, visibilité et propriétaire | `scope`, `projectId`, `ownerId`, `updatedAt` |
+| `messages` | `id` | Messages et tours de conversation | `projectId`, `branchId`, `conversationId`, `createdAt` |
 | `artifacts` | `id` | Documents, prompts, workflows et autres artefacts typés | `projectId`, `kind` |
 | `experiments` | `id` | Branches, configurations et exécutions expérimentales | `projectId`, `parentId`, `branchId` |
 | `operations` | `opId` | Journal d'opérations collaboratives | `projectId`, `createdAt` |
 | `settings` | `id` | Paramètres et métadonnées locales du produit | `projectId` |
 | `blobs` | `id` | Pièces jointes et objets binaires | `projectId` |
+
+La migration v1 → v2 est additive : elle crée le magasin `conversations` et l'index `messages.conversationId` sans réécrire les enregistrements existants. Les anciens messages sans `conversationId` restent inchangés.
 
 Les fonctions de stockage sont génériques : ouverture de base namespacée, lecture, lecture par index, ajout sans écrasement, mise à jour et suppression d'un enregistrement. Les décisions métier et les règles de suppression de projet ne sont pas cachées dans cette couche.
 
