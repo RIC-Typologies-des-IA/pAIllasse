@@ -104,6 +104,14 @@ try {
   await page.locator("#block-document-title").fill("Compte rendu de test");
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   await page.locator('[data-add-block="heading"]').click();
+  const titleDomState = await page.evaluate(() => ({
+    value: document.querySelector("#block-document-title")?.value,
+    titleParent: document.querySelector("#block-document-title")?.parentElement?.className,
+    editorContainsTitle: document.querySelector("#block-editor")?.contains(document.querySelector("#block-document-title")),
+    editorParent: document.querySelector("#block-editor")?.parentElement?.className,
+    titleCount: document.querySelectorAll("#block-document-title").length
+  }));
+  console.log("Title DOM state after first block:", JSON.stringify(titleDomState));
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test", "title changed after adding heading");
   await page.locator('#block-editor textarea[aria-label="Titre"]').fill("Objectif");
   assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test", "title changed after editing heading");
