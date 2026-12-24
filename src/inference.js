@@ -110,3 +110,127 @@ export async function probeToolCalling({baseUrl,model,apiKey="",protocol,credent
     throw error;
   }
 }
+
+export async function streamChatCompletionMessage({
+  baseUrl, model, apiKey = "", messages, tools = [], credentials = "omit",
+  fetchImpl = fetch, temperature = 0.4, top_p, max_tokens, signal, onDelta = () => {}, protocol
+} = {}) {
+  if (!String(model || "").trim()) throw new Error("Renseignez l’identifiant exact du modèle.");
+  const anthropic = isAnthropic(baseUrl, protocol);
+  const url = anthropic ? anthropicEndpoint(baseUrl) : chatCompletionsEndpoint(baseUrl);
+  const headers = anthropic ? anthropicHeaders(apiKey) : { "Content-Type": "application/json" };
+  if (!anthropic && apiKey) headers.Authorization = "Bearer " + apiKey;
+  let body;
+  if (anthropic) {
+    body = { model, messages: toAnthropicMessages(messages), max_tokens: max_tokens || 4096, temperature, stream: true };
+    const system = anthropicSystem(messages);
+    if (system) body.system = system;
+    if (tools.length) body.tools = tools.map(tool => ({
+      name: tool.function?.name || tool.name,
+      description: tool.function?.description || tool.description || "",
+      input_schema: tool.function?.parameters || tool.input_schema || { type: "object", properties: {} }
+    }));
+  } else {
+    body = { model, messages, temperature, stream: true };
+    for (const [key, value] of Object.entries({ top_p, max_tokens })) if (value !== undefined) body[key] = value;
+    if (tools.length) { body.tools = tools; body.tool_choice = "auto"; }
+  }
+
+  const response = await request(url, {
+    method: "POST", headers, body: JSON.stringify(body), credentials, signal
+  }, fetchImpl);
+  if (!response.ok) {
+    let detail = "";
+    try { const data = await response.json(); detail = data.error?.message || data.message || ""; } catch {}
+    throw new Error("Erreur fournisseur " + response.status + (detail ? " : " + detail : "") + ". Vérifiez la clé, le modèle et les droits d’accès.");
+  }
+
+  const contentType = response.headers?.get?.("content-type") || "";
+  if (!/event-stream/i.test(contentType) || !response.body?.getReader) {
+    const data = await response.json();
+    const message = anthropic ? fromAnthropicMessage(data) : data.choices?.[0]?.message;
+    if (!message) throw new Error("Réponse du fournisseur vide ou non reconnue.");
+    if (typeof message.content === "string" && message.content) onDelta(message.content);
+    return message;
+  }
+
+  let text = "";
+  const toolCalls = new Map();
+  const anthropicBlocks = new Map();
+  const appendText = value => {
+    if (typeof value !== "string" || !value) return;
+    text += value;
+    onDelta(value);
+  };
+  const handleOpenAiEvent = event => {
+    if (event.error) throw new Error(event.error.message || "Erreur pendant le streaming du fournisseur.");
+    const delta = event.choices?.[0]?.delta;
+    if (!delta) return;
+    appendText(delta.content);
+    for (const part of delta.tool_calls || []) {
+      const index = Number.isInteger(part.index) ? part.index : toolCalls.size;
+      const call = toolCalls.get(index) || { id: "", type: "function", function: { name: "", arguments: "" } };
+      if (part.id) call.id = part.id;
+      if (part.function?.name) call.function.name += part.function.name;
+      if (part.function?.arguments) call.function.arguments += part.function.arguments;
+      toolCalls.set(index, call);
+    }
+  };
+  const handleAnthropicEvent = event => {
+    if (event.type === "error") throw new Error(event.error?.message || "Erreur pendant le streaming Anthropic.");
+    if (event.type === "content_block_start" && event.content_block) {
+      anthropicBlocks.set(event.index, { ...event.content_block, partialJson: "" });
+      if (event.content_block.type === "text") appendText(event.content_block.text);
+      return;
+    }
+    const block = anthropicBlocks.get(event.index);
+    if (event.type === "content_block_delta" && block && event.delta) {
+      if (event.delta.type === "text_delta") {
+        block.text = (block.text || "") + event.delta.text;
+        appendText(event.delta.text);
+      } else if (event.delta.type === "input_json_delta") {
+        block.partialJson += event.delta.partial_json || "";
+      }
+    }
+  };
+  const dispatch = raw => {
+    if (!raw.startsWith("data:")) return;
+    const value = raw.slice(5).trim();
+    if (!value || value === "[DONE]") return;
+    let event;
+    try { event = JSON.parse(value); } catch { return; }
+    if (anthropic) handleAnthropicEvent(event);
+    else handleOpenAiEvent(event);
+  };
+
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    buffer += decoder.decode(value || new Uint8Array(), { stream: !done });
+    let newline;
+    while ((newline = buffer.indexOf("\n")) >= 0) {
+      dispatch(buffer.slice(0, newline).replace(/\r$/, ""));
+      buffer = buffer.slice(newline + 1);
+    }
+    if (done) {
+      if (buffer.trim()) dispatch(buffer.trim());
+      break;
+    }
+  }
+
+  let calls;
+  if (anthropic) {
+    calls = [...anthropicBlocks.values()].filter(block => block.type === "tool_use").map(block => {
+      let args = block.input || {};
+      if (block.partialJson) {
+        try { args = JSON.parse(block.partialJson); } catch { args = block.partialJson; }
+      }
+      return { id: block.id, type: "function", function: { name: block.name, arguments: typeof args === "string" ? args : JSON.stringify(args) } };
+    });
+  } else {
+    calls = [...toolCalls.values()].filter(call => call.function.name);
+  }
+  return { role: "assistant", content: text || null, ...(calls.length ? { tool_calls: calls } : {}) };
+}

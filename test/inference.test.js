@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { chatCompletionsEndpoint, chatCompletion, chatCompletionMessage, audioTranscriptionsEndpoint, transcribeAudio, audioBufferToWav, listModels, fetchModelCatalog, listLemonadeTranscriptionModels, resolveInferenceRoute, probeToolCalling } from "../src/inference.js";
+import { chatCompletionsEndpoint, chatCompletion, chatCompletionMessage, audioTranscriptionsEndpoint, transcribeAudio, audioBufferToWav, listModels, fetchModelCatalog, listLemonadeTranscriptionModels, resolveInferenceRoute, probeToolCalling, streamChatCompletionMessage } from "../src/inference.js";
 test("normalise les endpoints OpenAI compatibles",()=>{assert.equal(chatCompletionsEndpoint("https://api.example/v1"),"https://api.example/v1/chat/completions");assert.equal(chatCompletionsEndpoint("https://api.example"),"https://api.example/v1/chat/completions");assert.equal(chatCompletionsEndpoint("https://api.example/v1/chat/completions"),"https://api.example/v1/chat/completions");});
 test("refuse une URL vide",()=>assert.throws(()=>chatCompletionsEndpoint("  "),/adresse de l.?API/i));
 test("envoie le modèle, les messages et le bearer token",async()=>{let captured;const answer=await chatCompletion({baseUrl:"https://api.example/v1",model:"model-x",apiKey:"secret",messages:[{role:"user",content:"bonjour"}],fetchImpl:async(url,options)=>{captured={url,options};return{ok:true,json:async()=>({choices:[{message:{content:"Bonjour."}}]})};}});assert.equal(answer,"Bonjour.");assert.equal(captured.url,"https://api.example/v1/chat/completions");assert.equal(captured.options.headers.Authorization,"Bearer secret");assert.equal(JSON.parse(captured.options.body).model,"model-x");});
@@ -127,4 +127,64 @@ test("probe marks tool support absent only on an explicit provider rejection", a
     fetchImpl: async () => ({ ok: false, status: 400, json: async () => ({ error: { message: "This model does not support tools." } }) })
   });
   assert.equal(result.status, "unsupported");
+});
+
+test("OpenAI-compatible streaming assembles text and fragmented tool calls", async () => {
+  const events = [
+    { choices: [{ delta: { content: "Bon" } }] },
+    { choices: [{ delta: { content: "jour" } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, id: "call-1", type: "function", function: { name: "lookup", arguments: "{\\"q\\":" } }] } }] },
+    { choices: [{ delta: { tool_calls: [{ index: 0, function: { arguments: "\\"test\\"}" } }] } }] }
+  ];
+  const response = new Response(events.map(event => "data: " + JSON.stringify(event) + "\\n\\n").join("") + "data: [DONE]\\n\\n", {
+    headers: { "content-type": "text/event-stream" }
+  });
+  const deltas = [];
+  const result = await streamChatCompletionMessage({
+    baseUrl: "https://api.example/v1", model: "model-a", tools: [{ type: "function", function: { name: "lookup" } }],
+    fetchImpl: async (_url, options) => {
+      assert.equal(options.signal, undefined);
+      assert.equal(JSON.parse(options.body).stream, true);
+      return response;
+    },
+    onDelta: value => deltas.push(value)
+  });
+  assert.equal(result.content, "Bonjour");
+  assert.deepEqual(deltas, ["Bon", "jour"]);
+  assert.equal(result.tool_calls[0].function.name, "lookup");
+  assert.equal(JSON.parse(result.tool_calls[0].function.arguments).q, "test");
+});
+
+test("Anthropic streaming translates text and tool-use blocks to the shared message shape", async () => {
+  const events = [
+    { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } },
+    { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "Réponse" } },
+    { type: "content_block_start", index: 1, content_block: { type: "tool_use", id: "tool-1", name: "lookup", input: {} } },
+    { type: "content_block_delta", index: 1, delta: { type: "input_json_delta", partial_json: "{\\"q\\":\\"test\\"}" } }
+  ];
+  const response = new Response(events.map(event => "event: " + event.type + "\\ndata: " + JSON.stringify(event) + "\\n\\n").join(""), {
+    headers: { "content-type": "text/event-stream" }
+  });
+  const result = await streamChatCompletionMessage({
+    baseUrl: "https://api.anthropic.com/v1", protocol: "anthropic", model: "claude-test", apiKey: "key",
+    messages: [{ role: "user", content: "Bonjour" }],
+    fetchImpl: async (url, options) => {
+      assert.equal(url, "https://api.anthropic.com/v1/messages");
+      assert.equal(JSON.parse(options.body).stream, true);
+      return response;
+    }
+  });
+  assert.equal(result.content, "Réponse");
+  assert.equal(result.tool_calls[0].function.name, "lookup");
+  assert.equal(JSON.parse(result.tool_calls[0].function.arguments).q, "test");
+});
+
+test("streaming falls back to a normal JSON response when the provider does not stream", async () => {
+  const result = await streamChatCompletionMessage({
+    baseUrl: "https://api.example/v1", model: "model-a",
+    fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { role: "assistant", content: "Réponse complète" } }] }), {
+      headers: { "content-type": "application/json" }
+    })
+  });
+  assert.equal(result.content, "Réponse complète");
 });
