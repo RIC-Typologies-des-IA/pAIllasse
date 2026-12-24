@@ -32,6 +32,12 @@ http://localhost:8000/?product=./products/demo/product.json
 
 Le descripteur est validé avant le rendu. Les ressources relatives sont résolues par rapport à son URL et les origines non autorisées sont refusées.
 
+## Documents personnels
+
+Le bouton **Mes documents** ouvre un éditeur distinct du chat et des documents de produit. Les documents personnels utilisent un modèle à blocs stable : paragraphes, titres, citations, code, listes, séparateurs et tableaux. Les blocs peuvent être ajoutés, déplacés, modifiés et supprimés ; le document peut être exporté en Markdown.
+
+L'enregistrement est explicite et protégé par un contrôle de révision dans une transaction IndexedDB : si un autre onglet a enregistré une version plus récente, l'écriture obsolète est refusée. Les documents sont privés, isolés par produit et identité locale ; ils ne sont pas partagés automatiquement avec un projet.
+
 ## Collaboration
 
 Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
