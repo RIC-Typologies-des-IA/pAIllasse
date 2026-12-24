@@ -122,9 +122,10 @@ export async function renderChatWorkspace({ root, product, storageState }) {
   function effectiveProfile(conversation = activeConversation) {
     if (!conversation) return profiles.find(profile => profile.id === activeProfileId) || profiles[0] || null;
     const override = conversation.inferenceOverride;
-    const profile = profiles.find(item => item.id === (override?.id || activeProfileId)) || profiles[0];
+    const matched = profiles.find(item => item.id === (override?.id || activeProfileId));
+    const profile = matched || profiles[0];
     if (!profile) return null;
-    return override?.model ? { ...profile, model: override.model } : profile;
+    return matched && override?.model ? { ...profile, model: override.model } : profile;
   }
 
   async function refreshConversations() {
@@ -235,9 +236,11 @@ export async function renderChatWorkspace({ root, product, storageState }) {
     setStatus("Envoi au fournisseur…");
     textarea.value = "";
     try {
-      await appendConversationMessage(database, productId, {
+      const userAppend = await appendConversationMessage(database, productId, {
         conversationId: activeConversation.id, role: "user", content: text, createdAt: now(), status: "complete"
       }, { actorId });
+      activeConversation = userAppend.conversation;
+      title.textContent = activeConversation.title || "Nouvelle conversation";
       const history = await listConversationMessages(database, productId, activeConversation.id, { actorId });
       const assistant = await appendConversationMessage(database, productId, {
         conversationId: activeConversation.id, role: "assistant", content: "", createdAt: now(),
@@ -263,7 +266,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
       setStatus("Réponse terminée.", "success");
     } catch (error) {
       const aborted = error?.name === "AbortError" || controller?.signal.aborted;
-      const assistant = messages.findLast?.(message => message.role === "assistant" && message.status === "streaming");
+      const assistant = [...messages].reverse().find(message => message.role === "assistant" && message.status === "streaming");
       if (assistant) await persistAssistantMessage(assistant, aborted ? "Génération interrompue." : (error?.message || "Erreur fournisseur."), aborted ? "stopped" : "error");
       setStatus(aborted ? "Génération interrompue." : (error?.message || "Erreur lors de l’appel au fournisseur."), aborted ? "" : "error");
     } finally {
