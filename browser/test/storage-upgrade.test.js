@@ -3,7 +3,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   DATABASE_VERSION, openPaillasseDatabase, getProject, addOperation,
-  listOperations, deleteProject
+  listOperations, deleteProject, addConversation, listConversations,
+  addConversationMessage, listConversationMessages, deleteConversation
 } from "../src/storage/indexeddb.js";
 
 function deleteDatabase(name) {
@@ -42,9 +43,11 @@ test("upgrades an existing v1 database additively and preserves all existing rec
 
   const upgraded = await openPaillasseDatabase({ name });
   try {
-    assert.equal(DATABASE_VERSION, 2);
-    assert.equal(upgraded.version, 2);
+    assert.equal(DATABASE_VERSION, 3);
+    assert.equal(upgraded.version, 3);
     assert.ok(upgraded.objectStoreNames.contains("operations"));
+    assert.ok(upgraded.objectStoreNames.contains("conversations"));
+    assert.ok(upgraded.objectStoreNames.contains("messages"));
     assert.equal((await getProject(upgraded, "org.ric.test", "p1")).title, "Existing project");
     const read = upgraded.transaction(["turns", "settings"], "readonly");
     const turnRequest = read.objectStore("turns").get(["org.ric.test", "t1"]);
@@ -74,6 +77,30 @@ test("keeps operation journals isolated by product and project and removes them 
     await deleteProject(db, "org.ric.a", "p1");
     assert.deepEqual(await listOperations(db, "org.ric.a", "p1"), []);
     assert.deepEqual((await listOperations(db, "org.ric.a", "p2")).map(x => x.payload), [2]);
+  } finally {
+    db.close();
+    await deleteDatabase(name);
+  }
+});
+
+test("persists private conversations and messages and deletes their project data coherently", async () => {
+  const name = "paillasse-conversations-" + crypto.randomUUID();
+  const db = await openPaillasseDatabase({ name });
+  try {
+    await addConversation(db, "org.ric.chat", {
+      id: "chat-1", scope: "personal", visibility: "private", projectId: null,
+      ownerId: "local-user", title: "Discussion", createdAt: "2026-12-24T10:00:00.000Z",
+      updatedAt: "2026-12-24T10:00:00.000Z"
+    });
+    await addConversationMessage(db, "org.ric.chat", {
+      id: "message-1", conversationId: "chat-1", role: "user", content: "Bonjour",
+      createdAt: "2026-12-24T10:01:00.000Z"
+    });
+    assert.equal((await listConversations(db, "org.ric.chat")).length, 1);
+    assert.equal((await listConversationMessages(db, "org.ric.chat", "chat-1"))[0].content, "Bonjour");
+    await deleteConversation(db, "org.ric.chat", "chat-1");
+    assert.deepEqual(await listConversations(db, "org.ric.chat"), []);
+    assert.deepEqual(await listConversationMessages(db, "org.ric.chat", "chat-1"), []);
   } finally {
     db.close();
     await deleteDatabase(name);
