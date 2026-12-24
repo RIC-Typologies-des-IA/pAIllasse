@@ -137,6 +137,24 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     if (!nonEmpty(name) || !isSafeProductResourcePath(path)) errors.push(`Ressource invalide : ${name || "(sans nom)"}.`);
   }
 
+  const promptValue = config.prompts ?? [];
+  const prompts = Array.isArray(promptValue) ? promptValue : [];
+  if (!Array.isArray(promptValue)) errors.push("prompts doit être un tableau.");
+  if (!uniqueBy(prompts, "id")) errors.push("Les identifiants de prompts doivent être uniques.");
+  if (prompts.length && config.capabilities?.promptLibrary !== true) errors.push("Les prompts produit exigent la capacité promptLibrary.");
+  for (const [index, prompt] of prompts.entries()) {
+    if (!isRecord(prompt) || !nonEmpty(prompt.id) || !/^[a-z0-9][a-z0-9.-]*$/.test(prompt.id) ||
+        !nonEmpty(prompt.name) || !["system", "template", "evaluation", "task"].includes(prompt.kind) ||
+        !isSafeProductResourcePath(prompt.resource)) {
+      errors.push(`prompts[${index}] doit définir id, name, kind et ressource relative valide.`);
+    } else if (!Object.values(resources).includes(prompt.resource)) {
+      errors.push(`Le prompt ${prompt.id} référence une ressource non déclarée.`);
+    }
+    if (prompt?.description !== undefined && typeof prompt.description !== "string") {
+      errors.push(`prompts[${index}].description doit être une chaîne.`);
+    }
+  }
+
   const workflowValue = config.workflows ?? [];
   const workflows = Array.isArray(workflowValue) ? workflowValue : [];
   if (!Array.isArray(workflowValue)) errors.push("workflows doit être un tableau.");
