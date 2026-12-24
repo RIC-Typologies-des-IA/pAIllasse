@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import {
   isSafeProductResourcePath, isValidRuntimeRange, isRuntimeCompatible,
-  loadProductConfig, validateProductConfig
+  loadProductConfig, loadProductDocuments, validateProductConfig
 } from "../src/product-config.js";
 
 const minimalProduct = () => ({
@@ -87,6 +87,38 @@ test("validates product prompts and their declared resource paths", () => {
   config.prompts[0].resource = "resources/system.md";
   config.capabilities.promptLibrary = false;
   assert.ok(validateProductConfig(config).errors.some(error => error.includes("capacité promptLibrary")));
+});
+
+test("validates product document catalogs and their resource declarations", () => {
+  const config = minimalProduct();
+  config.capabilities.documents = true;
+  config.documents = [{
+    id: "workflow-doc", title: "Workflow", resource: "resources/workflow.json",
+    format: "json", category: "Orchestration", editable: true
+  }];
+  assert.equal(validateProductConfig(config).valid, true);
+  config.documents[0].resource = "resources/missing.json";
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("ressource non déclarée")));
+  config.documents[0].resource = "resources/workflow.json";
+  config.capabilities.documents = false;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("capacité documents")));
+});
+
+test("loads product documents and validates JSON resources", async () => {
+  const config = minimalProduct();
+  config.documents = [{ id: "workflow-doc", title: "Workflow", resource: "resources/workflow.json", format: "json" }];
+  const loaded = await loadProductDocuments(config, {
+    fetchImpl: async (url, options) => {
+      assert.equal(url, "./resources/workflow.json");
+      assert.equal(options.cache, "no-cache");
+      return { ok: true, text: async () => '{"schemaVersion":1,"steps":[]}' };
+    }
+  });
+  assert.equal(loaded[0].format, "json");
+  assert.match(loaded[0].content, /schemaVersion/);
+  await assert.rejects(() => loadProductDocuments(config, {
+    fetchImpl: async () => ({ ok: true, text: async () => "{broken" })
+  }), /JSON .* invalide/);
 });
 
 test("validates scoring profile references from inference tasks", () => {
