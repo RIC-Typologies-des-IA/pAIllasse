@@ -14,7 +14,7 @@ function makeId(prefix) {
 export function createBlock(type, { id = makeId("block"), text = "", attrs = {}, rows } = {}) {
   if (!BLOCK_TYPES.has(type)) throw new TypeError("Type de bloc inconnu : " + type);
   const block = { id, type, attrs: { ...attrs } };
-  if (type === "table") block.rows = Array.isArray(rows) ? rows.map(row => [...row]) : [["", ""]];
+  if (type === "table") block.rows = Array.isArray(rows) ? rows.map(row => [...row]) : [["", ""], ["", ""]];
   else block.text = String(text);
   return block;
 }
