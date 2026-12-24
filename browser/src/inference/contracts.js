@@ -27,7 +27,37 @@ export function validateScoringCriteria(criteria) {
     ids.add(id);
     if (typeof label !== "string" || !label.trim()) throw new TypeError("Libellé manquant pour le critère " + id + ".");
     if (typeof instructions !== "string" || !instructions.trim()) throw new TypeError("Consigne manquante pour le critère " + id + ".");
-    return Object.freeze({ id, label: label.trim(), instructions: instructions.trim() });
+    const valueType = criterion.valueType || "number";
+    if (!["number", "boolean", "category"].includes(valueType)) throw new Error("Type de valeur inconnu pour " + id + ".");
+    let scale;
+    if (criterion.scale !== undefined) {
+      if (valueType !== "number" || !criterion.scale || typeof criterion.scale !== "object" || Array.isArray(criterion.scale)) {
+        throw new Error("Échelle numérique invalide pour " + id + ".");
+      }
+      const { min, max } = criterion.scale;
+      if (!Number.isFinite(min) || !Number.isFinite(max) || min >= max) {
+        throw new Error("Bornes d'échelle invalides pour " + id + ".");
+      }
+      scale = Object.freeze({ min, max });
+    }
+    let allowedValues;
+    if (criterion.allowedValues !== undefined) {
+      if (valueType !== "category" || !Array.isArray(criterion.allowedValues) || criterion.allowedValues.length === 0
+        || criterion.allowedValues.some(value => typeof value !== "string" || !value.trim())
+        || new Set(criterion.allowedValues).size !== criterion.allowedValues.length) {
+        throw new Error("Valeurs catégorielles invalides pour " + id + ".");
+      }
+      allowedValues = Object.freeze([...criterion.allowedValues]);
+    }
+    if (valueType === "category" && !allowedValues) throw new Error("Valeurs catégorielles requises pour " + id + ".");
+    return Object.freeze({
+      id,
+      label: label.trim(),
+      instructions: instructions.trim(),
+      valueType,
+      ...(scale ? { scale } : {}),
+      ...(allowedValues ? { allowedValues } : {})
+    });
   }));
 }
 
@@ -40,9 +70,24 @@ export function normalizeScoringResult(result, criteria) {
   const normalized = {};
   for (const criterion of validatedCriteria) {
     const raw = scores[criterion.id];
+    if (raw === null || raw === undefined || raw === "") {
+      throw new TypeError("Valeur de score absente pour " + criterion.id + ".");
+    }
+    if (criterion.valueType === "boolean") {
+      if (typeof raw !== "boolean") throw new TypeError("Valeur booléenne invalide pour " + criterion.id + ".");
+      normalized[criterion.id] = raw;
+      continue;
+    }
+    if (criterion.valueType === "category") {
+      if (typeof raw !== "string" || !criterion.allowedValues.includes(raw)) {
+        throw new TypeError("Valeur catégorielle invalide pour " + criterion.id + ".");
+      }
+      normalized[criterion.id] = raw;
+      continue;
+    }
     const value = Number(raw);
-    if (raw === null || raw === undefined || raw === "" || !Number.isFinite(value) || value < 0 || value > 1) {
-      throw new RangeError("Score absent ou hors de l'intervalle [0, 1] pour " + criterion.id + ".");
+    if (!Number.isFinite(value) || (criterion.scale && (value < criterion.scale.min || value > criterion.scale.max))) {
+      throw new RangeError("Score numérique invalide pour " + criterion.id + ".");
     }
     normalized[criterion.id] = value;
   }
