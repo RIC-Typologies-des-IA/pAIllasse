@@ -29,3 +29,14 @@ Le parseur et le sérialiseur couvrent les structures de base, dont les tableaux
 3. Construire une interface d'édition de blocs et de tableaux.
 4. Relier les commentaires à des ancres bloc/texte et définir explicitement leur comportement lors des suppressions.
 5. Tester deux clients concurrents, le chargement hors ligne et le round-trip avant toute migration de stockage.
+
+
+## Adaptateur Yjs (prototype)
+
+L'adaptateur `src/documents/yjs-block-document.js` stocke les blocs sous des clés Yjs namespacées propres au document à blocs. Il n'utilise pas le champ texte historique `content`, ni le `metadata` déjà employé par les documents partagés existants.
+
+Le seed est une opération distincte, à exécuter par le créateur avant d'ouvrir la connexion aux pairs. Les autres clients ouvrent un document déjà initialisé ; ils ne tentent pas de le peupler à leur arrivée. Cela évite une initialisation concurrente non déterministe.
+
+Les textes de blocs et les cellules de tableaux sont des `Y.Text`. Les identifiants de blocs restent des clés sémantiques stables. L'ordre est une séquence de références d'identifiants ; la projection élimine les doublons éventuels issus de déplacements concurrents. Le transport reste celui de pAIllasse.
+
+Les transactions structurelles exigent le vecteur d'état lu avec le snapshot. Le lot complet est validé par le modèle pur avant mutation Yjs. Les modifications concurrentes du texte passent par `Y.Text` et convergent via Yjs. Ce prototype ne règle pas encore les politiques de résolution métier d'un déplacement concurrent ni les commentaires sur cellules de tableaux.
