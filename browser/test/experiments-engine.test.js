@@ -62,6 +62,15 @@ test("records runs, updates snapshots and computes arbitrary numeric and categor
   assert.equal(second.state.branches[0].workspaceSnapshot.criteria.quality, "updated");
 });
 
+test("compares direct score maps without treating a criterion named user as a side container", () => {
+  const result = compareExperimentRuns(
+    { scores: { user: 2, quality: 3 } },
+    { scores: { user: 4, quality: 5 } }
+  );
+  assert.equal(result.scoreDelta.user, 2);
+  assert.equal(result.scoreDelta.quality, 2);
+});
+
 test("preserves extension metadata and remaps only references to imported conversation turns", () => {
   const state = createExperimentState({
     customMetadata: { source: "legacy" },
