@@ -1,11 +1,12 @@
-import { restoreWorkspaceBackup } from "./engine.js";
+import { createWorkspaceState, restoreWorkspaceBackup } from "./engine.js";
 
 export function restoreLegacyIcareBackup(state, backup) {
   if (!backup || backup.format !== "icare-personal-customizations"
     || (!backup.documents && !Array.isArray(backup.profiles)) || !Array.isArray(backup.traceLinks)) {
     throw new Error("Fichier de personnalisation historique invalide.");
   }
-  return restoreWorkspaceBackup(state, {
+  const current = createWorkspaceState(state);
+  return restoreWorkspaceBackup(current, {
     format: "paillasse-personal-workspace",
     schemaVersion: 1,
     exportedAt: backup.exportedAt || null,
@@ -15,6 +16,6 @@ export function restoreLegacyIcareBackup(state, backup) {
     promptLibrary: backup.promptLibrary || [],
     activePromptId: backup.activePromptId || null,
     traceLinks: backup.traceLinks,
-    communityProposals: []
+    communityProposals: current.communityProposals
   });
 }
