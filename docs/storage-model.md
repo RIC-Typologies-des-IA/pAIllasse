@@ -1,6 +1,6 @@
 # Modèle de stockage local pAIllasse
 
-Statut : schéma local v1 et importeur programmatique ICARE v1 implémentés ; le parcours d'import n'est pas encore intégré à l'interface.
+Statut : schéma local v1, coffre de credentials et façade générique de lecture historique implémentés. Les adaptateurs de migration propres à un produit restent dans le dépôt de ce produit.
 
 ## 1. Isolation par produit
 
@@ -8,9 +8,9 @@ Chaque produit utilise une base IndexedDB distincte :
 
 `paillasse-<productId>`
 
-L'identifiant vient de `product.json` (`storage.productId`) et doit être un identifiant stable en minuscules. Le produit Assistant ICARE utilisera donc son propre espace, sans ouvrir ni renommer automatiquement l'ancienne base `icare-browser`.
+L'identifiant vient de `product.json` (`storage.productId`) et doit être un identifiant stable en minuscules. Aucun produit ne partage implicitement ses données avec un autre.
 
-Le socle n'effectue aucune suppression ou réinitialisation d'une base historique.
+Le socle n'ouvre, ne renomme, ne migre et ne supprime automatiquement aucune base historique. Il ne contient pas de logique qui connaisse le nom `icare-browser` ou la structure d'un produit particulier.
 
 ## 2. Magasins v1
 
@@ -35,22 +35,19 @@ Le coffre pAIllasse utilise Web Crypto et AES-GCM :
 - la création initiale de la clé utilise un ajout atomique pour éviter que deux onglets créent des clés concurrentes ;
 - aucun secret en clair n'est écrit dans `product.json`, dans les logs ou dans les ressources statiques.
 
-Un adaptateur `migrateLegacyCredentialVault` sait lire l'ancien couple `credential-encryption-key-v1` / `credential-vault-v1`, déchiffrer les champs historiques text/audio/scoring et les rechiffrer avec la clé propre à la nouvelle base. Il ne copie pas l'ancienne clé et n'écrase pas les credentials déjà présents. Cet adaptateur n'est pas encore déclenché automatiquement par un assistant d'import.
+L'API générique expose `decryptCredentialPayload(key, record)` et `saveCredential(database, id, secret)`. Un adaptateur de produit peut ainsi déchiffrer un format historique dans le navigateur, puis rechiffrer le secret avec la clé propre à la nouvelle base, sans copier l'ancienne clé. Le socle ne connaît ni les noms de champs historiques ni les fournisseurs du produit.
 
-## 4. Compatibilité avec `icare-browser`
+## 4. Reprise des données historiques
 
-La base historique Assistant-ICARE est en version 1 et contient les magasins `projects`, `turns` et `settings`. Les branches et expériences sont persistées dans des entrées de paramètres liées au projet ; le coffre historique contient une clé Web Crypto non exportable et les valeurs chiffrées correspondantes.
+La compatibilité des données est volontairement séparée du cœur. Le runtime expose `openExistingDatabaseReadOnly({ name })`, qui :
+- vérifie d'abord que la base existe via l'inventaire IndexedDB ;
+- renvoie `null` si elle n'existe pas, sans créer de base vide ;
+- expose une façade limitée à `hasStore`, `get`, `getAll` et `close` ;
+- n'expose aucun objet `IDBDatabase` brut ni méthode d'écriture.
 
-La stratégie de reprise est la suivante :
-1. l'utilisateur déclenche explicitement l'import depuis son navigateur ;
-2. le lecteur vérifie l'existence de la base historique sans la créer s'il n'existe pas ;
-3. les projets et tours sont copiés vers les magasins génériques sous une enveloppe conservant le record historique original ;
-4. les entrées workspace/experiments sont préservées sans réinterprétation prématurée de leur schéma ;
-5. le coffre est migré séparément par déchiffrement local puis rechiffrement avec la nouvelle clé ;
-6. chaque import est idempotent : les éléments déjà importés sont ignorés, les conflits sont signalés ;
-7. la base source reste intacte jusqu'à validation explicite de la reprise et de l'export de sauvegarde.
+Le dépôt de chaque produit implémente son adaptateur de migration, car lui seul connaît les structures et les règles métier de ses données. Cet adaptateur doit être explicite, idempotent, non destructif et signaler les conflits. Il peut utiliser la façade de lecture et les primitives génériques de chiffrement du socle.
 
-L'importeur programmatique compare et rapporte les éléments importés, déjà présents, en conflit et les tours orphelins. Il peut être relancé sans écraser les données déjà importées. Il reste à comparer les nombres de projets, de tours, de paramètres et de credentials migrés sur un profil navigateur réel, puis à vérifier un échantillon de projets et de branches. Une importation partielle ne devra jamais être présentée comme une restauration complète.
+Pour Assistant ICARE, l'adaptateur propre au produit devra lire `icare-browser` v1 (`projects`, `turns`, `settings`), préserver les records historiques avant de les interpréter, traiter séparément les paramètres workspace/experiments et rechiffrer les credentials. Cette migration n'est pas encore livrée dans le dépôt Assistant-ICARE ; elle ne doit pas être présentée comme disponible.
 
 ## 5. État de livraison
 
@@ -58,10 +55,10 @@ L'importeur programmatique compare et rapporte les éléments importés, déjà 
 - [x] CRUD et index testés avec IndexedDB simulé.
 - [x] Coffre AES-GCM générique et tests de round-trip.
 - [x] Test de concurrence de création de clé.
-- [x] Adaptateur de migration des credentials historiques.
-- [ ] Lecteur historique en lecture seule.
-- [ ] Importeur projets/tours/workspace/expériences.
-- [ ] Rapport de conflits et reprise idempotente visible dans l'interface.
+- [x] Façade de lecture seule des bases existantes, sans création si absentes.
+- [x] Primitive générique de déchiffrement pour les adaptateurs de migration produit.
+- [ ] Adaptateur de migration ICARE dans le dépôt Assistant-ICARE.
+- [ ] Parcours d'import et rapport de reprise visibles dans l'interface produit.
 - [ ] Parcours complet de sauvegarde/restauration dans un vrai navigateur.
 
 Les éléments non cochés ne sont pas annoncés comme disponibles.
