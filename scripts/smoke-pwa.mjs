@@ -24,11 +24,21 @@ const server = createServer(async (request, response) => {
       let body = "";
       for await (const chunk of request) body += chunk;
       const payload = JSON.parse(body || "{}");
-      response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
-      response.end(JSON.stringify({ choices: [{ message: payload.tools?.length
-        ? { role: "assistant", content: null, tool_calls: [{ id: "probe-1", type: "function",
-            function: { name: "paillasse_capability_probe", arguments: JSON.stringify({ token: "ok" }) } }] }
-        : { role: "assistant", content: "ok" } }] }));
+      if (payload.stream) {
+        const separator = String.fromCharCode(10, 10);
+        response.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8" });
+        response.end([
+          "data: " + JSON.stringify({ choices: [{ delta: { content: "Bonjour depuis " } }] }) + separator,
+          "data: " + JSON.stringify({ choices: [{ delta: { content: "le modèle." } }] }) + separator,
+          "data: [DONE]" + separator
+        ].join(""));
+      } else {
+        response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        response.end(JSON.stringify({ choices: [{ message: payload.tools?.length
+          ? { role: "assistant", content: null, tool_calls: [{ id: "probe-1", type: "function",
+              function: { name: "paillasse_capability_probe", arguments: JSON.stringify({ token: "ok" }) } }] }
+          : { role: "assistant", content: "ok" } }] }));
+      }
       return;
     }
     if (pathname === "/mock-provider/v1/models") {
@@ -148,6 +158,16 @@ try {
   await page.locator('#task-routes select[data-task-id="conversation"]').selectOption("provider:local-test-provider");
   await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Route enregistrée"));
 
+  await page.locator("#chat-nav").click();
+  await page.locator("#chat-new").click();
+  await page.locator("#chat-input").fill("Bonjour pAIllasse");
+  await page.locator("#chat-send").click();
+  await page.waitForFunction(() => document.querySelector("#chat-messages")?.textContent.includes("Bonjour depuis le modèle."));
+  assert.match(await page.locator("#chat-messages").innerText(), /Bonjour pAIllasse/);
+  assert.match(await page.locator("#chat-messages").innerText(), /Bonjour depuis le modèle/);
+  await page.waitForFunction(() => document.querySelector("#chat-status")?.textContent.includes("Réponse terminée"));
+  assert.match(await page.locator("#chat-conversation-list").innerText(), /Bonjour pAIllasse/);
+
   await page.locator("#gateway-name").fill("Shared gateway");
   await page.locator("#gateway-url").fill("https://gateway.example.test");
   await page.locator('#gateway-task-options-list input[value="transcription"]').check();
@@ -210,6 +230,9 @@ try {
   await page.locator("#inference-nav").click();
   await page.waitForFunction(() => document.querySelector('#task-routes select[data-task-id="conversation"]')?.value === "provider:local-test-provider");
   assert.equal(await page.locator('#task-routes select[data-task-id="transcription"]').inputValue(), "gateway:shared-gateway");
+  await page.locator("#chat-nav").click();
+  await page.waitForFunction(() => document.querySelector("#chat-messages")?.textContent.includes("Bonjour depuis le modèle."));
+  assert.match(await page.locator("#chat-conversation-list").innerText(), /Bonjour pAIllasse/);
 
   const collaborationSmoke = await page.evaluate(async () => {
     const {

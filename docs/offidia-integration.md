@@ -217,4 +217,4 @@ Le modèle ne fournit aucun défaut de portée ni de visibilité : la politique 
 
 La migration IndexedDB v1 → v2 ajoute le magasin de conversations et l'index `messages.conversationId`. Les anciens messages restent intacts ; aucun contenu existant n'est converti.
 
-Cette tranche pose le modèle de domaine et le stockage. Le panneau de chat, le streaming, l'historique visuel et les actions contextualisées arrivent ensuite au-dessus de ces contrats.
+Le panneau de chat et l'historique visuel sont maintenant raccordés à ces contrats. Le streaming OpenAI-compatible et Anthropic est fourni par un adaptateur commun ; les conversations personnelles sont disponibles dans le produit pAIllasse. Le raccordement des fils partagés à la réplication collaborative, les actions/outils et le contexte documentaire restent des étapes distinctes.

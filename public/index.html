@@ -27,6 +27,7 @@
     <button type="button" class="nav-button" data-view="prompts" id="prompts-nav" hidden>Prompts</button>
     <button type="button" class="nav-button" data-view="inference" id="inference-nav" hidden>Moteurs</button>
     <button type="button" class="nav-button" data-view="documents" id="documents-nav" hidden>Laboratoire</button>
+    <button type="button" class="nav-button" data-view="chat" id="chat-nav" hidden>Conversations</button>
   </nav>
 
   <main>
@@ -168,6 +169,47 @@
         <h2 id="gateways-title">Gateways configurées</h2>
         <div id="gateway-list" class="provider-list"></div>
       </section>
+    </section>
+
+    <section id="chat-view" class="view" hidden aria-labelledby="chat-title">
+      <header class="view-header">
+        <p class="eyebrow">DIALOGUE AVEC LES MOTEURS D'INFÉRENCE</p>
+        <h1 id="chat-title">Conversations</h1>
+        <p class="description">Les conversations sont enregistrées séparément des appels d'inférence. Leur portée et leur visibilité sont définies par la politique de ce produit.</p>
+      </header>
+      <p id="chat-status" class="status" role="status" aria-live="polite">Chargement des conversations…</p>
+      <div class="chat-layout">
+        <aside class="chat-sidebar" aria-label="Historique des conversations">
+          <div class="chat-sidebar-header">
+            <h2>Historique</h2>
+            <button type="button" id="chat-new" class="primary-button">Nouvelle</button>
+          </div>
+          <div id="chat-conversation-list" class="chat-conversation-list"></div>
+        </aside>
+        <section class="chat-main" aria-labelledby="chat-conversation-title">
+          <header class="chat-conversation-header">
+            <div>
+              <h2 id="chat-conversation-title">Nouvelle conversation</h2>
+              <p id="chat-route-label" class="provider-meta">Aucun moteur sélectionné</p>
+            </div>
+            <button type="button" id="chat-open-inference">Configurer les moteurs</button>
+          </header>
+          <div id="chat-messages" class="chat-messages" role="log" aria-live="polite" aria-relevant="additions text">
+            <p class="chat-empty">Choisissez une conversation ou démarrez-en une nouvelle.</p>
+          </div>
+          <form id="chat-composer" class="chat-composer">
+            <label class="sr-only" for="chat-input">Votre message</label>
+            <textarea id="chat-input" rows="3" placeholder="Écrivez votre message… (Entrée pour envoyer, Maj+Entrée pour une nouvelle ligne)" required></textarea>
+            <div class="chat-composer-actions">
+              <span class="hint">Les réponses utilisent la route configurée pour la tâche Conversation.</span>
+              <div>
+                <button type="button" id="chat-stop" class="danger-button" hidden>Arrêter</button>
+                <button type="submit" id="chat-send" class="primary-button">Envoyer</button>
+              </div>
+            </div>
+          </form>
+        </section>
+      </div>
     </section>
 
     <section id="documents-view" class="view" hidden aria-labelledby="documents-title">

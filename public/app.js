@@ -10,6 +10,7 @@ import {
 } from "./src/storage/indexeddb.js";
 import { mountInferenceUI } from "./inference-ui.js";
 import { mountDocumentsUI } from "./documents-ui.js";
+import { mountChatUI } from "./chat-ui.js";
 
 const byId = id => document.getElementById(id);
 let productConfig = null;
@@ -50,6 +51,7 @@ function applyProductPresentation() {
   byId("prompts-nav").textContent = navigation.prompts || "Prompts";
   byId("inference-nav").textContent = navigation.inference || "Moteurs";
   byId("documents-nav").textContent = navigation.documents || presentation.laboratoryTitle || "Laboratoire";
+  byId("chat-nav").textContent = navigation.chat || "Conversations";
   byId("documents-title").textContent = presentation.laboratoryTitle || "Laboratoire";
 
   if (Array.isArray(presentation.principles)) {
@@ -351,6 +353,7 @@ async function start() {
       if (button.dataset.view === "prompts" && !productConfig?.capabilities?.promptLibrary) return;
       if (button.dataset.view === "inference" && !(productConfig?.inference?.tasks?.length)) return;
       if (button.dataset.view === "documents" && !(productConfig?.documents?.length)) return;
+      if (button.dataset.view === "chat" && productConfig?.capabilities?.chat !== true) return;
       if (promptDirty && !confirmDiscard()) return;
       setView(button.dataset.view);
     });
@@ -363,18 +366,20 @@ async function start() {
     byId("product-tagline").textContent = productConfig.product.tagline || productConfig.product.description;
     byId("product-description").textContent = productConfig.product.description;
     const hasPromptLibrary = productConfig.capabilities.promptLibrary === true;
+    const hasChat = productConfig.capabilities.chat === true;
     const inferenceTasks = productConfig.inference?.tasks || [];
     const productDocuments = productConfig.documents || [];
     const hasDocuments = productDocuments.length > 0;
     byId("prompts-nav").hidden = !hasPromptLibrary;
     byId("inference-nav").hidden = inferenceTasks.length === 0;
     byId("documents-nav").hidden = !hasDocuments;
+    byId("chat-nav").hidden = !hasChat;
     const laboratoryTitle = productConfig.presentation?.laboratoryTitle || "Laboratoire";
     byId("documents-title").textContent = laboratoryTitle;
     document.documentElement.dataset.product = productConfig.product.id;
     setStatus(`Configuration « ${productConfig.product.id} » chargée et validée.`);
 
-    if (hasPromptLibrary || inferenceTasks.length || hasDocuments) {
+    if (hasPromptLibrary || inferenceTasks.length || hasDocuments || hasChat) {
       try {
         database = await openProductDatabase({ productId: productConfig.storage.productId });
         storageAvailable = true;
@@ -394,6 +399,13 @@ async function start() {
       catch (error) {
         byId("inference-status").textContent = error.message;
         byId("inference-status").classList.add("error");
+      }
+    }
+    if (hasChat) {
+      try { await mountChatUI({ productConfig, database, storageAvailable }); }
+      catch (error) {
+        byId("chat-status").textContent = error.message;
+        byId("chat-status").classList.add("error");
       }
     }
     if (hasDocuments) {
