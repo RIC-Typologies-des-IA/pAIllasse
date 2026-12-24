@@ -152,9 +152,9 @@ export async function putSetting(db, productId, key, value, { projectId = null }
 export async function deleteProject(db, productId, projectId) {
   requireId(productId, "productId");
   requireId(projectId, "projectId");
-  await writeTransaction(db, ["projects", "turns", "settings"], transaction => {
+  await writeTransaction(db, ["projects", "turns", "settings", "operations"], transaction => {
     transaction.objectStore("projects").delete([productId, projectId]);
-    for (const storeName of ["turns", "settings"]) {
+    for (const storeName of ["turns", "settings", "operations"]) {
       const store = transaction.objectStore(storeName);
       const cursorRequest = store.index("byProductProject").openKeyCursor([productId, projectId]);
       cursorRequest.onsuccess = () => {
