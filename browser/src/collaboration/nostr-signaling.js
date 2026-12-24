@@ -91,7 +91,7 @@ class NostrSignalingClient {
     };
     this.subscription = this.pool.subscribeMany(this.relays, filter, {
       onevent: event => { void this.#handleEvent(event, onMessage, onError); },
-      onclose: reasons => onError(new Error("Écoute Nostr terminée : " + (reasons || []).join(", ")))
+      onclose: reasons => onError(new Error("Écoute Nostr terminée : " + (Array.isArray(reasons) ? reasons.join(", ") : String(reasons || ""))))
     });
     const close = () => { void this.stopSubscription(); };
     signal?.addEventListener("abort", close, { once: true });
