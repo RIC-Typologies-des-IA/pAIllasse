@@ -1,27 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  createExperimentState,
-  createConfigurationSnapshot,
-  createConversationBranch,
-  recordExperimentRun,
-  getExperimentLineage,
-  compareExperimentRuns,
-  experimentStorageKey,
-  remapExperimentState,
-  removeExperimentBranchSubtree,
-  removeExperimentLeafRun,
+  createExperimentState, createConfigurationSnapshot, createConversationBranch,
+  recordExperimentRun, getExperimentLineage, compareExperimentRuns, experimentStorageKey,
+  remapExperimentState, removeExperimentBranchSubtree, removeExperimentLeafRun,
   removeConversationSubtree
 } from "../src/experiments.js";
 
 test("a branch snapshots its configuration and source context", () => {
   const config = createConfigurationSnapshot({ id: "cfg-a", documents: { prompt: "custom" } });
   const created = createConversationBranch(createExperimentState(), {
-    sourceTurnId: "turn-12",
-    sourceIndex: 12,
-    configuration: config,
-    contextTurns: [{ id: "turn-11" }],
-    workspaceSnapshot: { notes: ["before"] }
+    sourceTurnId: "turn-12", sourceIndex: 12, configuration: config,
+    contextTurns: [{ id: "turn-11" }], workspaceSnapshot: { notes: ["before"] }
   });
   config.documents.prompt = "changed";
   assert.equal(created.branch.configurationSnapshot.documents.prompt, "custom");
@@ -32,15 +22,11 @@ test("a branch snapshots its configuration and source context", () => {
 
 test("records runs and resolves branch lineage", () => {
   const created = createConversationBranch(createExperimentState(), {
-    sourceTurnId: "turn-1",
-    configurationSnapshot: createConfigurationSnapshot({ id: "cfg-a" })
+    sourceTurnId: "turn-1", configurationSnapshot: createConfigurationSnapshot({ id: "cfg-a" })
   });
   const recorded = recordExperimentRun(created.state, {
-    branchId: created.branch.id,
-    sourceTurnId: "turn-1",
-    userMessage: "replay",
-    assistantMessage: "result",
-    workspaceSnapshotAfter: { note: "after" }
+    branchId: created.branch.id, sourceTurnId: "turn-1",
+    userMessage: "replay", assistantMessage: "result", workspaceSnapshotAfter: { note: "after" }
   });
   assert.equal(recorded.state.runs.length, 1);
   assert.deepEqual(recorded.state.branches[0].workspaceSnapshot, { note: "after" });
@@ -63,8 +49,12 @@ test("compares score dimensions generically without assuming ICARE dimensions", 
     scores: { user: { clarity: 0.7, evidence: 0.1, usefulness: 0.8 }, assistant: { clarity: 0.1, evidence: 0.9 } }
   };
   const result = compareExperimentRuns(left, right);
-  assert.deepEqual(result.scoreDelta, { clarity: 0.5, evidence: -0.30000000000000004, usefulness: 0.8 });
-  assert.deepEqual(result.assistantScoreDelta, { clarity: -0.19999999999999998, evidence: 0.9 });
+  assert.deepEqual(Object.keys(result.scoreDelta), ["clarity", "evidence", "usefulness"]);
+  assert.ok(Math.abs(result.scoreDelta.clarity - 0.5) < 1e-10);
+  assert.ok(Math.abs(result.scoreDelta.evidence + 0.3) < 1e-10);
+  assert.ok(Math.abs(result.scoreDelta.usefulness - 0.8) < 1e-10);
+  assert.ok(Math.abs(result.assistantScoreDelta.clarity + 0.2) < 1e-10);
+  assert.ok(Math.abs(result.assistantScoreDelta.evidence - 0.9) < 1e-10);
   assert.equal(result.assistantChanged, true);
   assert.equal(result.sameSource, true);
 });
@@ -83,10 +73,7 @@ test("project import remaps branch and run source references", () => {
 
 test("removes a branch subtree and its runs", () => {
   const state = createExperimentState({
-    branches: [
-      { id: "a", parentBranchId: "main", turnIds: ["ra"] },
-      { id: "b", parentBranchId: "a", turnIds: ["rb"] }
-    ],
+    branches: [{ id: "a", parentBranchId: "main", turnIds: ["ra"] }, { id: "b", parentBranchId: "a", turnIds: ["rb"] }],
     runs: [{ id: "ra", branchId: "a" }, { id: "rb", branchId: "b" }]
   });
   const result = removeExperimentBranchSubtree(state, "a");
@@ -117,8 +104,7 @@ test("deleting a conversation node removes its suffix and dependent forks", () =
   });
   const turns = [
     { id: "turn-1" }, { id: "turn-2" }, { id: "turn-3" },
-    { id: "run-a", experiment: { branchId: "a" } },
-    { id: "run-b", experiment: { branchId: "b" } }
+    { id: "run-a", experiment: { branchId: "a" } }, { id: "run-b", experiment: { branchId: "b" } }
   ];
   const result = removeConversationSubtree(state, { branchId: "main", turnId: "turn-2", turns });
   assert.deepEqual(result.removedTurnIds.sort(), ["run-a", "run-b", "turn-2", "turn-3"]);
@@ -127,9 +113,6 @@ test("deleting a conversation node removes its suffix and dependent forks", () =
 });
 
 test("rejects cyclic experiment lineage", () => {
-  const state = createExperimentState({ branches: [
-    { id: "a", parentBranchId: "b" },
-    { id: "b", parentBranchId: "a" }
-  ] });
+  const state = createExperimentState({ branches: [{ id: "a", parentBranchId: "b" }, { id: "b", parentBranchId: "a" }] });
   assert.throws(() => getExperimentLineage(state, "a"), /Cycle détecté/);
 });
