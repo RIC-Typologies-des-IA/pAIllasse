@@ -35,7 +35,7 @@ function deepFreeze(value) {
 
 export function validateProductConfiguration(input) {
   requireObject(input, "La configuration produit");
-  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "workflow", "collaboration"], "La configuration produit");
+  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "prompts", "workflow", "collaboration"], "La configuration produit");
   if (input.schemaVersion !== PRODUCT_SCHEMA_VERSION) {
     throw new Error("Version de schéma produit non prise en charge : " + input.schemaVersion);
   }
@@ -151,6 +151,32 @@ export function validateProductConfiguration(input) {
     }
   }
 
+  if (input.prompts !== undefined) {
+    requireObject(input.prompts, "prompts");
+    rejectUnknownKeys(input.prompts, ["defaultId", "items"], "prompts");
+    if (!Array.isArray(input.prompts.items) || input.prompts.items.length === 0) throw new TypeError("prompts.items doit être un tableau non vide.");
+    const promptIds = new Set();
+    for (const prompt of input.prompts.items) {
+      requireObject(prompt, "prompts.items[]");
+      rejectUnknownKeys(prompt, ["id", "name", "description", "kind", "task", "content", "resourceUrl"], "prompts.items[]");
+      requireString(prompt.id, "prompts.items[].id", { min: 1, max: 120 });
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(prompt.id)) throw new Error("Identifiant de prompt invalide : " + prompt.id);
+      if (promptIds.has(prompt.id)) throw new Error("Identifiant de prompt dupliqué : " + prompt.id);
+      promptIds.add(prompt.id);
+      requireString(prompt.name, "prompts.items[].name", { min: 1, max: 160 });
+      if (prompt.description !== undefined) requireString(prompt.description, "prompts.items[].description", { max: 1000 });
+      if (prompt.kind !== "builtin") throw new Error("Les prompts du descripteur doivent être de type builtin.");
+      if (prompt.task !== undefined && !["llm", "scoring"].includes(prompt.task)) throw new Error("Tâche de prompt inconnue : " + prompt.task);
+      if (prompt.content !== undefined) requireString(prompt.content, "prompts.items[].content", { min: 1, max: 50000 });
+      if (prompt.resourceUrl !== undefined) requireString(prompt.resourceUrl, "prompts.items[].resourceUrl", { min: 1, max: 2048 });
+      if (prompt.content === undefined && prompt.resourceUrl === undefined) throw new Error("Un prompt doit fournir content ou resourceUrl : " + prompt.id);
+    }
+    if (input.prompts.defaultId !== undefined) {
+      requireString(input.prompts.defaultId, "prompts.defaultId", { min: 1, max: 120 });
+      if (!promptIds.has(input.prompts.defaultId)) throw new Error("prompts.defaultId ne référence aucun prompt.");
+    }
+  }
+
   for (const key of ["workflow", "collaboration"]) {
     if (input[key] !== undefined) requireObject(input[key], key);
   }
@@ -162,7 +188,8 @@ export function resolveProductResourceUrl(reference, descriptorUrl, { allowedOri
   requireString(reference, "Référence de ressource", { min: 1, max: 2048 });
   const base = new URL(descriptorUrl);
   const target = new URL(reference, base);
-  if (!["https:", "http:"].includes(target.protocol) || target.username || target.password) {
+  const localTarget = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  if (!["https:", "http:"].includes(target.protocol) || (target.protocol !== "https:" && !localTarget) || target.username || target.password) {
     throw new Error("URL de ressource produit non autorisée.");
   }
   if (target.origin !== base.origin && !allowedOrigins.includes(target.origin)) {
@@ -183,6 +210,49 @@ function parseResponse(response, sourceUrl) {
   });
 }
 
+async function loadProductPromptResources(configuration, descriptorUrl, { fetchImpl, cacheStorage, allowedOrigins }) {
+  if (!configuration.prompts?.items?.length) return configuration;
+  const items = [];
+  for (const prompt of configuration.prompts.items) {
+    if (prompt.content !== undefined || !prompt.resourceUrl) {
+      items.push(prompt);
+      continue;
+    }
+    const resourceUrl = resolveProductResourceUrl(prompt.resourceUrl, descriptorUrl, { allowedOrigins });
+    let response;
+    try {
+      response = await fetchImpl(resourceUrl.href, { method: "GET", credentials: "omit", cache: "no-store" });
+      if (!response.ok) response = null;
+    } catch {
+      response = null;
+    }
+    if (!response && cacheStorage?.open) {
+      try {
+        const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
+        response = await cache.match(resourceUrl.href);
+      } catch {
+        response = null;
+      }
+    }
+    if (!response) throw new Error("Ressource de prompt inaccessible et absente du cache : " + resourceUrl.href);
+    const cachedResponse = response.clone?.();
+    const text = await response.text();
+    if (text.length > 50000) throw new Error("Le prompt dépasse la taille maximale autorisée : " + prompt.id);
+    if (cachedResponse && cacheStorage?.open) {
+      try {
+        const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
+        await cache.put(resourceUrl.href, cachedResponse);
+      } catch {
+        // Le cache des ressources reste une optimisation hors ligne.
+      }
+    }
+    items.push({ ...prompt, content: text });
+  }
+  const resolved = structuredClone(configuration);
+  resolved.prompts.items = items;
+  return deepFreeze(resolved);
+}
+
 async function readCachedConfiguration(cacheStorage, url) {
   if (!cacheStorage?.open) return null;
   const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
@@ -200,7 +270,8 @@ export async function loadProductConfiguration(reference, {
   if (typeof fetchImpl !== "function") throw new Error("Aucun fournisseur fetch disponible.");
   const url = new URL(reference, baseUrl);
   const base = new URL(baseUrl);
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
+  const localDescriptor = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (!["https:", "http:"].includes(url.protocol) || (url.protocol !== "https:" && !localDescriptor) || url.username || url.password) {
     throw new Error("URL de configuration produit non autorisée.");
   }
   if (url.origin !== base.origin && !allowedOrigins.includes(url.origin)) {
@@ -212,12 +283,13 @@ export async function loadProductConfiguration(reference, {
     response = await fetchImpl(url.href, { method: "GET", credentials: "omit", cache: "no-store" });
   } catch (error) {
     const cached = await readCachedConfiguration(cacheStorage, url);
-    if (cached) return cached;
+    if (cached) return loadProductPromptResources(cached, url.href, { fetchImpl, cacheStorage, allowedOrigins });
     throw new Error("Configuration produit inaccessible et absente du cache : " + (error?.message || String(error)));
   }
   if (!response.ok) throw new Error("Chargement de la configuration produit impossible (" + response.status + ").");
   const cachedResponse = response.clone?.();
-  const configuration = await parseResponse(response, url.href);
+  const parsedConfiguration = await parseResponse(response, url.href);
+  const configuration = await loadProductPromptResources(parsedConfiguration, url.href, { fetchImpl, cacheStorage, allowedOrigins });
   if (cachedResponse && cacheStorage?.open) {
     try {
       const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);

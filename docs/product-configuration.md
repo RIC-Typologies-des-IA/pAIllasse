@@ -59,6 +59,12 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
     "criteria": [],
     "mode": "multilabel"
   },
+  "prompts": {
+    "defaultId": "system",
+    "items": [
+      { "id": "system", "name": "Prompt système", "kind": "builtin", "task": "llm", "resourceUrl": "./prompts/system.md" }
+    ]
+  },
   "workflow": {
     "default": "./workflows/default.json"
   },
@@ -79,6 +85,7 @@ Cet exemple illustre les responsabilités. Le schéma JSON v1 formalise les cham
 - `capabilities` ne peut activer que des capacités présentes dans le registre du socle.
 - `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur. Les tâches génériques sont `llm`, `transcription` et `scoring`.
 - `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.
+- `prompts.items` déclare les prompts fournis en lecture seule par le produit ; les prompts personnels restent dans l'espace de travail.
 - `workflow.default` référence un workflow validé par le moteur générique.
 - `collaboration.policy` référence une politique déclarative de rôles et d'opérations. Le moteur d'autorisation reste dans pAIllasse.
 - Une configuration inconnue ou invalide doit produire une erreur explicite. Le socle ne doit pas démarrer silencieusement avec une configuration partielle.
@@ -89,7 +96,7 @@ Une configuration produit est une entrée externe. Le chargeur valide les types,
 
 Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni code exécutable. Les secrets restent dans le coffre local ou dans le fournisseur de secrets de l'organisation.
 
-`resolveProductResourceUrl` fournit le contrôle d'origine pour les futures ressources du produit. Le chargeur actuel met en cache le descripteur validé. Le chargement des documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
+`resolveProductResourceUrl` contrôle l'origine des ressources. Le chargeur récupère et met en cache les prompts référencés par `resourceUrl`. Le chargement des autres documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
 
 ## Compatibilité
 

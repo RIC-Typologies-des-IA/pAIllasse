@@ -23,7 +23,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 
 Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assistant-ICARE se fera par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
-Lire [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md), le [contrat d'inférence générique](docs/inference-contract.md), le [contrat d'expérimentation et de workflow](docs/experiment-workflow-contract.md), le [contrat de stockage](docs/storage-contract.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
+Lire [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md), le [contrat d'inférence générique](docs/inference-contract.md), le [contrat d'expérimentation et de workflow](docs/experiment-workflow-contract.md), le [contrat d'espace de travail, de prompts et d'annotations](docs/workspace-contract.md), le [contrat de stockage](docs/storage-contract.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
 
 Les données historiques sont copiées vers le stockage pAIllasse sans modifier ni supprimer la base source. La reprise ICARE est déclenchée uniquement pour le produit ICARE ; l'import de sauvegardes inter-origines reste à implémenter.
 

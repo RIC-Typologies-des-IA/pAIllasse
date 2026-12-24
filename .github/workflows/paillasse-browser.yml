@@ -37,6 +37,8 @@ jobs:
         run: "! grep -R -n ICARE browser/src/inference"
       - name: Enforce product-independent experiment and workflow engines
         run: "! grep -R -n ICARE browser/src/experiments browser/src/workflows"
+      - name: Enforce product-independent workspace and annotation engines
+        run: "! grep -R -n ICARE browser/src/workspace/engine.js browser/src/documents/text-anchors.js"
       - name: Check PWA shell assets
         run: |
           node browser/scripts/check-pwa-assets.mjs

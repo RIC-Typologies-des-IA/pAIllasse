@@ -92,6 +92,56 @@ test("validates task-specific provider profiles without accepting embedded secre
   assert.throws(() => validateProductConfiguration(querySecret), /Endpoint de profil non autorisé/);
 });
 
+test("validates product-provided prompt presets and default selection", () => {
+  const valid = product();
+  valid.prompts = {
+    defaultId: "system",
+    items: [{ id: "system", name: "Prompt système", kind: "builtin", task: "llm", content: "Instructions." }]
+  };
+  assert.equal(validateProductConfiguration(valid).prompts.defaultId, "system");
+
+  const missingContent = product();
+  missingContent.prompts = { items: [{ id: "empty", name: "Vide", kind: "builtin" }] };
+  assert.throws(() => validateProductConfiguration(missingContent), /content ou resourceUrl/);
+
+  const invalidDefault = product();
+  invalidDefault.prompts = { defaultId: "missing", items: [{ id: "system", name: "Prompt", kind: "builtin", content: "x" }] };
+  assert.throws(() => validateProductConfiguration(invalidDefault), /defaultId/);
+});
+
+test("loads product prompt resources relative to the descriptor URL", async () => {
+  const descriptor = product();
+  descriptor.prompts = {
+    defaultId: "system",
+    items: [{ id: "system", name: "Prompt système", kind: "builtin", task: "llm", resourceUrl: "./prompts/system.md" }]
+  };
+  const calls = [];
+  const loaded = await loadProductConfiguration("./product.json", {
+    baseUrl: "https://app.example/products/lab/index.html",
+    cacheStorage: null,
+    fetchImpl: async url => {
+      calls.push(url);
+      if (url.endsWith("/product.json")) return new Response(JSON.stringify(descriptor), { status: 200 });
+      if (url.endsWith("/prompts/system.md")) return new Response("Instructions du produit.", { status: 200 });
+      return new Response("not found", { status: 404 });
+    }
+  });
+  assert.equal(loaded.prompts.items[0].content, "Instructions du produit.");
+  assert.deepEqual(calls, [
+    "https://app.example/products/lab/product.json",
+    "https://app.example/products/lab/prompts/system.md"
+  ]);
+});
+
+test("rejects insecure remote product descriptor and prompt resource URLs", async () => {
+  await assert.rejects(() => loadProductConfiguration("http://remote.example/product.json", {
+    baseUrl: "https://app.example/index.html",
+    cacheStorage: null,
+    fetchImpl: async () => new Response("{}", { status: 200 })
+  }), /URL de configuration produit non autorisée/);
+  assert.throws(() => resolveProductResourceUrl("http://remote.example/prompt.md", "https://app.example/product.json"), /URL de ressource produit non autorisée/);
+});
+
 test("rejects unknown descriptor properties", () => {
   const invalid = product();
   invalid.identity.unapprovedScript = "window.alert(1)";
