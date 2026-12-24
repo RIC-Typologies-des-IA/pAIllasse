@@ -200,12 +200,15 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
     return !dirty || window.confirm("Des modifications du document ne sont pas enregistrées. Les abandonner ?");
   }
 
-  title.addEventListener("input", () => {
-    if (!current) return;
+  function syncTitle() {
+    if (!current || current.title === title.value) return;
     current = { ...current, title: title.value };
     dirty = true;
     setStatus("Modifications non enregistrées.");
-  });
+  }
+
+  title.addEventListener("input", syncTitle);
+  title.addEventListener("change", syncTitle);
 
   select.addEventListener("change", async () => {
     if (!select.value) return;
@@ -233,7 +236,9 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   });
 
   saveButton.addEventListener("click", async () => {
-    if (!writable || !current || !dirty) return;
+    if (!writable || !current) return;
+    syncTitle();
+    if (!dirty) return;
     try {
       const saved = await savePersonalBlockDocument(database, current, { expectedRevision: storageRevision });
       current = saved.document;
