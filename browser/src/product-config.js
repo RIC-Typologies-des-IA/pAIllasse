@@ -104,7 +104,7 @@ export function validateProductConfiguration(input) {
       requireString(profile.baseUrl, "inference.profiles[].baseUrl", { min: 1, max: 2048 });
       const endpoint = new URL(profile.baseUrl);
       const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
-      if (!["https:", "http:"].includes(endpoint.protocol) || (endpoint.protocol !== "https:" && !loopback) || endpoint.username || endpoint.password) {
+      if (!["https:", "http:"].includes(endpoint.protocol) || (endpoint.protocol !== "https:" && !loopback) || endpoint.username || endpoint.password || endpoint.search || endpoint.hash) {
         throw new Error("Endpoint de profil non autorisé : " + profile.id);
       }
       if (profile.model !== undefined) requireString(profile.model, "inference.profiles[].model", { max: 256 });
