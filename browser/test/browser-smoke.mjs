@@ -1,0 +1,123 @@
+import { createServer } from "node:http";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { chromium } from "playwright";
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist");
+const mime = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
+  ".webmanifest": "application/manifest+json", ".png": "image/png", ".svg": "image/svg+xml"
+};
+const server = createServer(async (request, response) => {
+  try {
+    const url = new URL(request.url, "http://127.0.0.1");
+    const target = path.resolve(root, "." + decodeURIComponent(url.pathname));
+    if (target !== root && !target.startsWith(root + path.sep)) {
+      response.writeHead(403).end();
+      return;
+    }
+    const info = await stat(target);
+    const file = info.isDirectory() ? path.join(target, "index.html") : target;
+    response.writeHead(200, { "content-type": mime[path.extname(file)] || "application/octet-stream" });
+    response.end(await readFile(file));
+  } catch {
+    response.writeHead(404).end("Not found");
+  }
+});
+
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+const address = server.address();
+const origin = "http://127.0.0.1:" + address.port;
+let completionBody = null;
+let sawAuthorization = false;
+const browser = await chromium.launch({ headless: true });
+try {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.route("http://127.0.0.1:11434/**", async route => {
+    const request = route.request();
+    const headers = {
+      "access-control-allow-origin": "*",
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type",
+      "access-control-max-age": "600"
+    };
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    if (request.url().endsWith("/v1/models")) {
+      await route.fulfill({
+        status: 200, headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ data: [{
+          id: "qwen-test", name: "Qwen Test", type: "llm",
+          supported_parameters: ["tools"], architecture: { input_modalities: ["text"] }
+        }] })
+      });
+      return;
+    }
+    if (request.url().endsWith("/v1/chat/completions")) {
+      completionBody = request.postDataJSON();
+      sawAuthorization = request.headers().authorization === "Bearer local-test-secret";
+      await route.fulfill({
+        status: 200, headers: { ...headers, "content-type": "application/json" },
+        body: JSON.stringify({ choices: [{ message: { role: "assistant", content: "Bonjour depuis le modèle local." } }] })
+      });
+      return;
+    }
+    await route.fulfill({ status: 404, headers, body: "{}" });
+  });
+
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Moteurs", exact: true }).click();
+  const dialog = page.locator("dialog.provider-dialog");
+  await dialog.locator("select").nth(0).selectOption("ollama");
+  await dialog.locator('input[type="password"]').fill("local-test-secret");
+  await dialog.getByRole("button", { name: "Découvrir les modèles" }).click();
+  await dialog.locator("select").nth(1).waitFor({ state: "visible" });
+  await dialog.locator("select").nth(1).selectOption("qwen-test");
+  if (!(await dialog.locator(".capability-summary").textContent()).includes("tools: supported")) {
+    throw new Error("Les capacités explicites du catalogue n'ont pas été affichées.");
+  }
+  await dialog.getByRole("button", { name: "Enregistrer le moteur" }).click();
+  await page.getByRole("button", { name: "+ Nouvelle" }).click();
+  await page.locator(".chat-input").fill("Bonjour");
+  await page.getByRole("button", { name: "Envoyer" }).click();
+  await page.getByText("Bonjour depuis le modèle local.", { exact: true }).waitFor({ timeout: 10000 });
+
+  if (!completionBody) throw new Error("Aucun appel de complétion n'a été reçu.");
+  if (!sawAuthorization) throw new Error("Le secret chiffré n'a pas été restitué au fournisseur.");
+  const userMessages = completionBody.messages.filter(message => message.role === "user");
+  if (userMessages.length !== 1 || userMessages[0].content !== "Bonjour") {
+    throw new Error("Le contexte envoyé au fournisseur contient un message utilisateur dupliqué.");
+  }
+
+  const storedSettings = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => resolve(JSON.stringify(request.result));
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  });
+  if (storedSettings.includes("local-test-secret")) {
+    throw new Error("La clé API est présente en clair dans IndexedDB.");
+  }
+
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByText("Bonjour depuis le modèle local.", { exact: true }).waitFor({ timeout: 10000 });
+  await page.getByText("Bonjour", { exact: true }).first().waitFor();
+  console.log("Browser smoke passed: provider discovery, encrypted credential, chat completion and local history.");
+  await context.close();
+} finally {
+  await browser.close();
+  await new Promise(resolve => server.close(resolve));
+}
