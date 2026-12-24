@@ -57,7 +57,7 @@ Les documents, commentaires et contenus métier passent par les WebRTC DataChann
 
 La capacité reste désactivée dans `public/product.json` tant que les éléments suivants ne sont pas terminés :
 
-- création, lecture, renouvellement, expiration et révocation des liens d'invitation ;
+- interface de création/lecture des liens d'invitation, affichage de leur expiration et révocation explicite des liens actifs. Les primitives de création, de parsing et de renouvellement par rotation du secret sont déjà présentes. Le jeton est un bearer token encodé en base64url, non une signature : il doit être traité comme un secret ; son fragment URL n'est pas envoyé dans la requête HTTP ;
 - export, sauvegarde et restauration des identités pour éviter une dépendance à un seul profil navigateur ;
 - propagation fiable des grants et révocations aux répliques hors ligne ; une révocation locale n'est effective chez les autres pairs qu'après sa réception ;
 - interopérabilité avec des relais Nostr publics et connexions entre réseaux différents ;

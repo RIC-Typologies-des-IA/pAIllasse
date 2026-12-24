@@ -24,7 +24,7 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 - Stockage IndexedDB namespacé par produit et coffre de credentials AES-GCM.
 - Validation de configuration, schéma JSON et précache des ressources produit.
 
-Le moteur et le contrôle d'accès collaboratifs sont intégrés, mais `capabilities.collaboration` reste désactivée dans le produit par défaut. Le parcours d'invitation, la récupération multi-appareil des identités, la propagation des révocations et la validation sur des relais/STUN/TURN publics restent à finaliser avant activation.
+Le moteur et le contrôle d'accès collaboratifs sont intégrés, mais `capabilities.collaboration` reste désactivée dans le produit par défaut. Les primitives de liens d'invitation sont présentes, mais leur interface, la récupération multi-appareil des identités, la propagation des révocations et la validation sur des relais/STUN/TURN publics restent à finaliser avant activation.
 
 ## Hors du socle
 

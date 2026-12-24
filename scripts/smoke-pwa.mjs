@@ -179,7 +179,9 @@ try {
 
   const collaborationSmoke = await page.evaluate(async () => {
     const {
-      Y, createPeerSyncHub, createNostrSignalingSession, createWebRtcMesh
+      Y, createPeerSyncHub, createNostrSignalingSession, createWebRtcMesh,
+      createInvitation, parseInvitationToken, createProjectIdentity, createLocalParticipantIdentity,
+      createSessionIdentityProof, issueAccessGrant, saveAccessGrant, createProjectAccessPolicy
     } = await import("./collaboration.js");
     const network = {
       subscriptions: [],
@@ -208,21 +210,65 @@ try {
       publish: (...args) => network.publish(...args),
       destroy() {}
     });
-    const inviteSecret = crypto.getRandomValues(new Uint8Array(32));
+    const projectId = "pAIllasse-browser-smoke";
+    const relays = ["wss://relay-smoke.invalid"];
+    const invitation = createInvitation({ projectId, relays, lifetimeSeconds: 3600 });
+    const parsedInvitation = parseInvitationToken(invitation.token);
+    const openSmokeDatabase = name => new Promise((resolve, reject) => {
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () => {
+        const db = request.result;
+        const settings = db.createObjectStore("settings", { keyPath: "id" });
+        settings.createIndex("projectId", "projectId", { unique: false });
+        const operations = db.createObjectStore("operations", { keyPath: "opId" });
+        operations.createIndex("projectId", "projectId", { unique: false });
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const deleteSmokeDatabase = name => new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = () => resolve();
+      request.onerror = () => reject(request.error);
+    });
+    const ownerDatabaseName = "paillasse-collaboration-smoke-owner";
+    const memberDatabaseName = "paillasse-collaboration-smoke-member";
+    const ownerDatabase = await openSmokeDatabase(ownerDatabaseName);
+    const memberDatabase = await openSmokeDatabase(memberDatabaseName);
+    const ownerIdentity = await createProjectIdentity(ownerDatabase, projectId);
+    const memberIdentity = await createLocalParticipantIdentity(memberDatabase);
+    const roles = [
+      { id: "owner", label: "Owner", permissions: ["read", "write", "comment", "invite", "manage_members", "manage_project"] },
+      { id: "editor", label: "Editor", permissions: ["read", "write", "comment"] },
+      { id: "reviewer", label: "Reviewer", permissions: ["read", "comment"] },
+      { id: "viewer", label: "Viewer", permissions: ["read"] }
+    ];
+    const memberGrant = await issueAccessGrant({
+      projectIdentity: ownerIdentity, projectId,
+      subjectPublicKey: memberIdentity.publicKey, roleId: "editor", roles
+    });
+    await saveAccessGrant(ownerDatabase, memberGrant);
+    const ownerAccessPolicy = createProjectAccessPolicy({
+      database: ownerDatabase, projectId, ownerPublicKey: ownerIdentity.publicKey, roles
+    });
+    const memberAccessPolicy = createProjectAccessPolicy({
+      database: memberDatabase, projectId, ownerPublicKey: ownerIdentity.publicKey, roles
+    });
+    const inviteSecret = parsedInvitation.secret;
     const signalingMessagesA = [], signalingMessagesB = [], nostrErrors = [];
     const meshStatesA = [], meshStatesB = [], meshErrorsA = [], meshErrorsB = [];
     const dataChannelsA = [], dataChannelsB = [];
     const [signalingA, signalingB] = await Promise.all([
       createNostrSignalingSession({
-        relays: ["wss://relay-smoke.invalid"],
-        projectId: "pAIllasse-browser-smoke",
+        relays: parsedInvitation.relays,
+        projectId: parsedInvitation.projectId,
         inviteSecret,
         pool: createPool(),
         onError: error => nostrErrors.push(String(error?.message || error))
       }),
       createNostrSignalingSession({
-        relays: ["wss://relay-smoke.invalid"],
-        projectId: "pAIllasse-browser-smoke",
+        relays: parsedInvitation.relays,
+        projectId: parsedInvitation.projectId,
         inviteSecret,
         pool: createPool(),
         onError: error => nostrErrors.push(String(error?.message || error))
@@ -250,7 +296,13 @@ try {
     const meshA = createWebRtcMesh({
       signaling: signalingA,
       iceServers: [],
-      authorizePeer: allowPeer,
+      projectId,
+      identityProofProvider: context => createSessionIdentityProof({
+        identity: ownerIdentity, projectId: context.projectId,
+        sessionPublicKey: context.sessionPublicKey,
+        signalingSessionId: context.signalingSessionId
+      }),
+      authorizePeer: ownerAccessPolicy,
       onPeerState: state => meshStatesA.push(state),
       onError: error => meshErrorsA.push(String(error?.message || error)),
       onDataChannel: async ({ peerId, channel }) => {
@@ -264,7 +316,14 @@ try {
     const meshB = createWebRtcMesh({
       signaling: signalingB,
       iceServers: [],
-      authorizePeer: allowPeer,
+      projectId,
+      identityProofProvider: context => createSessionIdentityProof({
+        identity: memberIdentity, projectId: context.projectId,
+        sessionPublicKey: context.sessionPublicKey,
+        signalingSessionId: context.signalingSessionId
+      }),
+      accessGrant: memberGrant,
+      authorizePeer: memberAccessPolicy,
       onPeerState: state => meshStatesB.push(state),
       onError: error => meshErrorsB.push(String(error?.message || error)),
       onDataChannel: async ({ peerId, channel }) => {
@@ -304,10 +363,14 @@ try {
         const right = docB.getText("content").toString();
         return left === right && left.includes("alpha") && left.includes("beta");
       });
+      const ownerAuthorization = meshStatesA.find(state => state.state === "authorized")?.authorization;
+      const memberAuthorization = meshStatesB.find(state => state.state === "authorized")?.authorization;
       return {
         connected: meshA.connectedPeerIds.length === 1 && meshB.connectedPeerIds.length === 1,
         converged: docA.getText("content").toString() === docB.getText("content").toString(),
-        content: docA.getText("content").toString()
+        content: docA.getText("content").toString(),
+        ownerSideRole: ownerAuthorization?.roleId,
+        memberSideRole: memberAuthorization?.roleId
       };
     } finally {
       meshA.close();
@@ -318,12 +381,18 @@ try {
       signalingB.close();
       docA.destroy();
       docB.destroy();
+      ownerDatabase.close();
+      memberDatabase.close();
+      await deleteSmokeDatabase(ownerDatabaseName);
+      await deleteSmokeDatabase(memberDatabaseName);
     }
   });
   assert.equal(collaborationSmoke.connected, true);
   assert.equal(collaborationSmoke.converged, true);
   assert.ok(collaborationSmoke.content.includes("alpha"));
   assert.ok(collaborationSmoke.content.includes("beta"));
+  assert.equal(collaborationSmoke.ownerSideRole, "editor");
+  assert.equal(collaborationSmoke.memberSideRole, "owner");
 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload({ waitUntil: "networkidle" });
@@ -344,7 +413,7 @@ try {
   });
 
   assert.deepEqual(pageErrors, []);
-  console.log("PWA browser smoke passed: product documents and local variants, prompt profiles, inference routing, encrypted credentials, Yjs convergence over a real WebRTC DataChannel, persistence and offline reload.");
+  console.log("PWA browser smoke passed: product documents, prompt profiles, inference routing, encrypted credentials, invitation token parsing, durable identity proofs, owner-signed role grants, WebRTC DataChannel and Yjs convergence, persistence and offline reload.");
 } finally {
   await browser?.close();
   await new Promise(resolveClose => server.close(resolveClose));
