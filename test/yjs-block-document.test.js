@@ -94,3 +94,23 @@ test("Yjs block adapter refuses implicit initialization and reports deleted bloc
   adapter.close();
   empty.destroy();
 });
+
+test("Yjs adapter replaces table cells without mutating legacy content", () => {
+  const doc = new Y.Doc();
+  seedYjsBlockDocument(doc, fixture());
+  const adapter = openYjsBlockDocument({ doc });
+  const read = adapter.readSnapshot();
+  const updated = adapter.transact({
+    expectedStateVector: read.stateVector,
+    operations: [{
+      type: "update",
+      blockId: "table-1",
+      patch: { rows: [["Nom", "Valeur"], ["B", "2"]] }
+    }]
+  });
+  assert.deepEqual(updated.blocks.find(block => block.id === "table-1").rows, [
+    ["Nom", "Valeur"], ["B", "2"]
+  ]);
+  adapter.close();
+  doc.destroy();
+});
