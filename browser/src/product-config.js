@@ -2,7 +2,7 @@ export const PRODUCT_SCHEMA_VERSION = 1;
 export const PRODUCT_CACHE_NAME = "paillasse-products-v1";
 
 const PRODUCT_ID = /^[a-z0-9]+(?:[.-][a-z0-9]+)*$/;
-const SEMVER = /^\\d+\\.\\d+\\.\\d+(?:[+-][0-9A-Za-z.-]+)?$/;
+const SEMVER = /^\d+\.\d+\.\d+(?:[+-][0-9A-Za-z.-]+)?$/;
 const INFERENCE_CAPABILITIES = new Set(["llm", "transcription", "scoring"]);
 const SCORING_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
