@@ -3,7 +3,7 @@ import { loadProductPrompts } from "./src/prompts/product-prompts.js";
 import {
   createPromptLibraryState, getPromptContent, selectPrompt, updatePromptContent,
   createPersonalPrompt, renamePersonalPrompt, deletePersonalPrompt,
-  createPromptProfile, switchPromptProfile
+  createPromptProfile, switchPromptProfile, comparePromptProfiles
 } from "./src/prompts/library.js";
 import {
   openProductDatabase, closeProductDatabase, get, put
@@ -77,6 +77,22 @@ function renderPromptEditor() {
     option.textContent = profile.name;
     profileSelect.append(option);
   }
+  for (const selectId of ["compare-profile-left", "compare-profile-right"]) {
+    const select = byId(selectId);
+    const previous = select.value;
+    select.replaceChildren();
+    for (const profile of promptState.profiles) {
+      const option = document.createElement("option");
+      option.value = profile.id;
+      option.textContent = profile.name;
+      select.append(option);
+    }
+    select.value = promptState.profiles.some(profile => profile.id === previous)
+      ? previous
+      : (selectId.endsWith("left") ? promptState.profiles[0]?.id : promptState.activeProfileId);
+    select.disabled = promptState.profiles.length < 2 || !storageAvailable;
+  }
+  byId("compare-profiles").disabled = promptState.profiles.length < 2;
 
   const prompt = currentPrompt();
   promptSelect.value = prompt?.id || "";
@@ -217,6 +233,46 @@ function bindPromptEvents() {
       await saveAndReport("Prompt renommé.");
       renderPromptEditor();
     } catch (error) { setPromptStatus(error.message, true); }
+  });
+
+  byId("compare-profiles").addEventListener("click", () => {
+    const output = byId("profile-comparison");
+    output.replaceChildren();
+    try {
+      const changes = comparePromptProfiles(
+        promptState,
+        byId("compare-profile-left").value,
+        byId("compare-profile-right").value
+      );
+      if (!changes.length) {
+        const message = document.createElement("p");
+        message.textContent = "Aucune différence entre ces deux profils.";
+        output.append(message);
+        return;
+      }
+      for (const change of changes) {
+        const article = document.createElement("article");
+        const title = document.createElement("h3");
+        title.textContent = change.name;
+        const columns = document.createElement("div");
+        columns.className = "comparison-columns";
+        for (const [label, value] of [["Référence", change.left], ["Variante", change.right]]) {
+          const section = document.createElement("section");
+          const heading = document.createElement("h4");
+          heading.textContent = label;
+          const pre = document.createElement("pre");
+          pre.textContent = value;
+          section.append(heading, pre);
+          columns.append(section);
+        }
+        article.append(title, columns);
+        output.append(article);
+      }
+    } catch (error) {
+      const message = document.createElement("p");
+      message.textContent = error.message;
+      output.append(message);
+    }
   });
 
   byId("delete-prompt").addEventListener("click", async () => {
