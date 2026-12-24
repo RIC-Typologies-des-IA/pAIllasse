@@ -99,6 +99,7 @@ try {
   await page.locator("#document-editor").fill("Variante locale du guide pour le smoke test.");
   await page.locator("#save-document").click();
   await page.waitForFunction(() => document.querySelector("#document-status")?.textContent.includes("Variante locale enregistrée"));
+  await page.waitForFunction(() => document.querySelector("#block-document-status")?.textContent.includes("Aucun document personnel"));
 
   await page.locator("#block-document-new").click();
   await page.locator("#block-document-title").fill("Compte rendu de test");
@@ -255,7 +256,8 @@ try {
   await page.reload({ waitUntil: "networkidle" });
   await page.locator("#documents-nav").click();
   await page.waitForFunction(() => document.querySelector("#document-editor")?.value.includes("Variante locale du guide"));
-  await page.waitForTimeout(1000);
+  await page.waitForFunction(() => document.querySelector("#block-document-status")?.textContent.includes("Document personnel chargé") ||
+    document.querySelector("#block-document-status")?.classList.contains("error"));
   const personalDocumentDebug = await page.evaluate(async () => {
     const request = indexedDB.open("paillasse-paillasse");
     const db = await new Promise((resolve, reject) => {
