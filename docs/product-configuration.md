@@ -1,6 +1,6 @@
 # Contrat de configuration des produits
 
-Statut : proposition de contrat v1. Le schéma machine-readable et le chargeur ne sont pas encore implémentés.
+Statut : contrat v1 implémenté dans `browser/product.schema.json` et `browser/src/product-config.js`. Les profils d'inférence et leurs références de credentials sont validés avant le démarrage.
 
 ## Rôle
 
@@ -68,7 +68,7 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
 }
 ```
 
-Cet exemple illustre les responsabilités. Les champs obligatoires, facultatifs, leurs types et leurs règles seront formalisés dans un JSON Schema avant le premier chargement en production.
+Cet exemple illustre les responsabilités. Le schéma JSON v1 formalise les champs et les types ; le chargeur applique également des contrôles de sécurité sur les endpoints et les références de credentials.
 
 ## Règles du contrat
 
