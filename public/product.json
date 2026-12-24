@@ -11,13 +11,17 @@
     "workspaceTitle": "Espace d'expérimentation",
     "laboratoryTitle": "Laboratoire IA du RIC"
   },
-  "capabilities": {},
+  "capabilities": {
+    "promptLibrary": true
+  },
   "inference": {
     "tasks": []
   },
   "scoringProfiles": [],
   "workflows": [],
-  "resources": {},
+  "resources": {
+    "systemPrompt": "resources/system-prompt.md"
+  },
   "storage": {
     "productId": "paillasse",
     "legacySources": []
@@ -25,5 +29,13 @@
   "compatibility": {
     "runtime": ">=0.1.0 <1.0.0"
   },
-  "prompts": []
+  "prompts": [
+    {
+      "id": "assistant-system",
+      "name": "Prompt système",
+      "kind": "system",
+      "resource": "resources/system-prompt.md",
+      "description": "Consignes générales de l'assistant expérimental."
+    }
+  ]
 }
