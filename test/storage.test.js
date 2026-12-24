@@ -76,6 +76,9 @@ test("opens an existing database without creating a missing legacy database", { 
   closeProductDatabase(created);
   const existing = await openExistingDatabaseReadOnly({ name });
   assert.equal(existing.name, name);
+  assert.equal(existing.hasStore("projects"), true);
+  assert.equal((await existing.getAll("projects")).length, 0);
+  assert.equal(typeof existing.transaction, "undefined");
   closeProductDatabase(existing);
   const missingName = "missing-" + globalThis.crypto.randomUUID();
   assert.equal(await openExistingDatabaseReadOnly({ name: missingName }), null);
