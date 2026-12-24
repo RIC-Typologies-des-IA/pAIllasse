@@ -232,7 +232,9 @@ try {
       type: message.type, from: message.from, to: message.to,
       connectionId: message.payload?.connectionId,
       descriptionType: message.payload?.description?.type,
-      sdpLength: message.payload?.description?.sdp?.length
+      sdpLength: message.payload?.description?.sdp?.length,
+      sdpHasApplication: message.payload?.description?.sdp?.includes("m=application"),
+      sdpHasSctpPort: message.payload?.description?.sdp?.includes("sctp-port")
     });
     signalingA.subscribe(message => signalingMessagesA.push(summarizeSignal(message)));
     signalingB.subscribe(message => signalingMessagesB.push(summarizeSignal(message)));

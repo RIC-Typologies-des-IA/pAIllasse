@@ -353,7 +353,11 @@ export function createWebRtcMesh({
       if (!sent) throw new Error("Impossible de publier l'offre WebRTC.");
       peer.localDescriptionSent = true;
       await flushLocalCandidates(peer);
-      notify(peer.peerId, "offer-sent", { connectionId: peer.connectionId });
+      notify(peer.peerId, "offer-sent", {
+        connectionId: peer.connectionId,
+        sdpHasApplication: pc.localDescription.sdp.includes("m=application"),
+        sdpHasSctpPort: pc.localDescription.sdp.includes("sctp-port")
+      });
     })().catch(error => {
       report(error, peer.peerId);
       closePeerInternal(peer.peerId, "offer-failed");
@@ -402,7 +406,11 @@ export function createWebRtcMesh({
       const pc = createPeerConnection(peer, "answerer");
       await pc.setRemoteDescription(payload.description);
       peer.remoteDescriptionSet = true;
-      notify(peerId, "remote-description-set", { connectionId: peer.connectionId });
+      notify(peerId, "remote-description-set", {
+        connectionId: peer.connectionId,
+        sdpHasApplication: payload.description.sdp.includes("m=application"),
+        sdpHasSctpPort: payload.description.sdp.includes("sctp-port")
+      });
       await flushRemoteCandidates(peer);
       await peer.dataChannelReady;
       notify(peerId, "datachannel-attached", { connectionId: peer.connectionId });
