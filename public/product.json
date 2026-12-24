@@ -12,10 +12,18 @@
     "laboratoryTitle": "Laboratoire IA du RIC"
   },
   "capabilities": {},
-  "inference": { "tasks": [] },
+  "inference": {
+    "tasks": []
+  },
   "scoringProfiles": [],
   "workflows": [],
   "resources": {},
-  "storage": { "productId": "paillasse", "legacySources": [] },
-  "compatibility": { "runtime": ">=0.1.0 <1.0.0" }
+  "storage": {
+    "productId": "paillasse",
+    "legacySources": []
+  },
+  "compatibility": {
+    "runtime": ">=0.1.0 <1.0.0"
+  },
+  "prompts": []
 }
