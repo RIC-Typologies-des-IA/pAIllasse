@@ -38,6 +38,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   };
 
   function updateDocument(operation) {
+    syncTitle();
     current = applyBlockTransaction(current, {
       expectedRevision: current.revision,
       operations: [operation]
