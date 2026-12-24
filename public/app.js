@@ -87,9 +87,9 @@ function renderPromptEditor() {
       option.textContent = profile.name;
       select.append(option);
     }
-    select.value = promptState.profiles.some(profile => profile.id === previous)
-      ? previous
-      : (selectId.endsWith("left") ? promptState.profiles[0]?.id : promptState.activeProfileId);
+    select.value = selectId.endsWith("right")
+      ? promptState.activeProfileId
+      : (promptState.profiles.some(profile => profile.id === previous) ? previous : promptState.profiles[0]?.id);
     select.disabled = promptState.profiles.length < 2 || !storageAvailable;
   }
   byId("compare-profiles").disabled = promptState.profiles.length < 2;
