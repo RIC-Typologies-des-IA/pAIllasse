@@ -1,0 +1,13 @@
+{
+  "name": "paillasse",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Generic collaborative experimentation PWA for the RIC AI Lab",
+  "scripts": {
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}
