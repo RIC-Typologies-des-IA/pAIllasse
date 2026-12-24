@@ -1,4 +1,4 @@
-import { cp, mkdir, rm } from "node:fs/promises";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -15,4 +15,5 @@ for (const name of [
   await cp(path.join(root, name), path.join(dist, name));
 }
 await cp(path.join(root, "src"), path.join(dist, "src"), { recursive: true });
+await writeFile(path.join(dist, ".nojekyll"), "");
 console.log("GitHub Pages site staged:", dist);
