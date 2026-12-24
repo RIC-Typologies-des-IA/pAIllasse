@@ -1,4 +1,4 @@
-import { add, get, getAll, put, remove } from "./storage/indexeddb.js";
+import { add, get, getAll, put, remove } from "../storage/indexeddb.js";
 
 const KEY_ID = "security:credential-encryption-key:v1";
 const CREDENTIAL_PREFIX = "credential:";
