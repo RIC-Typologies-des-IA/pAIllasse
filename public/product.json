@@ -14,7 +14,8 @@
   "capabilities": {
     "promptLibrary": true,
     "transcription": true,
-    "scoring": true
+    "scoring": true,
+    "documents": true
   },
   "inference": {
     "tasks": [
@@ -76,6 +77,18 @@
       "kind": "system",
       "resource": "resources/system-prompt.md",
       "description": "Consignes générales de l'assistant expérimental."
+    }
+  ],
+  "documents": [
+    {
+      "id": "system-prompt",
+      "title": "Instructions de base",
+      "resource": "resources/system-prompt.md",
+      "format": "markdown",
+      "category": "Comportement",
+      "usage": "Instructions générales fournies au modèle.",
+      "impact": "Influence les réponses générées.",
+      "editable": true
     }
   ]
 }
