@@ -6,6 +6,12 @@ const SEMVER = /^\\d+\\.\\d+\\.\\d+(?:[+-][0-9A-Za-z.-]+)?$/;
 const INFERENCE_CAPABILITIES = new Set(["llm", "transcription", "scoring"]);
 const SCORING_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]*$/;
 
+function rejectUnknownKeys(value, allowed, label) {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) throw new Error(label + " contient une propriété inconnue : " + key);
+  }
+}
+
 function requireObject(value, label) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     throw new TypeError(label + " doit être un objet JSON.");
@@ -27,6 +33,7 @@ function deepFreeze(value) {
 
 export function validateProductConfiguration(input) {
   requireObject(input, "La configuration produit");
+  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "workflow", "collaboration"], "La configuration produit");
   if (input.schemaVersion !== PRODUCT_SCHEMA_VERSION) {
     throw new Error("Version de schéma produit non prise en charge : " + input.schemaVersion);
   }
@@ -36,6 +43,7 @@ export function validateProductConfiguration(input) {
   if (!SEMVER.test(input.version)) throw new Error("Version produit invalide : " + input.version);
 
   requireObject(input.identity, "identity");
+  rejectUnknownKeys(input.identity, ["title", "subtitle", "description", "locale"], "identity");
   requireString(input.identity.title, "identity.title", { min: 1, max: 100 });
   requireString(input.identity.subtitle, "identity.subtitle", { max: 160 });
   requireString(input.identity.description, "identity.description", { max: 500 });
@@ -43,6 +51,7 @@ export function validateProductConfiguration(input) {
 
   const capabilities = input.capabilities;
   requireObject(capabilities, "capabilities");
+  rejectUnknownKeys(capabilities, ["inference", "experiments", "workflows", "collaboration", "annotations"], "capabilities");
   if (!Array.isArray(capabilities.inference)) throw new TypeError("capabilities.inference doit être un tableau.");
   const seenCapabilities = new Set();
   for (const capability of capabilities.inference) {
@@ -56,6 +65,7 @@ export function validateProductConfiguration(input) {
 
   if (input.content !== undefined) {
     requireObject(input.content, "content");
+    rejectUnknownKeys(input.content, ["welcome", "systemPrompt", "documents"], "content");
     if (input.content.welcome !== undefined) requireString(input.content.welcome, "content.welcome", { max: 10000 });
     if (input.content.systemPrompt !== undefined) requireString(input.content.systemPrompt, "content.systemPrompt", { max: 2048 });
     if (input.content.documents !== undefined) {
@@ -63,6 +73,7 @@ export function validateProductConfiguration(input) {
       const ids = new Set();
       for (const document of input.content.documents) {
         requireObject(document, "content.documents[]");
+        rejectUnknownKeys(document, ["id", "title", "url"], "content.documents[]");
         requireString(document.id, "content.documents[].id", { min: 1, max: 100 });
         requireString(document.title, "content.documents[].title", { min: 1, max: 200 });
         requireString(document.url, "content.documents[].url", { min: 1, max: 2048 });
@@ -74,6 +85,7 @@ export function validateProductConfiguration(input) {
 
   if (input.inference !== undefined) {
     requireObject(input.inference, "inference");
+    rejectUnknownKeys(input.inference, ["profiles"], "inference");
     if (input.inference.profiles !== undefined && !Array.isArray(input.inference.profiles)) {
       throw new TypeError("inference.profiles doit être un tableau.");
     }
@@ -81,6 +93,7 @@ export function validateProductConfiguration(input) {
 
   if (input.scoring !== undefined) {
     requireObject(input.scoring, "scoring");
+    rejectUnknownKeys(input.scoring, ["mode", "criteria"], "scoring");
     if (input.scoring.mode !== undefined && !["single-label", "multilabel"].includes(input.scoring.mode)) {
       throw new Error("Mode de scoring inconnu : " + input.scoring.mode);
     }
@@ -89,6 +102,7 @@ export function validateProductConfiguration(input) {
     const ids = new Set();
     for (const criterion of criteria) {
       requireObject(criterion, "scoring.criteria[]");
+      rejectUnknownKeys(criterion, ["id", "label", "instructions", "description"], "scoring.criteria[]");
       requireString(criterion.id, "scoring.criteria[].id", { min: 1, max: 120 });
       if (!SCORING_ID.test(criterion.id)) throw new Error("Identifiant de critère invalide : " + criterion.id);
       requireString(criterion.label, "scoring.criteria[].label", { min: 1, max: 120 });
