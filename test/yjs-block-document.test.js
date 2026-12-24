@@ -114,3 +114,36 @@ test("Yjs adapter replaces table cells without mutating legacy content", () => {
   adapter.close();
   doc.destroy();
 });
+
+test("concurrent block moves converge to a duplicate-free projection", () => {
+  const left = new Y.Doc();
+  seedYjsBlockDocument(left, fixture());
+  const right = new Y.Doc();
+  Y.applyUpdate(right, Y.encodeStateAsUpdate(left));
+  const leftAdapter = openYjsBlockDocument({ doc: left });
+  const rightAdapter = openYjsBlockDocument({ doc: right });
+  const leftRead = leftAdapter.readSnapshot();
+  const rightRead = rightAdapter.readSnapshot();
+
+  leftAdapter.transact({
+    expectedStateVector: leftRead.stateVector,
+    operations: [{ type: "move", blockId: "table-1", index: 0 }]
+  });
+  rightAdapter.transact({
+    expectedStateVector: rightRead.stateVector,
+    operations: [{ type: "move", blockId: "table-1", index: 1 }]
+  });
+  Y.applyUpdate(left, Y.encodeStateAsUpdate(right));
+  Y.applyUpdate(right, Y.encodeStateAsUpdate(left));
+
+  const leftDocument = leftAdapter.readSnapshot().document;
+  const rightDocument = rightAdapter.readSnapshot().document;
+  assert.deepEqual(leftDocument, rightDocument);
+  assert.equal(new Set(leftDocument.blocks.map(block => block.id)).size, leftDocument.blocks.length);
+  assert.equal(leftDocument.blocks.filter(block => block.id === "table-1").length, 1);
+
+  leftAdapter.close();
+  rightAdapter.close();
+  left.destroy();
+  right.destroy();
+});
