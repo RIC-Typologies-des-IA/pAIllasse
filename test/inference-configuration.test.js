@@ -98,6 +98,23 @@ test("rejects route objects with fields from the other route kind", () => {
   assert.ok(validateInferenceConfiguration(config, tasks).errors.some(error => error.includes("champ non pris en charge")));
 });
 
+test("handles malformed persisted provider and gateway records without throwing", () => {
+  assert.deepEqual(createInferenceConfiguration(null), {
+    schemaVersion: 1, providers: [], gateways: [], routes: {}
+  });
+  const config = createInferenceConfiguration({
+    providers: [{ ...provider, enabledTasks: "conversation", models: null }],
+    gateways: [{ ...gateway, enabledTasks: {}, models: null }],
+    routes: {
+      conversation: { kind: "provider", providerId: "local-models" },
+      transcription: { kind: "gateway", gatewayId: "shared-gateway" }
+    }
+  });
+  const result = validateInferenceConfiguration(config, tasks);
+  assert.equal(result.valid, false);
+  assert.ok(result.errors.some(error => error.includes("liste sans doublons")));
+});
+
 test("rejects secrets embedded in provider configuration", () => {
   const config = createInferenceConfiguration({
     providers: [{ ...provider, apiKey: "must-not-be-stored" }]
