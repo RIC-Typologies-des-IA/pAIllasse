@@ -4,7 +4,7 @@ import { getProviderPreset, listProviderPresets } from "../src/inference/provide
 
 test("offers the cloud and local provider presets used by the setup flow", () => {
   assert.deepEqual(listProviderPresets().map(item => item.id), [
-    "openai", "openrouter", "anthropic", "ollama", "lm-studio"
+    "openai", "openrouter", "anthropic", "ollama", "lm-studio", "lemonade"
   ]);
 });
 
@@ -14,6 +14,8 @@ test("keeps the protocol and endpoint explicit for Anthropic and OpenAI-compatib
   assert.equal(getProviderPreset("openrouter").protocol, "openai-compatible");
   assert.equal(getProviderPreset("ollama").baseUrl, "http://127.0.0.1:11434/v1");
   assert.equal(getProviderPreset("lm-studio").baseUrl, "http://127.0.0.1:1234/v1");
+  assert.equal(getProviderPreset("lemonade").protocol, "lemonade");
+  assert.equal(getProviderPreset("lemonade").local, true);
 });
 
 test("returns independent preset values and handles unknown identifiers", () => {
