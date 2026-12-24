@@ -18,6 +18,7 @@
     "esbuild": "0.28.2"
   },
   "dependencies": {
-    "yjs": "13.6.33"
+    "yjs": "13.6.33",
+    "nostr-tools": "2.26.1"
   }
 }

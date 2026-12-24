@@ -8,6 +8,7 @@ Statut : prototype de synchronisation de documents ; pas encore une fonctionnali
 - Une persistance locale append-only dans le magasin générique `operations` de la base produit pAIllasse.
 - Un protocole binaire versionné pour échanger vecteurs d'état et mises à jour.
 - Un hub capable de synchroniser un document sur plusieurs `RTCDataChannel` déjà ouverts.
+- Un rendez-vous Nostr éphémère, avec sujet HMAC opaque, contenu AES-GCM chiffré et événements signés par une clé de session.
 - La diffusion d'une mise à jour reçue vers les autres pairs, sans renvoi à son émetteur.
 - Des tests unitaires avec canaux simulés et un smoke test Chromium qui établit deux vraies connexions WebRTC locales et vérifie la convergence.
 
@@ -45,13 +46,15 @@ Le protocole v1 utilise deux types de trames :
 
 Les trames sont binaires, versionnées et plafonnées à 8 Mio. Un message invalide ferme le canal concerné et remonte une erreur au propriétaire du hub.
 
+Le module Nostr transporte uniquement les messages de signalisation (`hello`, `offer`, `answer`, `ice`, `bye`). Il ne transporte aucun document, opération CRDT ou contenu métier. Le secret d'invitation ouvre le rendez-vous, pas les droits du projet.
+
 ## Ce qui n'est pas encore livré
 
 Cette tranche ne fournit pas encore :
 
 - la négociation des offres/réponses SDP et des candidats ICE ;
-- la découverte et la signalisation Nostr ;
-- les liens d'invitation, leur expiration ou leur révocation ;
+- le gestionnaire qui transforme les messages SDP/ICE en connexions WebRTC négociées ;
+- le format utilisateur des liens d'invitation, leur renouvellement, leur expiration et leur révocation ;
 - le fournisseur d'identité des participants et les politiques métier ; le moteur de transport exige toutefois déjà une décision d'accès explicite et une révocation technique ;
 - la présence, les curseurs, les sélections ou la voix ;
 - les serveurs STUN/TURN de production ;

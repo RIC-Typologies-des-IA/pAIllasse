@@ -20,7 +20,7 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 - Shell PWA configurable, avec bibliothèque de documents produit et variantes locales non destructives, bibliothèque de prompts, profils et comparaison de variantes.
 - Adaptateurs d'inférence LLM et transcription, moteur de workflows et primitives d'expérimentation.
 - Ancres de commentaires et opérations textuelles avec contrôle de version.
-- Prototype de documents Yjs persistés localement et synchronisés par `RTCDataChannel` ; signalisation, invitations et autorisations restent à livrer.
+- Prototype de documents Yjs persistés localement et synchronisés par `RTCDataChannel` ; rendez-vous Nostr éphémère et chiffré, sans activation produit tant que l'identité, les invitations et les grants ne sont pas finalisés.
 - Stockage IndexedDB namespacé par produit et coffre de credentials AES-GCM.
 - Validation de configuration, schéma JSON et précache des ressources produit.
 
@@ -40,6 +40,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 - [Stockage local et reprise non destructive des données](docs/storage-model.md)
 - [Configuration des moteurs d'inférence et scoring générique](docs/inference-configuration.md)
 - [Prototype du runtime de collaboration](docs/collaboration-runtime.md)
+- [ADR 0002 — Rendez-vous Nostr et transport WebRTC](docs/adr/0002-nostr-rendezvous-webrtc.md)
 
 L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
