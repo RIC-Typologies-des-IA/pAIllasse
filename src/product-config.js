@@ -180,6 +180,8 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     }
   }
 
+  if (documents.length && config.capabilities?.documents !== true) errors.push("Les documents produit exigent la capacité documents.");
+
   const workflowValue = config.workflows ?? [];
   const workflows = Array.isArray(workflowValue) ? workflowValue : [];
   if (!Array.isArray(workflowValue)) errors.push("workflows doit être un tableau.");
