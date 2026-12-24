@@ -17,15 +17,22 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      pages_enabled: ${{ steps.pages.outcome == 'success' }}
     steps:
       - name: Configure Git SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
       - name: Checkout
         uses: actions/checkout@v4
       - name: Configure GitHub Pages
+        id: pages
         uses: actions/configure-pages@v5
+        continue-on-error: true
         with:
           enablement: true
+      - name: Explain deployment prerequisite
+        if: steps.pages.outcome != 'success'
+        run: echo "::warning::GitHub Pages is not enabled or is not accessible to GITHUB_TOKEN. Enable Settings > Pages > Build and deployment > Source: GitHub Actions; deployment will retry on the next main push."
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -56,6 +63,7 @@ jobs:
           path: browser/dist
 
   deploy:
+    if: needs.build.outputs.pages_enabled == 'true'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
