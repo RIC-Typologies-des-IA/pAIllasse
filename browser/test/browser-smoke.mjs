@@ -88,6 +88,13 @@ try {
     throw new Error("Les capacités explicites du catalogue n'ont pas été affichées.");
   }
   await dialog.getByRole("button", { name: "Enregistrer le moteur" }).click();
+  await page.getByRole("button", { name: "Prompts", exact: true }).click();
+  const promptDialog = page.locator("dialog.prompt-dialog");
+  await promptDialog.getByRole("button", { name: "+ Nouveau prompt" }).click();
+  await promptDialog.locator('input[type="text"]').nth(0).fill("Prompt de test");
+  await promptDialog.locator('input[type="text"]').nth(1).fill("Vérifie le contexte système.");
+  await promptDialog.locator("textarea").fill("Réponds toujours en français.");
+  await promptDialog.getByRole("button", { name: "Enregistrer le prompt" }).click();
   await page.getByRole("button", { name: "+ Nouvelle" }).click();
   await page.locator(".chat-input").fill("Bonjour");
   await page.getByRole("button", { name: "Envoyer" }).click();
@@ -98,6 +105,10 @@ try {
   const userMessages = completionBody.messages.filter(message => message.role === "user");
   if (userMessages.length !== 1 || userMessages[0].content !== "Bonjour") {
     throw new Error("Le contexte envoyé au fournisseur contient un message utilisateur dupliqué.");
+  }
+  const systemMessages = completionBody.messages.filter(message => message.role === "system");
+  if (systemMessages.length !== 1 || systemMessages[0].content !== "Réponds toujours en français.") {
+    throw new Error("Le prompt sélectionné n'a pas été appliqué au contexte de la conversation.");
   }
 
   const storedSettings = await page.evaluate(async () => {
