@@ -188,6 +188,9 @@ export async function migrateLegacyIcareDatabase({
   let migratedAnyStore = false;
   const sourceVersion = source.version;
   try {
+    if (sourceVersion !== LEGACY_DATABASE_VERSION) {
+      throw new Error("Version de base ICARE non prise en charge : " + sourceVersion + ". Version attendue : " + LEGACY_DATABASE_VERSION + ".");
+    }
     const pendingStores = [];
     for (const storeName of LEGACY_STORES) {
       if (!source.objectStoreNames.contains(storeName)) {
