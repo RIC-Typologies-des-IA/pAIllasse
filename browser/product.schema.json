@@ -4,38 +4,93 @@
   "title": "pAIllasse Product Descriptor",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "id", "version", "identity", "capabilities"],
+  "required": [
+    "schemaVersion",
+    "id",
+    "version",
+    "identity",
+    "capabilities"
+  ],
   "properties": {
-    "schemaVersion": { "const": 1 },
-    "id": { "type": "string", "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$" },
-    "version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$" },
+    "schemaVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+([.-][a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+([+-][0-9A-Za-z.-]+)?$"
+    },
     "identity": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["title", "subtitle", "description", "locale"],
+      "required": [
+        "title",
+        "subtitle",
+        "description",
+        "locale"
+      ],
       "properties": {
-        "title": { "type": "string", "minLength": 1, "maxLength": 100 },
-        "subtitle": { "type": "string", "maxLength": 160 },
-        "description": { "type": "string", "maxLength": 500 },
-        "locale": { "type": "string", "minLength": 2, "maxLength": 35 }
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "subtitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "locale": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 35
+        }
       }
     },
     "content": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "welcome": { "type": "string", "maxLength": 10000 },
-        "systemPrompt": { "type": "string", "maxLength": 2048 },
+        "welcome": {
+          "type": "string",
+          "maxLength": 10000
+        },
+        "systemPrompt": {
+          "type": "string",
+          "maxLength": 2048
+        },
         "documents": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "title", "url"],
+            "required": [
+              "id",
+              "title",
+              "url"
+            ],
             "properties": {
-              "id": { "type": "string", "minLength": 1, "maxLength": 100 },
-              "title": { "type": "string", "minLength": 1, "maxLength": 200 },
-              "url": { "type": "string", "minLength": 1, "maxLength": 2048 }
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 2048
+              }
             }
           }
         }
@@ -44,48 +99,140 @@
     "capabilities": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["inference", "experiments", "workflows", "collaboration", "annotations"],
+      "required": [
+        "inference",
+        "experiments",
+        "workflows",
+        "collaboration",
+        "annotations"
+      ],
       "properties": {
         "inference": {
           "type": "array",
           "uniqueItems": true,
-          "items": { "enum": ["llm", "transcription", "scoring"] }
+          "items": {
+            "enum": [
+              "llm",
+              "transcription",
+              "scoring"
+            ]
+          }
         },
-        "experiments": { "type": "boolean" },
-        "workflows": { "type": "boolean" },
-        "collaboration": { "type": "boolean" },
-        "annotations": { "type": "boolean" }
+        "experiments": {
+          "type": "boolean"
+        },
+        "workflows": {
+          "type": "boolean"
+        },
+        "collaboration": {
+          "type": "boolean"
+        },
+        "annotations": {
+          "type": "boolean"
+        }
       }
     },
     "inference": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "profiles": { "type": "array", "items": { "type": "object" } }
+        "profiles": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "task",
+              "provider",
+              "baseUrl"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$",
+                "maxLength": 120
+              },
+              "task": {
+                "enum": [
+                  "llm",
+                  "transcription",
+                  "scoring"
+                ]
+              },
+              "provider": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100
+              },
+              "baseUrl": {
+                "type": "string",
+                "format": "uri",
+                "maxLength": 2048
+              },
+              "model": {
+                "type": "string",
+                "maxLength": 256
+              },
+              "credentialRef": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              }
+            }
+          }
+        }
       }
     },
     "scoring": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "mode": { "enum": ["single-label", "multilabel"] },
+        "mode": {
+          "enum": [
+            "single-label",
+            "multilabel"
+          ]
+        },
         "criteria": {
           "type": "array",
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["id", "label", "instructions"],
+            "required": [
+              "id",
+              "label",
+              "instructions"
+            ],
             "properties": {
-              "id": { "type": "string", "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" },
-              "label": { "type": "string", "minLength": 1, "maxLength": 120 },
-              "instructions": { "type": "string", "minLength": 1, "maxLength": 4000 },
-              "description": { "type": "string", "maxLength": 1000 }
+              "id": {
+                "type": "string",
+                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
+              },
+              "label": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "instructions": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 4000
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 1000
+              }
             }
           }
         }
       }
     },
-    "workflow": { "type": "object" },
-    "collaboration": { "type": "object" }
+    "workflow": {
+      "type": "object"
+    },
+    "collaboration": {
+      "type": "object"
+    }
   }
 }
