@@ -7,11 +7,12 @@ const nonEmpty = value => typeof value === "string" && value.trim().length > 0;
 const clone = value => JSON.parse(JSON.stringify(value ?? null));
 
 export function createInferenceConfiguration(value = {}) {
+  const source = isRecord(value) ? value : {};
   return {
     schemaVersion: 1,
-    providers: Array.isArray(value.providers) ? clone(value.providers) : [],
-    gateways: Array.isArray(value.gateways) ? clone(value.gateways) : [],
-    routes: isRecord(value.routes) ? clone(value.routes) : {}
+    providers: Array.isArray(source.providers) ? clone(source.providers) : [],
+    gateways: Array.isArray(source.gateways) ? clone(source.gateways) : [],
+    routes: isRecord(source.routes) ? clone(source.routes) : {}
   };
 }
 
@@ -73,7 +74,8 @@ export function validateInferenceConfiguration(config, tasks = []) {
   if (Object.keys(config).some(key => !["schemaVersion", "providers", "gateways", "routes"].includes(key))) {
     errors.push("La configuration d'inférence contient un champ non pris en charge.");
   }
-  const taskIds = new Set(tasks.map(task => task?.id).filter(nonEmpty));
+  const taskList = Array.isArray(tasks) ? tasks : [];
+  const taskIds = new Set(taskList.map(task => task?.id).filter(nonEmpty));
   if (!Array.isArray(config.providers) || !Array.isArray(config.gateways) || !isRecord(config.routes)) {
     errors.push("providers, gateways et routes doivent être respectivement des tableaux, un tableau et un objet.");
     return { valid: false, errors };
@@ -90,15 +92,15 @@ export function validateInferenceConfiguration(config, tasks = []) {
       const provider = config.providers.find(item => item?.id === route.providerId);
       if (!provider) errors.push(`Fournisseur absent pour la tâche ${taskId}.`);
       else {
-        if (!provider.enabledTasks?.includes(taskId)) errors.push(`Le fournisseur ${provider.id} n'est pas activé pour la tâche ${taskId}.`);
-        if (!nonEmpty(provider.models?.[taskId])) errors.push(`Aucun modèle n'est défini pour la tâche ${taskId} sur ${provider.id}.`);
+        if (!Array.isArray(provider.enabledTasks) || !provider.enabledTasks.includes(taskId)) errors.push(`Le fournisseur ${provider.id} n'est pas activé pour la tâche ${taskId}.`);
+        if (!isRecord(provider.models) || !nonEmpty(provider.models[taskId])) errors.push(`Aucun modèle n'est défini pour la tâche ${taskId} sur ${provider.id}.`);
       }
     } else if (route.kind === "gateway") {
       const gateway = config.gateways.find(item => item?.id === route.gatewayId);
       if (!gateway) errors.push(`Gateway absente pour la tâche ${taskId}.`);
       else {
-        if (!gateway.enabledTasks?.includes(taskId)) errors.push(`La Gateway ${gateway.id} n'est pas activée pour la tâche ${taskId}.`);
-        if (!nonEmpty(gateway.models?.[taskId])) errors.push(`Aucun modèle n'est défini pour la tâche ${taskId} sur la Gateway ${gateway.id}.`);
+        if (!Array.isArray(gateway.enabledTasks) || !gateway.enabledTasks.includes(taskId)) errors.push(`La Gateway ${gateway.id} n'est pas activée pour la tâche ${taskId}.`);
+        if (!isRecord(gateway.models) || !nonEmpty(gateway.models[taskId])) errors.push(`Aucun modèle n'est défini pour la tâche ${taskId} sur la Gateway ${gateway.id}.`);
       }
     } else errors.push(`Type de route inconnu pour la tâche ${taskId}.`);
     const allowedRouteKeys = route.kind === "provider" ? ["kind", "providerId"] :
