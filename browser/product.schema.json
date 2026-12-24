@@ -315,7 +315,8 @@
               },
               "content": {
                 "type": "string",
-                "maxLength": 50000
+                "maxLength": 50000,
+                "minLength": 1
               },
               "resourceUrl": {
                 "type": "string",
