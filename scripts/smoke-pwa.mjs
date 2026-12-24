@@ -77,6 +77,9 @@ try {
   const page = await browser.newPage();
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("console", message => {
+    if (message.text().startsWith("block ")) console.log("Browser:", message.text());
+  });
   page.on("requestfailed", request => {
     if (request.url().includes("mock-provider")) console.log("Mock provider request failed:", request.url(), request.failure()?.errorText);
   });
