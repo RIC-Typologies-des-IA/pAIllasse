@@ -32,6 +32,10 @@ http://localhost:8000/?product=./products/demo/product.json
 
 Le descripteur est validé avant le rendu. Les ressources relatives sont résolues par rapport à son URL et les origines non autorisées sont refusées.
 
+## Bibliothèque de prompts
+
+Le chat propose un sélecteur de prompt par conversation. Les prompts intégrés au descripteur produit sont en lecture seule ; les prompts personnels peuvent être créés, renommés, modifiés et supprimés. Ils sont conservés dans l'espace de travail local IndexedDB, sans clé API ni secret dans leur contenu. Le prompt sélectionné est enregistré sur la conversation et envoyé comme message système au fournisseur. Les prompts de scoring ne sont pas proposés comme prompts de chat.
+
 ## Documents personnels
 
 Le bouton **Mes documents** ouvre un éditeur distinct du chat et des documents de produit. Les documents personnels utilisent un modèle à blocs stable : paragraphes, titres, citations, code, listes, séparateurs et tableaux. Les blocs peuvent être ajoutés, déplacés, modifiés et supprimés ; le document peut être exporté en Markdown.
