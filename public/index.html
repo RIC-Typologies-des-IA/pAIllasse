@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172b4d">
+  <meta name="description" content="pAIllasse — socle expérimental et collaboratif du Laboratoire IA du RIC.">
+  <title>pAIllasse — Laboratoire IA du RIC</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/png" href="./assets/ric-logo.png">
+  <link rel="apple-touch-icon" href="./assets/ric-logo.png">
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./version.js"></script>
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="./" aria-label="Accueil pAIllasse">
+      <img src="./assets/ric-logo.png" alt="Logo du Réseau Intelligence de la Complexité" width="72" height="76">
+      <span><strong>pAIllasse</strong><small>Laboratoire IA du RIC</small></span>
+    </a>
+    <span id="runtime-version" class="version" aria-label="Version du socle"></span>
+  </header>
+  <main>
+    <section class="welcome" aria-labelledby="product-name">
+      <p class="eyebrow">SOCLE PWA EXPÉRIMENTAL ET COLLABORATIF</p>
+      <h1 id="product-name">pAIllasse</h1>
+      <p id="product-tagline" class="tagline">Explorer, expérimenter et travailler ensemble.</p>
+      <p id="product-description" class="description">Socle expérimental et collaboratif du Laboratoire IA du RIC.</p>
+      <p id="runtime-status" class="status" role="status" aria-live="polite">Chargement de la configuration…</p>
+    </section>
+    <section class="principles" aria-label="Principes du socle">
+      <article><h2>Composer</h2><p>Connecter différents moteurs d'inférence et choisir leur rôle dans une expérimentation.</p></article>
+      <article><h2>Expérimenter</h2><p>Comparer des variantes, des configurations et des exécutions en conservant leur provenance.</p></article>
+      <article><h2>Collaborer</h2><p>Construire un espace de travail partagé, indépendant d'une méthode métier particulière.</p></article>
+    </section>
+    <footer>Le logo et l'identité institutionnelle du RIC sont communs à tous les produits construits sur pAIllasse.</footer>
+  </main>
+</body>
+</html>
