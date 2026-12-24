@@ -36,6 +36,9 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
+  const pageErrors = [];
+  page.on("pageerror", error => pageErrors.push(error.message));
+  page.on("console", message => { if (message.type() === "error") pageErrors.push(message.text()); });
   await page.route("http://127.0.0.1:11434/**", async route => {
     const request = route.request();
     const headers = {
@@ -71,7 +74,10 @@ try {
   });
 
   await page.goto(origin + "/", { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Moteurs", exact: true }).click();
+  const initialUi = await page.locator("#app").innerText();
+  console.log("Initial application UI:", initialUi);
+  if (pageErrors.length) console.log("Initial browser errors:", JSON.stringify(pageErrors));
+  await page.getByRole("button", { name: "Moteurs", exact: true }).click({ timeout: 5000 });
   const dialog = page.locator("dialog.provider-dialog");
   await dialog.locator("select").nth(0).selectOption("ollama");
   await dialog.locator('input[type="password"]').fill("local-test-secret");
