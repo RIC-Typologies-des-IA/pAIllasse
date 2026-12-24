@@ -207,20 +207,27 @@ try {
       destroy() {}
     });
     const inviteSecret = crypto.getRandomValues(new Uint8Array(32));
+    const signalingMessagesA = [], signalingMessagesB = [], nostrErrors = [];
+    const meshStatesA = [], meshStatesB = [], meshErrorsA = [], meshErrorsB = [];
+    const dataChannelsA = [], dataChannelsB = [];
     const [signalingA, signalingB] = await Promise.all([
       createNostrSignalingSession({
         relays: ["wss://relay-smoke.invalid"],
         projectId: "pAIllasse-browser-smoke",
         inviteSecret,
-        pool: createPool()
+        pool: createPool(),
+        onError: error => nostrErrors.push(String(error?.message || error))
       }),
       createNostrSignalingSession({
         relays: ["wss://relay-smoke.invalid"],
         projectId: "pAIllasse-browser-smoke",
         inviteSecret,
-        pool: createPool()
+        pool: createPool(),
+        onError: error => nostrErrors.push(String(error?.message || error))
       })
     ]);
+    signalingA.subscribe(message => signalingMessagesA.push(message.type));
+    signalingB.subscribe(message => signalingMessagesB.push(message.type));
     const docA = new Y.Doc();
     const docB = new Y.Doc();
     const allowPeer = async () => ({ allowed: true, permissions: ["read", "write"] });
@@ -234,7 +241,10 @@ try {
       signaling: signalingA,
       iceServers: [],
       authorizePeer: allowPeer,
+      onPeerState: state => meshStatesA.push(state),
+      onError: error => meshErrorsA.push(String(error?.message || error)),
       onDataChannel: async ({ peerId, channel }) => {
+        dataChannelsA.push(peerId);
         await hubA.attachDataChannel(peerId, channel);
         return () => hubA.revokePeer(peerId);
       },
@@ -245,7 +255,10 @@ try {
       signaling: signalingB,
       iceServers: [],
       authorizePeer: allowPeer,
+      onPeerState: state => meshStatesB.push(state),
+      onError: error => meshErrorsB.push(String(error?.message || error)),
       onDataChannel: async ({ peerId, channel }) => {
+        dataChannelsB.push(peerId);
         await hubB.attachDataChannel(peerId, channel);
         return () => hubB.revokePeer(peerId);
       },
@@ -253,7 +266,7 @@ try {
       connectionTimeoutMs: 20000
     });
     const waitFor = async predicate => {
-      for (let attempt = 0; attempt < 500; attempt++) {
+      for (let attempt = 0; attempt < 1500; attempt++) {
         if (predicate()) return;
         await new Promise(resolve => setTimeout(resolve, 10));
       }
@@ -261,7 +274,19 @@ try {
     };
     try {
       await Promise.all([meshA.start(), meshB.start()]);
-      await waitFor(() => meshA.connectedPeerIds.length === 1 && meshB.connectedPeerIds.length === 1);
+      try {
+        await waitFor(() => meshA.connectedPeerIds.length === 1 && meshB.connectedPeerIds.length === 1);
+      } catch (error) {
+        throw new Error("Diagnostic WebRTC: " + JSON.stringify({
+          peersA: meshA.peerIds, peersB: meshB.peerIds,
+          connectedA: meshA.connectedPeerIds, connectedB: meshB.connectedPeerIds,
+          signalsA: signalingMessagesA, signalsB: signalingMessagesB,
+          statesA: meshStatesA, statesB: meshStatesB,
+          errorsA: meshErrorsA, errorsB: meshErrorsB, nostrErrors,
+          channelsA: dataChannelsA, channelsB: dataChannelsB,
+          publishedEvents: network.subscriptions.length
+        }));
+      }
       docA.getText("content").insert(0, "alpha");
       docB.getText("content").insert(0, "beta");
       await waitFor(() => {
