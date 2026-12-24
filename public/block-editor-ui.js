@@ -30,14 +30,17 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   let storageRevision = null;
   let dirty = false;
   let initialized = false;
+  let busy = false;
   const writable = Boolean(database && storageAvailable);
   const addButtons = [...document.querySelectorAll("[data-add-block]")];
 
   function updateControls() {
-    newButton.disabled = !writable || !initialized;
-    saveButton.disabled = !writable || !initialized || !current || !dirty;
+    const editingEnabled = writable && initialized && Boolean(current) && !busy;
+    newButton.disabled = !writable || !initialized || busy;
+    saveButton.disabled = !editingEnabled || !dirty;
+    title.disabled = !editingEnabled;
     exportButton.disabled = !current;
-    for (const button of addButtons) button.disabled = !writable || !initialized || !current;
+    for (const button of addButtons) button.disabled = !editingEnabled;
   }
 
   const setStatus = (message, error = false) => {
@@ -176,7 +179,6 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   }
 
   function renderCurrent() {
-    console.log("block renderCurrent", current?.id, current?.title);
     title.value = current?.title || "";
     renderBlocks();
     updateControls();
@@ -196,7 +198,6 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   }
 
   async function load(id) {
-    console.log("block load", id, "current", current?.id, "initialized", initialized);
     const loaded = await loadPersonalBlockDocument(database, id);
     if (!loaded) throw new Error("Ce document n'existe plus.");
     current = loaded.document;
@@ -222,18 +223,22 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   title.addEventListener("change", syncTitle);
 
   select.addEventListener("change", async () => {
-    console.log("block select change", select.value, "current", current?.id, "initialized", initialized);
-    if (!initialized || !select.value || select.value === current?.id) return;
+    if (!initialized || busy || !select.value || select.value === current?.id) return;
     if (!confirmDiscard()) {
       select.value = current?.id || "";
       return;
     }
+    busy = true;
+    updateControls();
     try { await load(select.value); }
     catch (error) { setStatus(error.message, true); }
+    finally { busy = false; updateControls(); }
   });
 
   newButton.addEventListener("click", async () => {
-    if (!initialized || !writable || !confirmDiscard()) return;
+    if (!initialized || busy || !writable || !confirmDiscard()) return;
+    busy = true;
+    updateControls();
     try {
       const created = await createPersonalBlockDocument(database, { title: "Nouveau document" });
       current = created.document;
@@ -245,12 +250,15 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
       title.focus();
       title.select();
     } catch (error) { setStatus(error.message, true); }
+    finally { busy = false; updateControls(); }
   });
 
   saveButton.addEventListener("click", async () => {
-    if (!initialized || !writable || !current) return;
+    if (!initialized || busy || !writable || !current) return;
     syncTitle();
     if (!dirty) return;
+    busy = true;
+    updateControls();
     try {
       const documentToSave = { ...current, title: title.value };
       const saved = await savePersonalBlockDocument(database, documentToSave, { expectedRevision: storageRevision });
@@ -261,6 +269,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
       renderCurrent();
       setStatus("Document personnel enregistré.");
     } catch (error) { setStatus(error.message, true); }
+    finally { busy = false; updateControls(); }
   });
 
   for (const button of addButtons) {
