@@ -29,9 +29,17 @@ jobs:
       - name: Install browser dependencies
         working-directory: browser
         run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+      - name: Run unit tests
+        working-directory: browser
+        run: npm test
       - name: Build PWA bundles
         working-directory: browser
         run: npm run build
+      - name: Validate browser modules and staged assets
+        working-directory: browser
+        run: |
+          npm run check
+          node scripts/check-pwa-assets.mjs
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
