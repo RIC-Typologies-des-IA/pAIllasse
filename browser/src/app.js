@@ -1,4 +1,5 @@
 import { loadProductConfiguration } from "./product-config.js";
+import { initializeProductStorage } from "./storage/initialize.js";
 
 const root = document.querySelector("#app");
 
@@ -19,7 +20,7 @@ function showError(error) {
   root.replaceChildren(panel);
 }
 
-function renderProduct(product) {
+function renderProduct(product, storageState) {
   document.documentElement.lang = product.identity.locale;
   document.title = product.identity.subtitle
     ? product.identity.title + " · " + product.identity.subtitle
@@ -69,6 +70,20 @@ function renderProduct(product) {
   const section = element("section", "capabilities");
   section.append(element("h2", "", "Capacités activées"), list);
   main.append(section);
+  const storageStatus = element("section", "storage-status");
+  const recovery = storageState?.recovery || { status: "error", message: "État du stockage indisponible." };
+  const statusMessages = {
+    "not-required": ["ready", "Stockage local pAIllasse initialisé pour ce produit."],
+    "not-found": ["info", "Aucune base historique ICARE n'a été trouvée sur cette origine. La base pAIllasse est prête ; les sauvegardes externes ne sont pas encore raccordées."],
+    "already-migrated": ["ready", "Les données historiques ICARE ont déjà été reprises dans le stockage pAIllasse."],
+    "migrated": ["ready", "Reprise terminée : " + (recovery.counts.projects || 0) + " projet(s), " + (recovery.counts.turns || 0) + " tour(s) et " + (recovery.counts.settings || 0) + " paramètre(s)."],
+    "error": ["warning", "La reprise automatique n'a pas abouti. La base historique n'a pas été modifiée. " + (recovery.message || "Rechargez après correction.")]
+  };
+  const [statusKind, statusText] = statusMessages[recovery.status] || statusMessages.error;
+  storageStatus.dataset.state = statusKind;
+  storageStatus.setAttribute("role", statusKind === "warning" ? "alert" : "status");
+  storageStatus.append(element("strong", "", "Stockage local"), element("p", "", statusText));
+  main.append(storageStatus);
 
   const footer = element("footer", "footer");
   footer.append(element("p", "", "Une plateforme du Laboratoire IA du Réseau Intelligence de la Complexité."));
@@ -83,7 +98,8 @@ async function start() {
       baseUrl: location.href,
       allowedOrigins: [location.origin]
     });
-    renderProduct(product);
+    const storageState = await initializeProductStorage({ product });
+    renderProduct(product, storageState);
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       await navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" });
     }
