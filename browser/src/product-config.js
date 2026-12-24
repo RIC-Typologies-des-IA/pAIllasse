@@ -35,7 +35,7 @@ function deepFreeze(value) {
 
 export function validateProductConfiguration(input) {
   requireObject(input, "La configuration produit");
-  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "workflow", "collaboration"], "La configuration produit");
+  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "prompts", "workflow", "collaboration"], "La configuration produit");
   if (input.schemaVersion !== PRODUCT_SCHEMA_VERSION) {
     throw new Error("Version de schéma produit non prise en charge : " + input.schemaVersion);
   }
@@ -148,6 +148,32 @@ export function validateProductConfiguration(input) {
       if (valueType === "category" && criterion.allowedValues === undefined) throw new Error("Valeurs catégorielles requises pour " + criterion.id);
       if (ids.has(criterion.id)) throw new Error("Identifiant de critère dupliqué : " + criterion.id);
       ids.add(criterion.id);
+    }
+  }
+
+  if (input.prompts !== undefined) {
+    requireObject(input.prompts, "prompts");
+    rejectUnknownKeys(input.prompts, ["defaultId", "items"], "prompts");
+    if (!Array.isArray(input.prompts.items) || input.prompts.items.length === 0) throw new TypeError("prompts.items doit être un tableau non vide.");
+    const promptIds = new Set();
+    for (const prompt of input.prompts.items) {
+      requireObject(prompt, "prompts.items[]");
+      rejectUnknownKeys(prompt, ["id", "name", "description", "kind", "task", "content", "resourceUrl"], "prompts.items[]");
+      requireString(prompt.id, "prompts.items[].id", { min: 1, max: 120 });
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(prompt.id)) throw new Error("Identifiant de prompt invalide : " + prompt.id);
+      if (promptIds.has(prompt.id)) throw new Error("Identifiant de prompt dupliqué : " + prompt.id);
+      promptIds.add(prompt.id);
+      requireString(prompt.name, "prompts.items[].name", { min: 1, max: 160 });
+      if (prompt.description !== undefined) requireString(prompt.description, "prompts.items[].description", { max: 1000 });
+      if (prompt.kind !== "builtin") throw new Error("Les prompts du descripteur doivent être de type builtin.");
+      if (prompt.task !== undefined && !["llm", "scoring"].includes(prompt.task)) throw new Error("Tâche de prompt inconnue : " + prompt.task);
+      if (prompt.content !== undefined) requireString(prompt.content, "prompts.items[].content", { max: 50000 });
+      if (prompt.resourceUrl !== undefined) requireString(prompt.resourceUrl, "prompts.items[].resourceUrl", { min: 1, max: 2048 });
+      if (prompt.content === undefined && prompt.resourceUrl === undefined) throw new Error("Un prompt doit fournir content ou resourceUrl : " + prompt.id);
+    }
+    if (input.prompts.defaultId !== undefined) {
+      requireString(input.prompts.defaultId, "prompts.defaultId", { min: 1, max: 120 });
+      if (!promptIds.has(input.prompts.defaultId)) throw new Error("prompts.defaultId ne référence aucun prompt.");
     }
   }
 
