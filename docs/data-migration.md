@@ -1,6 +1,6 @@
 # Données existantes et stratégie de migration
 
-Statut : inventaire et stratégie de référence. Un premier adaptateur de copie non destructive est maintenant implémenté dans `browser/src/storage/legacy-icare-migration.js`. Il n'est pas encore raccordé au démarrage de l'application.
+Statut : inventaire et stratégie de référence. L'adaptateur de copie non destructive est implémenté et déclenché au démarrage lorsque le descripteur chargé porte l'identifiant `org.ric.assistant-icare`.
 
 ## Objectif
 
@@ -77,7 +77,7 @@ Le contrat v1 est implémenté dans `docs/storage-contract.md` et `browser/src/s
 
 ### Étape 3 — Adaptateur de reprise
 
-L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit `icare-browser` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source.
+L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit `icare-browser` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source. Le module `browser/src/storage/initialize.js` l'exécute au démarrage du produit ICARE et l'interface affiche le résultat.
 
 La reprise est idempotente magasin par magasin. Un marqueur est écrit dans la même transaction que les données copiées. Une migration interrompue peut reprendre sans dupliquer les enregistrements.
 
