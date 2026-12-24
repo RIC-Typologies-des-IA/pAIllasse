@@ -1,6 +1,6 @@
 # Contrat d'inférence générique
 
-Statut : contrats de tâches, routage et registre de fournisseurs implémentés. Les adaptateurs HTTP concrets seront ajoutés par fournisseur dans les étapes suivantes.
+Statut : contrats de tâches, routage, registre et premiers adaptateurs implémentés (OpenAI-compatible, Anthropic, Lemonade/SystemOne et scoring HTTP générique).
 
 ## Tâches
 
@@ -74,6 +74,6 @@ Assistant ICARE fournira ses cinq dimensions et leurs consignes dans son descrip
 
 ## Frontière avec les adaptateurs
 
-Le contrat ci-dessus est indépendant des fournisseurs. Les adaptateurs OpenAI-compatible, Anthropic, Lemonade/SystemOne, transcription et scoring HTTP seront ajoutés séparément et testés contre ces interfaces.
+Les adaptateurs OpenAI-compatible, Anthropic, Lemonade/SystemOne et scoring HTTP générique sont enregistrés séparément et testés contre ces interfaces. Lemonade reste limité à la boucle locale ; les autres endpoints distants exigent HTTPS.
 
 Les anciennes routes et payloads ICARE restent dans l'adaptateur produit ICARE tant que leur conversion vers le contrat générique n'a pas été validée. Aucune migration ne doit envoyer les cinq dimensions ICARE à un fournisseur générique par défaut.
