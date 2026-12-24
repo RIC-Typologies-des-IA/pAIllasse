@@ -155,7 +155,7 @@ export async function saveAccessGrant(database, productId, grant) {
 
 export async function saveAccessRevocation(database, productId, revocation) {
   if (!revocation || revocation.kind !== "project-access-revocation") throw new TypeError("Révocation invalide.");
-  return appendAccessOperation(database, {
+  return appendAccessOperation(database, productId, {
     opId: "access:revocation:" + revocation.revocationId, projectId: revocation.projectId,
     createdAt: revocation.revokedAt, type: "access.revocation", version: 1, record: revocation
   });
@@ -213,7 +213,7 @@ export async function authorizeProjectPeer({
 
 export function createProjectAccessPolicy({ database, productId, projectId, ownerPublicKey, roles } = {}) {
   requireRoles(roles);
-  if (!database || typeof projectId !== "string" || !isValidPublicKeyJwk(ownerPublicKey)) {
+  if (!database || typeof productId !== "string" || !productId || typeof projectId !== "string" || !isValidPublicKeyJwk(ownerPublicKey)) {
     throw new TypeError("Base locale, projet et clé propriétaire requis pour la politique d'accès.");
   }
   return ({ peerId, context }) => authorizeProjectPeer({
