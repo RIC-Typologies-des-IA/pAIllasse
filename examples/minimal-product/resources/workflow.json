@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "start": "generate",
+  "steps": [
+    {
+      "id": "generate",
+      "type": "model",
+      "input": "userMessage",
+      "next": "output"
+    },
+    {
+      "id": "output",
+      "type": "output",
+      "input": "generate"
+    }
+  ]
+}
