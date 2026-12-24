@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "product": {
+    "id": "paillasse",
+    "name": "pAIllasse",
+    "shortName": "pAIllasse",
+    "description": "Socle expérimental et collaboratif du Laboratoire IA du RIC.",
+    "tagline": "Explorer, expérimenter et travailler ensemble."
+  },
+  "presentation": {
+    "workspaceTitle": "Espace d'expérimentation",
+    "laboratoryTitle": "Laboratoire IA du RIC"
+  },
+  "capabilities": {},
+  "inference": { "tasks": [] },
+  "scoringProfiles": [],
+  "workflows": [],
+  "resources": {},
+  "storage": { "productId": "paillasse", "legacySources": [] },
+  "compatibility": { "runtime": ">=0.1.0 <1.0.0" }
+}
