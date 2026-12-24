@@ -74,8 +74,14 @@ function writeBatch(db, storeName, records, marker) {
   return new Promise((resolve, reject) => {
     const transaction = db.transaction([storeName, "migrationMarkers"], "readwrite");
     const store = transaction.objectStore(storeName);
-    for (const record of records) store.put(record);
-    transaction.objectStore("migrationMarkers").put(marker);
+    try {
+      for (const record of records) store.put(record);
+      transaction.objectStore("migrationMarkers").put(marker);
+    } catch (error) {
+      transaction.abort();
+      reject(error);
+      return;
+    }
     transaction.oncomplete = () => resolve();
     transaction.onabort = () => reject(transaction.error || new Error("Migration interrompue : " + storeName));
     transaction.onerror = () => reject(transaction.error || new Error("Échec de migration : " + storeName));
