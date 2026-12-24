@@ -1,0 +1,87 @@
+import { INFERENCE_TASKS, normalizeInferenceTask } from "./contracts.js";
+
+function normalizeCapabilities(value) {
+  const source = Array.isArray(value) ? value : [];
+  return [...new Set(source.map(normalizeInferenceTask))];
+}
+
+function validateEndpoint(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new TypeError(label + " est requis.");
+  let url;
+  try { url = new URL(value); } catch { throw new TypeError(label + " est invalide."); }
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error(label + " doit utiliser HTTPS hors boucle locale.");
+  }
+  if (url.username || url.password || url.search || url.hash) throw new Error(label + " ne doit pas contenir d'identifiants, de paramètres secrets ou de fragment.");
+  return url.origin + url.pathname.replace(/\/$/, "");
+}
+
+export function createDefaultInferenceRouting() {
+  return {
+    schemaVersion: 1,
+    routes: Object.fromEntries(INFERENCE_TASKS.map(task => [task, { mode: "direct", profileId: null }])),
+    gateways: []
+  };
+}
+
+export function normalizeInferenceRouting(value) {
+  const defaults = createDefaultInferenceRouting();
+  if (!value || typeof value !== "object" || Array.isArray(value)) return defaults;
+  const gateways = Array.isArray(value.gateways) ? value.gateways.slice(0, 3).map((gateway, index) => {
+    const id = String(gateway?.id ?? index + 1);
+    return {
+      id,
+      name: String(gateway?.name || "Gateway " + (index + 1)).slice(0, 80),
+      baseUrl: String(gateway?.baseUrl || gateway?.url || ""),
+      capabilities: normalizeCapabilities(gateway?.capabilities)
+    };
+  }) : [];
+  const routes = { ...defaults.routes };
+  for (const task of INFERENCE_TASKS) {
+    let raw = value.routes?.[task];
+    if (task === "transcription" && raw === undefined) raw = value.routes?.audio;
+    if (raw === "direct") routes[task] = { mode: "direct", profileId: null };
+    else if (typeof raw === "string" && /^gateway-[A-Za-z0-9_-]+$/.test(raw)) {
+      routes[task] = { mode: "gateway", gatewayId: raw.slice("gateway-".length) };
+    } else if (raw && typeof raw === "object" && raw.mode === "gateway") {
+      routes[task] = { mode: "gateway", gatewayId: String(raw.gatewayId || "") };
+    } else if (raw && typeof raw === "object" && raw.mode === "direct") {
+      routes[task] = { mode: "direct", profileId: raw.profileId ? String(raw.profileId) : null };
+    }
+  }
+  return { schemaVersion: 1, routes, gateways };
+}
+
+export function resolveInferenceRoute({ task, routing, profiles = [] } = {}) {
+  const normalizedTask = normalizeInferenceTask(task);
+  const config = normalizeInferenceRouting(routing);
+  const route = config.routes[normalizedTask];
+  if (route.mode === "direct") {
+    const profile = (profiles || []).find(item => item.task === normalizedTask && (!route.profileId || item.id === route.profileId));
+    if (!profile) throw new Error("Aucun profil direct configuré pour la tâche " + normalizedTask + ".");
+    return Object.freeze({
+      task: normalizedTask,
+      mode: "direct",
+      profileId: profile.id,
+      provider: profile.provider,
+      baseUrl: validateEndpoint(profile.baseUrl, "Endpoint du profil " + profile.id),
+      model: profile.model || "",
+      credentialRef: profile.credentialRef || null,
+      credentials: "omit"
+    });
+  }
+
+  const gateway = config.gateways.find(item => item.id === route.gatewayId);
+  if (!gateway) throw new Error("Gateway introuvable pour la tâche " + normalizedTask + ".");
+  if (!gateway.capabilities.includes(normalizedTask)) {
+    throw new Error("La Gateway " + gateway.name + " ne déclare pas la capacité " + normalizedTask + ".");
+  }
+  return Object.freeze({
+    task: normalizedTask,
+    mode: "gateway",
+    gatewayId: gateway.id,
+    baseUrl: validateEndpoint(gateway.baseUrl, "URL de la Gateway " + gateway.name),
+    credentials: "include"
+  });
+}

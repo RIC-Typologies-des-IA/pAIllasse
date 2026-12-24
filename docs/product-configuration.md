@@ -1,6 +1,6 @@
 # Contrat de configuration des produits
 
-Statut : proposition de contrat v1. Le schéma machine-readable et le chargeur ne sont pas encore implémentés.
+Statut : contrat v1 implémenté dans `browser/product.schema.json` et `browser/src/product-config.js`. Les profils d'inférence et leurs références de credentials sont validés avant le démarrage.
 
 ## Rôle
 
@@ -44,7 +44,16 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
     "annotations": true
   },
   "inference": {
-    "profiles": []
+    "profiles": [
+      {
+        "id": "local-llm",
+        "task": "llm",
+        "provider": "openai-compatible",
+        "baseUrl": "http://127.0.0.1:11434/v1",
+        "model": "model-id",
+        "credentialRef": "local-llm-key"
+      }
+    ]
   },
   "scoring": {
     "criteria": [],
@@ -59,7 +68,7 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
 }
 ```
 
-Cet exemple illustre les responsabilités. Les champs obligatoires, facultatifs, leurs types et leurs règles seront formalisés dans un JSON Schema avant le premier chargement en production.
+Cet exemple illustre les responsabilités. Le schéma JSON v1 formalise les champs et les types ; le chargeur applique également des contrôles de sécurité sur les endpoints et les références de credentials.
 
 ## Règles du contrat
 
@@ -68,7 +77,7 @@ Cet exemple illustre les responsabilités. Les champs obligatoires, facultatifs,
 - `identity` contient uniquement l'identité éditoriale. Le logo RIC reste fourni par pAIllasse.
 - `content` référence des ressources documentaires. Les chemins relatifs sont résolus depuis l'URL du descripteur.
 - `capabilities` ne peut activer que des capacités présentes dans le registre du socle.
-- `inference.profiles` configure les fournisseurs et les routes par défaut. Les secrets ne sont jamais stockés dans le descripteur.
+- `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur. Les tâches génériques sont `llm`, `transcription` et `scoring`.
 - `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.
 - `workflow.default` référence un workflow validé par le moteur générique.
 - `collaboration.policy` référence une politique déclarative de rôles et d'opérations. Le moteur d'autorisation reste dans pAIllasse.
@@ -80,7 +89,7 @@ Une configuration produit est une entrée externe. Le chargeur valide les types,
 
 Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni code exécutable. Les secrets restent dans le coffre local ou dans le fournisseur de secrets de l'organisation.
 
-Les URL de ressources sont limitées aux origines autorisées par la politique de déploiement. Le Service Worker met en cache les réponses validées et vérifie leur empreinte lorsque celle-ci est déclarée.
+`resolveProductResourceUrl` fournit le contrôle d'origine pour les futures ressources du produit. Le chargeur actuel met en cache le descripteur validé. Le chargement des documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
 
 ## Compatibilité
 

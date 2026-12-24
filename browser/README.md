@@ -24,7 +24,7 @@ Le paramètre `product` permet de charger un descripteur externe autorisé :
 http://localhost:8000/?product=./products/demo/product.json
 ```
 
-Le descripteur est validé avant le rendu. Les références de ressources sont résolues relativement à son URL. Les origines non autorisées sont refusées.
+Le descripteur est validé avant le rendu. Un résolveur d'URL relatif au descripteur est disponible et refuse les origines non autorisées ; le rendu des documents référencés n'est pas encore implémenté dans ce shell.
 
 Pour l'environnement ICARE publié sur le même hôte GitHub Pages, le chemin cible pourra être :
 

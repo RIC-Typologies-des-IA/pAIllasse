@@ -23,12 +23,12 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 
 Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assistant-ICARE se fera par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
-Lire [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md), le [contrat de stockage](docs/storage-contract.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
+Lire [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md), le [contrat d'inférence générique](docs/inference-contract.md), le [contrat de stockage](docs/storage-contract.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
 
-Aucune donnée utilisateur n'est migrée ou supprimée par pAIllasse. Les formats historiques seront étudiés avant de définir les adaptateurs de reprise.
+Les données historiques sont copiées vers le stockage pAIllasse sans modifier ni supprimer la base source. La reprise ICARE est déclenchée uniquement pour le produit ICARE ; l'import de sauvegardes inter-origines reste à implémenter.
 
 ## Développement
 
 Le socle est une PWA statique, conçue pour être déployable sans serveur applicatif obligatoire. Les capacités collaboratives et les adaptateurs réseau peuvent utiliser des services externes, mais leurs contrats restent indépendants du produit métier.
 
-Le premier shell PWA et le chargeur de configuration produit sont dans `browser/`. Voir le [guide du client navigateur](browser/README.md). Les tests se lancent depuis `browser/` avec `npm test` et `npm run check`.
+Le shell PWA, le chargeur de configuration, le stockage produit et les contrats d'inférence sont dans `browser/`. Voir le [guide du client navigateur](browser/README.md). Après `npm install`, les tests se lancent depuis `browser/` avec `npm test` et `npm run check`.

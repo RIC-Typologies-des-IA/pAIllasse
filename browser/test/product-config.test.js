@@ -65,6 +65,33 @@ test("rejects unsupported schema versions and duplicate criterion identifiers", 
   assert.throws(() => validateProductConfiguration(invalid), /dupliqué/);
 });
 
+test("validates task-specific provider profiles without accepting embedded secrets", () => {
+  const valid = product();
+  valid.inference = {
+    profiles: [{
+      id: "local-llm",
+      task: "llm",
+      provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:11434/v1",
+      model: "model-a",
+      credentialRef: "llm-key"
+    }]
+  };
+  assert.equal(validateProductConfiguration(valid).inference.profiles[0].credentialRef, "llm-key");
+
+  const secret = product();
+  secret.inference = { profiles: [{ ...valid.inference.profiles[0], apiKey: "not-allowed" }] };
+  assert.throws(() => validateProductConfiguration(secret), /propriété inconnue/);
+
+  const remoteHttp = product();
+  remoteHttp.inference = { profiles: [{ ...valid.inference.profiles[0], baseUrl: "http://api.example/v1" }] };
+  assert.throws(() => validateProductConfiguration(remoteHttp), /Endpoint de profil non autorisé/);
+
+  const querySecret = product();
+  querySecret.inference = { profiles: [{ ...valid.inference.profiles[0], baseUrl: "https://api.example/v1?token=secret" }] };
+  assert.throws(() => validateProductConfiguration(querySecret), /Endpoint de profil non autorisé/);
+});
+
 test("rejects unknown descriptor properties", () => {
   const invalid = product();
   invalid.identity.unapprovedScript = "window.alert(1)";

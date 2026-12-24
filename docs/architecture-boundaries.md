@@ -27,6 +27,7 @@ La dépendance doit toujours aller du produit vers le socle. pAIllasse ne doit j
 | Documents | Édition, versions, commentaires, annotations et pièces jointes génériques | Référentiels, guides et documents métier |
 | Persistance | Abstraction de stockage, isolation par produit et projet, import/export et migrations techniques | Schémas métier et migrations de domaine déclarés |
 | Extensions | Interfaces et registre de capacités autorisées | Déclaration des extensions utilisées et de leur configuration |
+| Runtime Pi, NixOS, QEMU et intégration Discord | Hors périmètre du socle PWA | Runtime expérimental ICARE et ses intégrations restent dans Assistant ICARE |
 
 ## Principes de conception
 
@@ -113,3 +114,9 @@ Le choix du mécanisme précis de distribution et de mise à jour des descripteu
 - Compatibilité de tous les anciens formats sans analyse de leur usage réel.
 
 Ces sujets seront traités séparément. La collaboration doit rester utilisable sans ICARE et sans serveur applicatif central obligatoire.
+
+## Frontière avec le runtime Pi existant
+
+Le répertoire `pi-runtime/` d'Assistant ICARE n'est pas déplacé en bloc. Il est lié au runtime Pi, à NixOS/QEMU, à Discord et au modèle sémantique ICARE. Les décisions d'infrastructure Nix et l'agent Pi restent donc dans Assistant ICARE.
+
+Les primitives CRDT et certains mécanismes de réplication qui y sont expérimentés pourront servir de référence pour la collaboration générique pAIllasse, après audit de leurs dépendances et de leurs contrats. Cela ne signifie pas que le serveur SQLite, les routes ICARE ou les intégrations Discord deviennent des dépendances de la PWA.
