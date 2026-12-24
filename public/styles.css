@@ -72,6 +72,11 @@ button.danger-button { color: #8d2424; border-color: #e4bcbc; background: #fff8f
 .action-card button { align-self: flex-start; margin-top: .2rem; }
 .button-row { display: flex; flex-wrap: wrap; gap: .6rem; }
 .hint { margin: 0; font-size: .8rem; }
+.documents-layout { display: grid; grid-template-columns: minmax(220px, .32fr) minmax(0, 1fr); gap: 1.2rem; margin-top: 2rem; align-items: start; }
+.documents-sidebar, .documents-editor { padding: 1.2rem; border: 1px solid #dce3ed; border-radius: .8rem; background: #fff; }
+.documents-sidebar { display: grid; gap: .9rem; }
+.documents-editor h2 { margin-top: 0; }
+.document-editor { min-height: 55vh; margin-bottom: .8rem; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
 .inference-section { margin-top: 2rem; }
 .inference-section > h2 { font-size: 1.15rem; }
 .inference-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
@@ -97,6 +102,8 @@ legend { padding: 0 .3rem; color: #365578; font-size: .85rem; font-weight: 600; 
 @media (max-width: 720px) {
   .prompt-toolbar { grid-template-columns: 1fr; }
   .prompt-toolbar button { justify-self: start; }
+  .documents-layout { grid-template-columns: 1fr; }
+  .document-editor { min-height: 45vh; }
   .task-route-row, .provider-model-row { grid-template-columns: 1fr; }
   .task-route-row button, .provider-model-row button { justify-self: start; }
 }
@@ -106,7 +113,7 @@ legend { padding: 0 .3rem; color: #365578; font-size: .85rem; font-weight: 600; 
   .brand small, .version, .description, .principles p, footer, .action-card p, .hint { color: #b6c3d3; }
   .tagline { color: #b9d1eb; }
   .nav-button { color: #c1d2e6; }
-  .task-route-row, .provider-card { background: #17263b; border-color: #31435b; }
+  .task-route-row, .provider-card, .documents-sidebar, .documents-editor { background: #17263b; border-color: #31435b; }
   .provider-meta, .comparison-columns h4 { color: #b6c3d3; }
   fieldset { border-color: #425570; }
   legend { color: #c4d6eb; }
