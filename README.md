@@ -29,6 +29,8 @@ Les données historiques sont copiées vers le stockage pAIllasse sans modifier 
 
 ## Développement
 
+Depuis le répertoire `browser`, exécuter `npm install`, puis `npm run build` pour produire le bundle PWA `app.bundle.js`. En développement, `npm run build:watch` reconstruit le bundle à chaque modification.
+
 Le socle est une PWA statique, conçue pour être déployable sans serveur applicatif obligatoire. Les capacités collaboratives et les adaptateurs réseau peuvent utiliser des services externes, mais leurs contrats restent indépendants du produit métier.
 
 Le shell PWA, le chargeur de configuration, le stockage produit et les contrats d'inférence sont dans `browser/`. Voir le [guide du client navigateur](browser/README.md). Après `npm install`, les tests se lancent depuis `browser/` avec `npm test` et `npm run check`.
