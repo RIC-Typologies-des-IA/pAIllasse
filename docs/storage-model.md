@@ -26,6 +26,12 @@ Le socle n'ouvre, ne renomme, ne migre et ne supprime automatiquement aucune bas
 
 Les fonctions de stockage sont génériques : ouverture de base namespacée, lecture, lecture par index, ajout sans écrasement, mise à jour et suppression d'un enregistrement. Les décisions métier et les règles de suppression de projet ne sont pas cachées dans cette couche.
 
+## Journal collaboratif générique
+
+Le magasin `operations` peut contenir des mises à jour binaires Yjs sous le type `yjs.document.update`, version 1. Chaque enregistrement est rattaché à un projet et à une ressource stable ; les mises à jour sont ajoutées sans écraser les précédentes. À l'ouverture, le document ne rejoue que les enregistrements correspondant au projet, à la ressource, au type et à la version attendus.
+
+Ce journal est une nouvelle zone de données pAIllasse. Il ne transforme ni les anciens tours ICARE ni le journal SQLite de `pi-runtime`. La réplication distante et l'import des données historiques restent des responsabilités séparées.
+
 ## 3. Secrets locaux
 
 Le coffre pAIllasse utilise Web Crypto et AES-GCM :

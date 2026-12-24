@@ -49,5 +49,6 @@ jobs:
           test -s dist/sw.js
           test -s dist/version.js
           test -s dist/product-assets.js
+          test -s dist/collaboration.js
           test -s dist/assets/ric-logo.png
           test ! -e dist/assets/ric-logo.png.base64

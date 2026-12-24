@@ -3,7 +3,7 @@ const CACHE = `paillasse-${self.PAILLASSE_VERSION}-${self.PAILLASSE_BUILD_ID || 
 const CORE = [
   "./", "./index.html", "./styles.css", "./app.js", "./product.json",
   "./manifest.webmanifest", "./version.js", "./product-assets.js",
-  "./src/product-config.js", "./assets/ric-logo.png",
+  "./src/product-config.js", "./collaboration.js", "./assets/ric-logo.png",
   ...(self.PAILLASSE_PRODUCT_ASSETS || []).map(path => "./" + path)
 ];
 

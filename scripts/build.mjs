@@ -2,6 +2,7 @@ import { cp, mkdir, readFile, realpath, rm, stat, writeFile } from "node:fs/prom
 import { dirname, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { validateProductConfig } from "../src/product-config.js";
+import { build as bundle } from "esbuild";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const publicDir = resolve(root, "public");
@@ -49,6 +50,16 @@ if (productRoot !== await realpath(publicDir)) {
 }
 
 await cp(resolve(root, "src"), resolve(output, "src"), { recursive: true });
+
+await bundle({
+  entryPoints: [resolve(root, "src/collaboration/index.js")],
+  outfile: resolve(output, "collaboration.js"),
+  bundle: true,
+  format: "esm",
+  platform: "browser",
+  target: ["es2022"],
+  legalComments: "inline"
+});
 
 const encodedLogo = resolve(output, "assets/ric-logo.png.base64");
 const logoBase64 = (await readFile(encodedLogo, "utf8")).replace(/\s+/g, "");

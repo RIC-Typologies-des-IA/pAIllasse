@@ -20,8 +20,11 @@ Le logo et l'identité institutionnelle du RIC appartiennent au socle pAIllasse.
 - Shell PWA configurable, avec bibliothèque de documents produit et variantes locales non destructives, bibliothèque de prompts, profils et comparaison de variantes.
 - Adaptateurs d'inférence LLM et transcription, moteur de workflows et primitives d'expérimentation.
 - Ancres de commentaires et opérations textuelles avec contrôle de version.
+- Prototype de documents Yjs persistés localement et synchronisés par `RTCDataChannel` ; signalisation, invitations et autorisations restent à livrer.
 - Stockage IndexedDB namespacé par produit et coffre de credentials AES-GCM.
 - Validation de configuration, schéma JSON et précache des ressources produit.
+
+Le prototype de transport collaboratif n'active pas encore `capabilities.collaboration` dans un produit : la découverte, les invitations, l'identité des participants, les autorisations et la présence ne sont pas encore livrées.
 
 ## Hors du socle
 
@@ -36,6 +39,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 - [Cartographie de l'extraction de la PWA Assistant-ICARE](docs/browser-extraction-map.md)
 - [Stockage local et reprise non destructive des données](docs/storage-model.md)
 - [Configuration des moteurs d'inférence et scoring générique](docs/inference-configuration.md)
+- [Prototype du runtime de collaboration](docs/collaboration-runtime.md)
 
 L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 

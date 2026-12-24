@@ -177,6 +177,89 @@ try {
   await page.waitForFunction(() => document.querySelector('#task-routes select[data-task-id="conversation"]')?.value === "provider:local-test-provider");
   assert.equal(await page.locator('#task-routes select[data-task-id="transcription"]').inputValue(), "gateway:shared-gateway");
 
+  const collaborationSmoke = await page.evaluate(async () => {
+    const { Y, createPeerSyncHub } = await import("./collaboration.js");
+    const leftPeer = new RTCPeerConnection({ iceServers: [] });
+    const rightPeer = new RTCPeerConnection({ iceServers: [] });
+    const leftChannel = leftPeer.createDataChannel("paillasse-collaboration-v1");
+    const rightChannelReady = new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => reject(new Error("Le canal WebRTC distant n'a pas été créé.")), 15000);
+      rightPeer.addEventListener("datachannel", event => {
+        clearTimeout(timeout);
+        resolve(event.channel);
+      }, { once: true });
+    });
+    const waitForIce = async peer => {
+      if (peer.iceGatheringState === "complete") return;
+      await new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error("La collecte ICE n'est pas terminée.")), 15000);
+        const changed = () => {
+          if (peer.iceGatheringState !== "complete") return;
+          clearTimeout(timeout);
+          peer.removeEventListener("icegatheringstatechange", changed);
+          resolve();
+        };
+        peer.addEventListener("icegatheringstatechange", changed);
+      });
+    };
+    const waitForOpen = channel => {
+      if (channel.readyState === "open") return Promise.resolve();
+      return new Promise((resolve, reject) => {
+        const timeout = setTimeout(() => reject(new Error("Le DataChannel WebRTC ne s'est pas ouvert.")), 15000);
+        channel.addEventListener("open", () => { clearTimeout(timeout); resolve(); }, { once: true });
+        channel.addEventListener("error", () => { clearTimeout(timeout); reject(new Error("Erreur d'ouverture du DataChannel.")); }, { once: true });
+      });
+    };
+    const waitFor = async predicate => {
+      for (let attempt = 0; attempt < 300; attempt++) {
+        if (predicate()) return;
+        await new Promise(resolve => setTimeout(resolve, 10));
+      }
+      throw new Error("Les documents Yjs n'ont pas convergé sur WebRTC.");
+    };
+    let leftHub, rightHub, leftDoc, rightDoc;
+    try {
+      await leftPeer.setLocalDescription(await leftPeer.createOffer());
+      await waitForIce(leftPeer);
+      await rightPeer.setRemoteDescription(leftPeer.localDescription);
+      await rightPeer.setLocalDescription(await rightPeer.createAnswer());
+      await waitForIce(rightPeer);
+      await leftPeer.setRemoteDescription(rightPeer.localDescription);
+      const rightChannel = await rightChannelReady;
+      await Promise.all([waitForOpen(leftChannel), waitForOpen(rightChannel)]);
+
+      leftDoc = new Y.Doc();
+      rightDoc = new Y.Doc();
+      leftHub = createPeerSyncHub({ doc: leftDoc });
+      rightHub = createPeerSyncHub({ doc: rightDoc });
+      leftHub.attachDataChannel("right-browser", leftChannel);
+      rightHub.attachDataChannel("left-browser", rightChannel);
+      leftDoc.getText("content").insert(0, "alpha");
+      rightDoc.getText("content").insert(0, "beta");
+      await waitFor(() => {
+        const left = leftDoc.getText("content").toString();
+        const right = rightDoc.getText("content").toString();
+        return left === right && left.includes("alpha") && left.includes("beta");
+      });
+      return {
+        connected: leftChannel.readyState === "open" && rightChannel.readyState === "open",
+        converged: leftDoc.getText("content").toString() === rightDoc.getText("content").toString(),
+        content: leftDoc.getText("content").toString()
+      };
+    } finally {
+      leftHub?.close();
+      rightHub?.close();
+      leftDoc?.destroy();
+      rightDoc?.destroy();
+      leftPeer.close();
+      rightPeer.close();
+    }
+  });
+  assert.equal(collaborationSmoke.connected, true);
+  assert.equal(collaborationSmoke.converged, true);
+  assert.ok(collaborationSmoke.content.includes("alpha"));
+  assert.ok(collaborationSmoke.content.includes("beta"));
+
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForFunction(() => navigator.serviceWorker.controller !== null);
@@ -196,7 +279,7 @@ try {
   });
 
   assert.deepEqual(pageErrors, []);
-  console.log("PWA browser smoke passed: product documents and local variants, prompt profiles, provider discovery, gateway routing, encrypted credentials, persistence and offline reload.");
+  console.log("PWA browser smoke passed: product documents and local variants, prompt profiles, inference routing, encrypted credentials, Yjs convergence over a real WebRTC DataChannel, persistence and offline reload.");
 } finally {
   await browser?.close();
   await new Promise(resolveClose => server.close(resolveClose));
