@@ -83,6 +83,16 @@
           <button type="submit">Créer le profil</button>
         </form>
 
+        <section class="action-card" aria-labelledby="compare-profiles-title">
+          <h2 id="compare-profiles-title">Comparer des profils</h2>
+          <label for="compare-profile-left">Profil de référence</label>
+          <select id="compare-profile-left"></select>
+          <label for="compare-profile-right">Profil à comparer</label>
+          <select id="compare-profile-right"></select>
+          <button type="button" id="compare-profiles">Comparer les prompts</button>
+          <div id="profile-comparison" class="profile-comparison" aria-live="polite"></div>
+        </section>
+
         <section class="action-card" aria-labelledby="manage-prompt-title">
           <h2 id="manage-prompt-title">Gérer le prompt sélectionné</h2>
           <label for="prompt-name">Nom</label>
