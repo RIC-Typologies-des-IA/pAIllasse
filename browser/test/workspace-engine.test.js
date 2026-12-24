@@ -168,6 +168,8 @@ test("exports and restores generic backups and adapts historical ICARE backups",
 test("loads scoped workspaces with a global fallback and isolates products", async () => {
   const db = await openPaillasseDatabase({ name: "workspace-test-" + crypto.randomUUID() });
   await saveWorkspace(db, "org.ric.product-a", null, createWorkspaceState({ documents: { doc: { base: "global", draft: "global" } } }));
+  const personal = await loadWorkspace(db, "org.ric.product-a");
+  assert.equal(personal.documents.doc.draft, "global");
   const inherited = await loadWorkspace(db, "org.ric.product-a", "project-1");
   assert.equal(inherited.documents.doc.draft, "global");
   await saveWorkspace(db, "org.ric.product-a", "project-1", saveDraft(inherited, "doc", "global", "scoped"));
