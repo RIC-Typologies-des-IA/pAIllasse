@@ -10,7 +10,8 @@ const FILES = [
   "./product.schema.json",
   "./manifest.webmanifest",
   "./version.js",
-  "./ric-logo.png"
+  "./ric-logo.png",
+  "./ric-logo.svg"
 ];
 
 self.addEventListener("install", event => {
