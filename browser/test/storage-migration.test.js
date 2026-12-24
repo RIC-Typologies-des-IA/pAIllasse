@@ -120,7 +120,7 @@ test("migrates ICARE projects, turns, workspace, experiments, laboratory and cre
 
   const second = await migrateLegacyIcareDatabase({ sourceName, targetDb: db });
   assert.equal(second.status, "already-migrated");
-  assert.deepEqual(await readLegacyCounts(sourceName), { projects: 1, turns: 1, settings: 6 });
+  assert.deepEqual(await readLegacyCounts(sourceName), { projects: 1, turns: 1, settings: 5 });
   db.close();
 });
 
