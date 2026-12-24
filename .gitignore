@@ -1,3 +1,6 @@
 **/node_modules/
 browser/app.bundle.js
 browser/app.bundle.js.map
+
+# Generated browser bundles
+/browser/collaboration.bundle.js

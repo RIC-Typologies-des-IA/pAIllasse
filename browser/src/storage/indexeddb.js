@@ -1,5 +1,5 @@
 export const DATABASE_NAME = "paillasse-browser";
-export const DATABASE_VERSION = 1;
+export const DATABASE_VERSION = 2;
 export const STORAGE_SCHEMA_VERSION = 1;
 
 function requireId(value, label) {
@@ -52,6 +52,12 @@ export function openPaillasseDatabase({
         const settings = db.createObjectStore("settings", { keyPath: ["productId", "key"] });
         settings.createIndex("byProduct", "productId");
         settings.createIndex("byProductProject", ["productId", "projectId"]);
+      }
+      if (!db.objectStoreNames.contains("operations")) {
+        const operations = db.createObjectStore("operations", { keyPath: ["productId", "opId"] });
+        operations.createIndex("byProduct", "productId");
+        operations.createIndex("byProductProject", ["productId", "projectId"]);
+        operations.createIndex("byProductType", ["productId", "type"]);
       }
       if (!db.objectStoreNames.contains("migrationMarkers")) {
         db.createObjectStore("migrationMarkers", { keyPath: "id" });
@@ -146,9 +152,9 @@ export async function putSetting(db, productId, key, value, { projectId = null }
 export async function deleteProject(db, productId, projectId) {
   requireId(productId, "productId");
   requireId(projectId, "projectId");
-  await writeTransaction(db, ["projects", "turns", "settings"], transaction => {
+  await writeTransaction(db, ["projects", "turns", "settings", "operations"], transaction => {
     transaction.objectStore("projects").delete([productId, projectId]);
-    for (const storeName of ["turns", "settings"]) {
+    for (const storeName of ["turns", "settings", "operations"]) {
       const store = transaction.objectStore(storeName);
       const cursorRequest = store.index("byProductProject").openKeyCursor([productId, projectId]);
       cursorRequest.onsuccess = () => {
@@ -164,4 +170,41 @@ export async function deleteProject(db, productId, projectId) {
 export async function getMigrationMarker(db, id) {
   requireId(id, "migration marker id");
   return requestValue(db.transaction("migrationMarkers", "readonly").objectStore("migrationMarkers").get(id));
+}
+
+export async function addSetting(db, productId, key, value, { projectId = null } = {}) {
+  requireId(productId, "productId");
+  requireId(key, "setting key");
+  if (projectId !== null) requireId(projectId, "projectId");
+  const record = { productId, key, projectId, value, schemaVersion: STORAGE_SCHEMA_VERSION, updatedAt: new Date().toISOString() };
+  await writeTransaction(db, "settings", transaction => transaction.objectStore("settings").add(record));
+  return record;
+}
+
+export async function deleteSetting(db, productId, key) {
+  requireId(productId, "productId");
+  requireId(key, "setting key");
+  await writeTransaction(db, "settings", transaction => transaction.objectStore("settings").delete([productId, key]));
+}
+
+export async function addOperation(db, productId, operation) {
+  requireId(productId, "productId");
+  requireId(operation?.opId, "operation.opId");
+  requireId(operation?.projectId, "operation.projectId");
+  const record = { ...operation, productId };
+  await writeTransaction(db, "operations", transaction => transaction.objectStore("operations").add(record));
+  return record;
+}
+
+export async function getOperation(db, productId, opId) {
+  requireId(productId, "productId");
+  requireId(opId, "operation.opId");
+  return requestValue(db.transaction("operations", "readonly").objectStore("operations").get([productId, opId]));
+}
+
+export async function listOperations(db, productId, projectId) {
+  requireId(productId, "productId");
+  requireId(projectId, "projectId");
+  return requestValue(db.transaction("operations", "readonly").objectStore("operations")
+    .index("byProductProject").getAll([productId, projectId]));
 }
