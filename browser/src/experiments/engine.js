@@ -201,7 +201,9 @@ function compareScoreMaps(left, right) {
     const rightValue = right[key];
     const leftNumber = numericValue(leftValue);
     const rightNumber = numericValue(rightValue);
-    if (leftNumber !== null || rightNumber !== null) {
+    const leftMissing = leftValue === undefined || leftValue === null;
+    const rightMissing = rightValue === undefined || rightValue === null;
+    if ((leftNumber !== null || leftMissing) && (rightNumber !== null || rightMissing)) {
       delta[key] = (rightNumber ?? 0) - (leftNumber ?? 0);
     } else if (leftValue !== rightValue) {
       changes[key] = { from: leftValue ?? null, to: rightValue ?? null };
