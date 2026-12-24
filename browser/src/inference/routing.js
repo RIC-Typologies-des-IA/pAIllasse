@@ -13,7 +13,7 @@ function validateEndpoint(value, label) {
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new Error(label + " doit utiliser HTTPS hors boucle locale.");
   }
-  if (url.username || url.password) throw new Error(label + " ne doit pas contenir d'identifiants.");
+  if (url.username || url.password || url.search || url.hash) throw new Error(label + " ne doit pas contenir d'identifiants, de paramètres secrets ou de fragment.");
   return url.origin + url.pathname.replace(/\/$/, "");
 }
 
