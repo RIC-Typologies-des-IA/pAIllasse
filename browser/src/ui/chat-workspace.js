@@ -342,6 +342,130 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     setStatus("");
   });
 
+  async function openPromptSettings() {
+    const dialog = element("dialog", "prompt-dialog");
+    const form = element("form", "prompt-form");
+    form.method = "dialog";
+    form.append(element("h2", "", "Bibliothèque de prompts"));
+    const chooser = element("select");
+    const nameInput = element("input");
+    nameInput.type = "text";
+    nameInput.maxLength = 160;
+    const descriptionInput = element("input");
+    descriptionInput.type = "text";
+    descriptionInput.maxLength = 1000;
+    const contentInput = element("textarea");
+    contentInput.rows = 12;
+    contentInput.maxLength = 50000;
+    const feedback = element("p", "dialog-feedback");
+    const newButton = button("+ Nouveau prompt", "button button-secondary button-small");
+    const deleteButton = button("Supprimer", "button button-danger");
+    const closeButton = button("Fermer", "button button-secondary", () => dialog.close());
+    const saveButton = element("button", "button button-primary", "Enregistrer le prompt");
+    saveButton.type = "submit";
+    const actions = element("div", "dialog-actions");
+    actions.append(newButton, deleteButton, closeButton, saveButton);
+    form.append(
+      field("Prompt", chooser),
+      field("Nom", nameInput),
+      field("Description", descriptionInput),
+      field("Instructions système", contentInput),
+      feedback,
+      actions
+    );
+    dialog.append(form);
+    document.body.append(dialog);
+
+    let selectedPrompt = null;
+    let creating = false;
+
+    function refreshChooser() {
+      chooser.replaceChildren();
+      const placeholder = element("option", "", "Sélectionner un prompt");
+      placeholder.value = "";
+      chooser.append(placeholder);
+      for (const prompt of workspaceState.promptLibrary) {
+        const option = element("option", "", (prompt.name || prompt.id) + (prompt.kind === "builtin" ? " · produit" : " · personnel"));
+        option.value = prompt.id;
+        chooser.append(option);
+      }
+    }
+
+    function populate(id) {
+      selectedPrompt = workspaceState.promptLibrary.find(prompt => prompt.id === id) || null;
+      creating = !selectedPrompt;
+      nameInput.value = selectedPrompt?.name || "";
+      descriptionInput.value = selectedPrompt?.description || "";
+      contentInput.value = selectedPrompt?.content || "";
+      const editable = creating || selectedPrompt?.kind === "personal";
+      nameInput.disabled = !editable;
+      descriptionInput.disabled = !editable;
+      contentInput.disabled = !editable;
+      deleteButton.disabled = creating || selectedPrompt?.kind !== "personal";
+      saveButton.disabled = !editable;
+      feedback.textContent = selectedPrompt?.kind === "builtin"
+        ? "Prompt fourni par le produit : lecture seule."
+        : creating ? "Un prompt personnel sera ajouté à votre espace local." : "Prompt personnel modifiable.";
+    }
+
+    refreshChooser();
+    const initialPromptId = effectivePromptId();
+    if (initialPromptId && workspaceState.promptLibrary.some(prompt => prompt.id === initialPromptId)) {
+      chooser.value = initialPromptId;
+      populate(initialPromptId);
+    } else {
+      populate("");
+    }
+    chooser.addEventListener("change", () => populate(chooser.value));
+    newButton.addEventListener("click", () => {
+      chooser.value = "";
+      populate("");
+      nameInput.focus();
+    });
+    deleteButton.addEventListener("click", async () => {
+      if (!selectedPrompt || selectedPrompt.kind !== "personal") return;
+      try {
+        const removedId = selectedPrompt.id;
+        workspaceState = deletePrompt(workspaceState, removedId);
+        workspaceState = await saveWorkspace(database, productId, null, workspaceState);
+        if (activeConversation && effectivePromptId() === removedId) {
+          activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, null, { actorId });
+        }
+        refreshPromptSelect();
+        refreshChooser();
+        populate("");
+        feedback.textContent = "Prompt supprimé.";
+      } catch (error) {
+        feedback.textContent = error?.message || "Suppression impossible.";
+      }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      try {
+        if (creating) {
+          workspaceState = createPrompt(workspaceState, nameInput.value, contentInput.value, descriptionInput.value);
+          workspaceState = await saveWorkspace(database, productId, null, workspaceState);
+          if (activeConversation) {
+            activeConversation = await updateConversationPrompt(database, productId, activeConversation.id, workspaceState.activePromptId, { actorId });
+          }
+        } else if (selectedPrompt?.kind === "personal") {
+          workspaceState = renamePrompt(workspaceState, selectedPrompt.id, nameInput.value);
+          workspaceState = updatePromptContent(workspaceState, selectedPrompt.id, contentInput.value);
+          workspaceState = await saveWorkspace(database, productId, null, workspaceState);
+        } else {
+          return;
+        }
+        refreshPromptSelect();
+        dialog.close();
+        setStatus("Bibliothèque de prompts enregistrée.", "success");
+      } catch (error) {
+        feedback.textContent = error?.message || "Enregistrement impossible.";
+      }
+    });
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.showModal();
+  }
+
   async function openProviderSettings() {
     const dialog = element("dialog", "provider-dialog");
     const form = element("form", "provider-form");
