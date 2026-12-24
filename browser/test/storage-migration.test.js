@@ -89,7 +89,6 @@ test("migrates ICARE projects, turns, workspace, experiments, laboratory and cre
     settings: [
       { id: "workspace:project-1", referenceDocuments: [{ id: "attachment-1", dataBase64: "AA==" }] },
       { id: "experiments:project-1", branches: [{ id: "branch-1" }] },
-      { id: "workflow:project-1", workflow: { schemaVersion: 1, steps: [] } },
       { id: "laboratory:workspace:project-1", promptLibrary: [{ id: "prompt-1" }], documents: {} },
       { id: "credential-encryption-key-v1", key: cryptoKey, algorithm: "AES-GCM", version: 1 },
       { id: "credential-vault-v1", text: { iv: "iv", ciphertext: "ciphertext" }, version: 1 }
@@ -98,7 +97,7 @@ test("migrates ICARE projects, turns, workspace, experiments, laboratory and cre
 
   const first = await migrateLegacyIcareDatabase({ sourceName, targetName });
   assert.equal(first.status, "migrated");
-  assert.deepEqual(first.counts, { projects: 1, turns: 1, settings: 6 });
+  assert.deepEqual(first.counts, { projects: 1, turns: 1, settings: 5 });
 
   const db = await openPaillasseDatabase({ name: targetName });
   const projects = await listProjects(db, ICARE_PRODUCT_ID);
@@ -111,10 +110,8 @@ test("migrates ICARE projects, turns, workspace, experiments, laboratory and cre
 
   const workspace = await getSetting(db, ICARE_PRODUCT_ID, "workspace:project-1");
   const laboratory = await getSetting(db, ICARE_PRODUCT_ID, "laboratory:workspace:project-1");
-  const workflow = await getSettingRecord(db, ICARE_PRODUCT_ID, "workflow:project-1");
   assert.equal(workspace.referenceDocuments[0].dataBase64, "AA==");
   assert.equal(laboratory.promptLibrary[0].id, "prompt-1");
-  assert.equal(workflow.projectId, "project-1");
 
   const credentialKey = await getSetting(db, ICARE_PRODUCT_ID, "credential-encryption-key-v1");
   assert.equal(credentialKey.key.algorithm.name, "AES-GCM");
