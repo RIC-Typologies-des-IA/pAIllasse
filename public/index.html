@@ -240,6 +240,41 @@
           </div>
         </section>
       </div>
+
+      <section class="block-documents-workspace" aria-labelledby="block-documents-title">
+        <header class="block-documents-header">
+          <div>
+            <p class="eyebrow">ESPACE PERSONNEL</p>
+            <h2 id="block-documents-title">Mes documents</h2>
+            <p class="hint">Documents personnels enregistrés localement. Ils ne sont pas publiés dans un projet.</p>
+          </div>
+          <div class="block-document-toolbar">
+            <label for="block-document-select">Document
+              <select id="block-document-select" aria-label="Sélectionner un document personnel"></select>
+            </label>
+            <button type="button" id="block-document-new" class="primary-button">Nouveau document</button>
+            <button type="button" id="block-document-save" class="primary-button" disabled>Enregistrer</button>
+          </div>
+        </header>
+        <p id="block-document-status" class="status" role="status" aria-live="polite">Chargement des documents personnels…</p>
+        <label class="editor-label" for="block-document-title">Titre du document</label>
+        <input id="block-document-title" class="block-document-title" maxlength="160" placeholder="Titre du document">
+        <div class="block-editor-toolbar" aria-label="Ajouter un bloc">
+          <button type="button" data-add-block="paragraph">+ Paragraphe</button>
+          <button type="button" data-add-block="heading">+ Titre</button>
+          <button type="button" data-add-block="list-item">+ Liste</button>
+          <button type="button" data-add-block="quote">+ Citation</button>
+          <button type="button" data-add-block="code">+ Code</button>
+          <button type="button" data-add-block="table">+ Tableau</button>
+          <button type="button" data-add-block="divider">+ Séparateur</button>
+        </div>
+        <div id="block-editor" class="block-editor" aria-label="Éditeur de blocs"></div>
+        <div class="block-document-export">
+          <button type="button" id="block-document-export" disabled>Générer le Markdown</button>
+          <label class="editor-label" for="block-document-markdown">Export Markdown</label>
+          <textarea id="block-document-markdown" rows="8" readonly placeholder="Le Markdown exporté apparaîtra ici."></textarea>
+        </div>
+      </section>
     </section>
   </main>
 </body>
