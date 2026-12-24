@@ -61,7 +61,8 @@
   ],
   "workflows": [],
   "resources": {
-    "systemPrompt": "resources/system-prompt.md"
+    "systemPrompt": "resources/system-prompt.md",
+    "guide": "resources/guide.md"
   },
   "storage": {
     "productId": "paillasse",
@@ -81,13 +82,13 @@
   ],
   "documents": [
     {
-      "id": "system-prompt",
-      "title": "Instructions de base",
-      "resource": "resources/system-prompt.md",
+      "id": "getting-started",
+      "title": "Guide du laboratoire",
+      "resource": "resources/guide.md",
       "format": "markdown",
-      "category": "Comportement",
-      "usage": "Instructions générales fournies au modèle.",
-      "impact": "Influence les réponses générées.",
+      "category": "Guide",
+      "usage": "Présente les principes d'utilisation du socle pAIllasse.",
+      "impact": "Aide à comprendre les espaces et les limites fonctionnelles du socle.",
       "editable": true
     }
   ]
