@@ -55,3 +55,9 @@ jobs:
           test -s browser/ric-logo.png
           grep -q 'app.bundle.js' browser/index.html
           grep -Fq './app.bundle.js' browser/sw.js
+      - name: Install Chromium for browser smoke tests
+        working-directory: browser
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke test
+        working-directory: browser
+        run: npm run test:browser

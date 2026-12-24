@@ -1,5 +1,5 @@
 export const DATABASE_NAME = "paillasse-browser";
-export const DATABASE_VERSION = 2;
+export const DATABASE_VERSION = 3;
 export const STORAGE_SCHEMA_VERSION = 1;
 
 function requireId(value, label) {
@@ -58,6 +58,17 @@ export function openPaillasseDatabase({
         operations.createIndex("byProduct", "productId");
         operations.createIndex("byProductProject", ["productId", "projectId"]);
         operations.createIndex("byProductType", ["productId", "type"]);
+      }
+      if (!db.objectStoreNames.contains("conversations")) {
+        const conversations = db.createObjectStore("conversations", { keyPath: ["productId", "id"] });
+        conversations.createIndex("byProduct", "productId");
+        conversations.createIndex("byProductProject", ["productId", "projectId"]);
+        conversations.createIndex("byProductScope", ["productId", "scope"]);
+      }
+      if (!db.objectStoreNames.contains("messages")) {
+        const messages = db.createObjectStore("messages", { keyPath: ["productId", "id"] });
+        messages.createIndex("byProductConversation", ["productId", "conversationId"]);
+        messages.createIndex("byProductCreatedAt", ["productId", "createdAt"]);
       }
       if (!db.objectStoreNames.contains("migrationMarkers")) {
         db.createObjectStore("migrationMarkers", { keyPath: "id" });
@@ -152,7 +163,7 @@ export async function putSetting(db, productId, key, value, { projectId = null }
 export async function deleteProject(db, productId, projectId) {
   requireId(productId, "productId");
   requireId(projectId, "projectId");
-  await writeTransaction(db, ["projects", "turns", "settings", "operations"], transaction => {
+  await writeTransaction(db, ["projects", "turns", "settings", "operations", "conversations", "messages"], transaction => {
     transaction.objectStore("projects").delete([productId, projectId]);
     for (const storeName of ["turns", "settings", "operations"]) {
       const store = transaction.objectStore(storeName);
@@ -164,6 +175,23 @@ export async function deleteProject(db, productId, projectId) {
         cursor.continue();
       };
     }
+    const conversations = transaction.objectStore("conversations");
+    const messages = transaction.objectStore("messages");
+    const conversationCursor = conversations.index("byProductProject").openCursor([productId, projectId]);
+    conversationCursor.onsuccess = () => {
+      const cursor = conversationCursor.result;
+      if (!cursor) return;
+      const conversationId = cursor.value.id;
+      const messageCursor = messages.index("byProductConversation").openKeyCursor([productId, conversationId]);
+      messageCursor.onsuccess = () => {
+        const message = messageCursor.result;
+        if (!message) return;
+        messages.delete(message.primaryKey);
+        message.continue();
+      };
+      conversations.delete(cursor.primaryKey);
+      cursor.continue();
+    };
   });
 }
 
@@ -207,4 +235,90 @@ export async function listOperations(db, productId, projectId) {
   requireId(projectId, "projectId");
   return requestValue(db.transaction("operations", "readonly").objectStore("operations")
     .index("byProductProject").getAll([productId, projectId]));
+}
+
+export async function getConversation(db, productId, id) {
+  requireId(productId, "productId");
+  requireId(id, "conversation.id");
+  return requestValue(db.transaction("conversations", "readonly").objectStore("conversations").get([productId, id]));
+}
+
+export async function listConversations(db, productId) {
+  requireId(productId, "productId");
+  const records = await requestValue(db.transaction("conversations", "readonly")
+    .objectStore("conversations").index("byProduct").getAll(productId));
+  return records.sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || "")));
+}
+
+export async function addConversation(db, productId, conversation) {
+  requireId(productId, "productId");
+  requireId(conversation?.id, "conversation.id");
+  const record = { ...conversation, productId };
+  await writeTransaction(db, "conversations", transaction => transaction.objectStore("conversations").add(record));
+  return record;
+}
+
+export async function putConversation(db, productId, conversation) {
+  requireId(productId, "productId");
+  requireId(conversation?.id, "conversation.id");
+  const record = { ...conversation, productId };
+  await writeTransaction(db, "conversations", transaction => transaction.objectStore("conversations").put(record));
+  return record;
+}
+
+export async function deleteConversation(db, productId, conversationId) {
+  requireId(productId, "productId");
+  requireId(conversationId, "conversationId");
+  await writeTransaction(db, ["conversations", "messages"], transaction => {
+    transaction.objectStore("conversations").delete([productId, conversationId]);
+    const messages = transaction.objectStore("messages");
+    const cursorRequest = messages.index("byProductConversation").openKeyCursor([productId, conversationId]);
+    cursorRequest.onsuccess = () => {
+      const cursor = cursorRequest.result;
+      if (!cursor) return;
+      messages.delete(cursor.primaryKey);
+      cursor.continue();
+    };
+  });
+}
+
+export async function addConversationMessage(db, productId, message) {
+  requireId(productId, "productId");
+  requireId(message?.id, "message.id");
+  requireId(message?.conversationId, "message.conversationId");
+  const record = { ...message, productId };
+  await writeTransaction(db, "messages", transaction => transaction.objectStore("messages").add(record));
+  return record;
+}
+
+export async function putConversationMessage(db, productId, message) {
+  requireId(productId, "productId");
+  requireId(message?.id, "message.id");
+  requireId(message?.conversationId, "message.conversationId");
+  const record = { ...message, productId };
+  await writeTransaction(db, "messages", transaction => transaction.objectStore("messages").put(record));
+  return record;
+}
+
+export async function listConversationMessages(db, productId, conversationId) {
+  requireId(productId, "productId");
+  requireId(conversationId, "conversationId");
+  const records = await requestValue(db.transaction("messages", "readonly")
+    .objectStore("messages").index("byProductConversation").getAll([productId, conversationId]));
+  return records.sort((a, b) => String(a.createdAt || "").localeCompare(String(b.createdAt || "")));
+}
+
+export async function commitConversationMessage(db, productId, conversation, message) {
+  requireId(productId, "productId");
+  requireId(conversation?.id, "conversation.id");
+  requireId(message?.id, "message.id");
+  requireId(message?.conversationId, "message.conversationId");
+  if (message.conversationId !== conversation.id) throw new Error("Le message ne correspond pas à la conversation.");
+  const conversationRecord = { ...conversation, productId };
+  const messageRecord = { ...message, productId };
+  await writeTransaction(db, ["conversations", "messages"], transaction => {
+    transaction.objectStore("messages").add(messageRecord);
+    transaction.objectStore("conversations").put(conversationRecord);
+  });
+  return { conversation: conversationRecord, message: messageRecord };
 }

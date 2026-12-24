@@ -1,0 +1,72 @@
+import { getSetting, putSetting } from "../storage/indexeddb.js";
+import { normalizeApiBase } from "./http.js";
+import { saveCredential, loadCredential, deleteCredential } from "../security/credential-vault.js";
+
+export const INFERENCE_PROFILES_KEY = "inference:profiles:v1";
+const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
+const TASKS = new Set(["llm", "transcription", "scoring"]);
+const PROVIDERS = new Set(["openai-compatible", "anthropic", "lemonade", "http-scoring"]);
+
+export function normalizeInferenceProfile(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value) ||
+      typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
+      !TASKS.has(value.task) || !PROVIDERS.has(value.provider) ||
+      typeof value.baseUrl !== "string" || typeof value.model !== "string" ||
+      value.model.length > 512 ||
+      (value.credentialRef !== null && value.credentialRef !== undefined &&
+        (typeof value.credentialRef !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,255}$/.test(value.credentialRef)))) {
+    throw new TypeError("Profil d'inférence invalide.");
+  }
+  return Object.freeze({
+    id: value.id,
+    label: typeof value.label === "string" ? value.label.slice(0, 100) : value.id,
+    task: value.task,
+    provider: value.provider,
+    presetId: typeof value.presetId === "string" ? value.presetId : null,
+    baseUrl: normalizeApiBase(value.baseUrl),
+    model: value.model.trim(),
+    credentialRef: value.credentialRef || null
+  });
+}
+
+export async function loadInferenceProfiles(db, product) {
+  const saved = await getSetting(db, product.id, INFERENCE_PROFILES_KEY);
+  const source = Array.isArray(saved) ? saved : (product.inference?.profiles || []);
+  const ids = new Set();
+  return source.map(value => {
+    const profile = normalizeInferenceProfile(value);
+    if (ids.has(profile.id)) throw new Error("Identifiant de profil d'inférence dupliqué : " + profile.id);
+    ids.add(profile.id);
+    return profile;
+  });
+}
+
+export async function saveInferenceProfile(db, productId, input, { secret = "", defaultProfiles = [] } = {}) {
+  const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+  const current = Array.isArray(stored) ? stored : defaultProfiles;
+  const profile = normalizeInferenceProfile(input);
+  let credentialRef = profile.credentialRef;
+  if (secret) {
+    credentialRef = "provider-key:" + profile.id;
+    await saveCredential(db, productId, credentialRef, secret);
+  }
+  const savedProfile = { ...profile, credentialRef };
+  const next = [...current.filter(item => item.id !== profile.id), savedProfile];
+  await putSetting(db, productId, INFERENCE_PROFILES_KEY, next);
+  return normalizeInferenceProfile(savedProfile);
+}
+
+export async function removeInferenceProfile(db, productId, profileId, { defaultProfiles = [] } = {}) {
+  const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+  const current = Array.isArray(stored) ? stored : defaultProfiles;
+  const target = current.find(item => item.id === profileId);
+  if (!target) return false;
+  await putSetting(db, productId, INFERENCE_PROFILES_KEY, current.filter(item => item.id !== profileId));
+  if (target.credentialRef) await deleteCredential(db, productId, target.credentialRef);
+  return true;
+}
+
+export async function credentialForProfile(db, productId, profile) {
+  if (!profile?.credentialRef) return "";
+  return loadCredential(db, productId, profile.credentialRef);
+}

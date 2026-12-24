@@ -64,7 +64,13 @@ export async function fetchOpenAICompatibleModels({ baseUrl, credential = "", fe
       created: item.created ?? item.created_at ?? null,
       context: item.context_length ?? item.max_input_tokens ?? item.context_window ?? null,
       description: String(item.description || ""),
-      provider: item.top_provider?.name || item.owned_by || item.provider || ""
+      provider: item.top_provider?.name || item.owned_by || item.provider || "",
+      ...(Array.isArray(item.supported_parameters) ? { supported_parameters: item.supported_parameters } : {}),
+      ...(Array.isArray(item.capabilities) ? { capabilities: item.capabilities } : {}),
+      ...(Array.isArray(item.labels) ? { labels: item.labels } : {}),
+      ...(typeof item.type === "string" ? { type: item.type } : {}),
+      ...(item.architecture && typeof item.architecture === "object" ? { architecture: item.architecture } : {}),
+      ...(Array.isArray(item.input_modalities) ? { input_modalities: item.input_modalities } : {})
     };
   }).filter(item => item.id).sort((a, b) => a.id.localeCompare(b.id));
 }

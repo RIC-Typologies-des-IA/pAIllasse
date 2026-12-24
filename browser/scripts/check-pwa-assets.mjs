@@ -39,4 +39,22 @@ for (const attribute of ["src", "href"]) {
   }
 }
 
-console.log("PWA assets checked:", files.length);
+const distRoot = path.join(browserRoot, "dist");
+for (const reference of files) {
+  try {
+    await access(path.resolve(distRoot, reference));
+  } catch {
+    throw new Error("Ressource absente de l'artefact Pages : " + reference);
+  }
+}
+let includesNodeModules = false;
+try {
+  await access(path.join(distRoot, "node_modules"));
+  includesNodeModules = true;
+} catch {
+  // Absence attendue dans l'artefact statique.
+}
+if (includesNodeModules) throw new Error("L'artefact Pages ne doit pas embarquer node_modules.");
+try { await access(path.join(distRoot, ".nojekyll")); } catch { throw new Error("Le marqueur .nojekyll manque dans l'artefact Pages."); }
+console.log("PWA assets checked:", files.length, "· Pages artifact checked");
+

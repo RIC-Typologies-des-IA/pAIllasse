@@ -1,0 +1,76 @@
+import "fake-indexeddb/auto";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { openPaillasseDatabase, getSetting } from "../src/storage/indexeddb.js";
+import {
+  loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile,
+  normalizeInferenceProfile, INFERENCE_PROFILES_KEY
+} from "../src/inference/profile-store.js";
+
+async function withDatabase(run) {
+  const name = "inference-profile-" + crypto.randomUUID();
+  const productId = "org.ric.inference-test";
+  const db = await openPaillasseDatabase({ name });
+  try { await run(db, productId); }
+  finally {
+    db.close();
+    await new Promise((resolve, reject) => {
+      const request = indexedDB.deleteDatabase(name);
+      request.onsuccess = resolve;
+      request.onerror = () => reject(request.error);
+    });
+  }
+}
+
+test("stores provider profiles without embedding API secrets", async () => {
+  await withDatabase(async (db, productId) => {
+    const saved = await saveInferenceProfile(db, productId, {
+      id: "openai-main", label: "OpenAI principal", task: "llm",
+      provider: "openai-compatible", presetId: "openai",
+      baseUrl: "https://api.openai.com/v1", model: "gpt-test", credentialRef: null
+    }, { secret: "sk-test-secret" });
+    assert.equal(saved.credentialRef, "provider-key:openai-main");
+    assert.equal(await credentialForProfile(db, productId, saved), "sk-test-secret");
+    const profiles = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+    assert.equal(JSON.stringify(profiles).includes("sk-test-secret"), false);
+    assert.equal(profiles[0].model, "gpt-test");
+  });
+});
+
+test("loads product defaults until a local profile configuration exists", async () => {
+  await withDatabase(async (db, productId) => {
+    const product = { id: productId, inference: { profiles: [{
+      id: "default-local", task: "llm", provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:1234/v1", model: "local-model"
+    }] } };
+    assert.equal((await loadInferenceProfiles(db, product))[0].id, "default-local");
+    await saveInferenceProfile(db, productId, {
+      id: "my-local", task: "llm", provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:1234/v1", model: "my-model", credentialRef: null
+    }, { defaultProfiles: product.inference.profiles });
+    assert.deepEqual((await loadInferenceProfiles(db, product)).map(profile => profile.id).sort(), ["default-local", "my-local"]);
+  });
+});
+
+test("removes a profile and its encrypted credential together", async () => {
+  await withDatabase(async (db, productId) => {
+    const profile = await saveInferenceProfile(db, productId, {
+      id: "remove-me", task: "llm", provider: "anthropic",
+      baseUrl: "https://api.anthropic.com/v1", model: "claude-test", credentialRef: null
+    }, { secret: "secret-to-remove" });
+    assert.equal(await removeInferenceProfile(db, productId, profile.id), true);
+    assert.equal(await credentialForProfile(db, productId, profile), "");
+    assert.equal(await removeInferenceProfile(db, productId, profile.id), false);
+  });
+});
+
+test("rejects insecure remote endpoints and malformed profiles", () => {
+  assert.throws(() => normalizeInferenceProfile({
+    id: "bad", task: "llm", provider: "openai-compatible",
+    baseUrl: "http://api.example.com/v1", model: "m"
+  }), /HTTPS/);
+  assert.throws(() => normalizeInferenceProfile({
+    id: "bad", task: "unknown", provider: "openai-compatible",
+    baseUrl: "https://api.example.com/v1", model: "m"
+  }), /Profil d'inférence invalide/);
+});
