@@ -186,7 +186,7 @@ try {
   });
 
   assert.deepEqual(pageErrors, []);
-  console.log("PWA browser smoke passed: product config, prompt editing, profiles, comparison, persistence and offline reload.");
+  console.log("PWA browser smoke passed: product config, prompt profiles, provider discovery, gateway routing, encrypted credentials, persistence and offline reload.");
 } finally {
   await browser?.close();
   await new Promise(resolveClose => server.close(resolveClose));
