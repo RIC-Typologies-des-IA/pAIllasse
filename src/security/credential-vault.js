@@ -102,25 +102,7 @@ export async function deleteCredential(database, credentialId) {
   await remove(database, "settings", credentialRecordId(credentialId));
 }
 
-export async function migrateLegacyCredentialVault(legacyDatabase, productDatabase) {
-  const legacyKey = await get(legacyDatabase, "settings", "credential-encryption-key-v1");
-  const legacyVault = await get(legacyDatabase, "settings", "credential-vault-v1");
-  if (!legacyKey?.key || !legacyVault) return { migrated: [], skipped: [] };
 
-  const currentKey = await encryptionKey(productDatabase);
-  const migrated = [], skipped = [];
-  for (const field of ["text", "audio", "scoring"]) {
-    const encrypted = legacyVault[field];
-    if (!encrypted) continue;
-    const id = credentialRecordId(field);
-    if (await get(productDatabase, "settings", id)) {
-      skipped.push(field);
-      continue;
-    }
-    const plaintext = await decryptWithKey(legacyKey.key, encrypted);
-    const reencrypted = await encryptWithKey(currentKey, plaintext);
-    await put(productDatabase, "settings", { id, encrypted: reencrypted, updatedAt: new Date().toISOString() });
-    migrated.push(field);
-  }
-  return { migrated, skipped };
+export async function decryptCredentialPayload(key, encryptedRecord) {
+  return decryptWithKey(key, encryptedRecord);
 }
