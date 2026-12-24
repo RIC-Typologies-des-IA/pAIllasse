@@ -27,6 +27,13 @@ test("accepts a product config without ICARE-specific vocabulary", () => {
   assert.deepEqual(validateProductConfig(minimalProduct()), { valid: true, errors: [] });
 });
 
+test("publishes a parseable JSON Schema for product manifests", async () => {
+  const schema = JSON.parse(await readFile(new URL("../schemas/product.schema.json", import.meta.url), "utf8"));
+  assert.equal(schema.$schema, "https://json-schema.org/draft/2020-12/schema");
+  assert.ok(schema.required.includes("schemaVersion"));
+  assert.ok(schema.properties.scoringProfiles);
+});
+
 test("validates the actual pAIllasse default product descriptor", async () => {
   const config = JSON.parse(await readFile(new URL("../public/product.json", import.meta.url), "utf8"));
   assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
