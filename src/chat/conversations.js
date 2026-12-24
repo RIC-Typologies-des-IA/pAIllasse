@@ -12,7 +12,8 @@ const randomId = prefix => prefix + ":" + (globalThis.crypto?.randomUUID?.() || 
 
 function normalizeInferenceOverride(value) {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || !["provider", "gateway"].includes(value.kind) ||
+  if (!isRecord(value) || Object.keys(value).some(key => !["kind", "id", "model"].includes(key)) ||
+      !["provider", "gateway"].includes(value.kind) ||
       typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
       typeof value.model !== "string" || !value.model.trim() || value.model.length > 512) {
     throw new TypeError("Surcharge de moteur de conversation invalide.");
