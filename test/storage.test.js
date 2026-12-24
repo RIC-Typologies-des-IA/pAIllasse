@@ -1,0 +1,75 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  productDatabaseName, openProductDatabase, closeProductDatabase,
+  get, getAll, getAllByIndex, put, remove
+} from "../src/storage/indexeddb.js";
+
+const indexedDBAvailable = typeof globalThis.indexedDB?.open === "function";
+const testId = () => "test-" + globalThis.crypto.randomUUID();
+
+function deleteDatabase(name) {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(name);
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => reject(new Error("Test database deletion was blocked."));
+  });
+}
+
+test("derives an isolated database name from a stable product id", () => {
+  assert.equal(productDatabaseName("assistant-icare"), "paillasse-assistant-icare");
+  assert.throws(() => productDatabaseName("../icare"), /Identifiant produit invalide/);
+  assert.throws(() => productDatabaseName(""), /Identifiant produit invalide/);
+});
+
+test("creates product-scoped stores and performs indexed CRUD", { skip: !indexedDBAvailable }, async () => {
+  const productId = testId();
+  const name = productDatabaseName(productId);
+  const database = await openProductDatabase({ productId });
+  try {
+    assert.equal(database.name, name);
+    assert.ok(database.objectStoreNames.contains("projects"));
+    assert.ok(database.objectStoreNames.contains("messages"));
+    assert.ok(database.objectStoreNames.contains("artifacts"));
+    assert.ok(database.objectStoreNames.contains("experiments"));
+    assert.ok(database.objectStoreNames.contains("operations"));
+    assert.ok(database.objectStoreNames.contains("settings"));
+    assert.ok(database.objectStoreNames.contains("blobs"));
+
+    await put(database, "projects", { id: "project-a", title: "A" });
+    await put(database, "messages", { id: "message-a", projectId: "project-a", branchId: "main", text: "hello" });
+    await put(database, "messages", { id: "message-b", projectId: "project-b", branchId: "main", text: "other" });
+    await put(database, "artifacts", { id: "prompt-a", projectId: "project-a", kind: "prompt" });
+
+    assert.equal((await get(database, "projects", "project-a")).title, "A");
+    assert.deepEqual((await getAllByIndex(database, "messages", "projectId", "project-a")).map(item => item.id), ["message-a"]);
+    assert.equal((await getAllByIndex(database, "artifacts", "kind", "prompt")).length, 1);
+    assert.equal((await getAll(database, "messages")).length, 2);
+
+    await remove(database, "messages", "message-a");
+    assert.equal(await get(database, "messages", "message-a"), undefined);
+  } finally {
+    closeProductDatabase(database);
+    await deleteDatabase(name);
+  }
+});
+
+test("rejects unknown stores and indexes", { skip: !indexedDBAvailable }, async () => {
+  const productId = testId();
+  const database = await openProductDatabase({ productId });
+  try {
+    await assert.rejects(() => get(database, "unknown", "x"), /Magasin de données inconnu/);
+    await assert.rejects(() => getAllByIndex(database, "projects", "missing", "x"), /Index inconnu/);
+  } finally {
+    closeProductDatabase(database);
+    await deleteDatabase(productDatabaseName(productId));
+  }
+});
+
+test("does not silently fall back when IndexedDB is unavailable", async () => {
+  await assert.rejects(
+    openProductDatabase({ productId: "sample", indexedDBImpl: null }),
+    /IndexedDB n'est pas disponible/
+  );
+});
