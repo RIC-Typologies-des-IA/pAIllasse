@@ -39,6 +39,7 @@ Ce chemin sera activé lorsque le descripteur ICARE aura été créé et validé
 Depuis `browser/` :
 
 ```bash
+npm install
 npm test
 npm run check
 ```
