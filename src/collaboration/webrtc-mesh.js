@@ -289,6 +289,7 @@ export function createWebRtcMesh({
           reject(new Error("Le pair n'a pas fourni le DataChannel attendu."));
         }, connectionTimeoutMs);
         pc.addEventListener("datachannel", event => {
+          notify(peer.peerId, "datachannel-received", { connectionId: peer.connectionId });
           if (peer.dataChannelTimer !== null) clearTimeout(peer.dataChannelTimer);
           peer.dataChannelTimer = null;
           peer.rejectDataChannelReady = null;
@@ -373,6 +374,7 @@ export function createWebRtcMesh({
 
   async function handleOffer(envelope) {
     const peerId = envelope.from;
+    notify(peerId, "offer-received");
     const payload = envelope.payload;
     if (localPeerId < peerId) {
       notify(peerId, "offer-ignored", { reason: "deterministic-offerer-is-local" });
@@ -400,8 +402,10 @@ export function createWebRtcMesh({
       const pc = createPeerConnection(peer, "answerer");
       await pc.setRemoteDescription(payload.description);
       peer.remoteDescriptionSet = true;
+      notify(peerId, "remote-description-set", { connectionId: peer.connectionId });
       await flushRemoteCandidates(peer);
       await peer.dataChannelReady;
+      notify(peerId, "datachannel-attached", { connectionId: peer.connectionId });
       const answer = await pc.createAnswer();
       await pc.setLocalDescription(answer);
       const sent = await sendSignal("answer", {
@@ -456,6 +460,7 @@ export function createWebRtcMesh({
   async function handleMessage(envelope) {
     if (closed || !envelope || typeof envelope.from !== "string" ||
         !PUBLIC_KEY_PATTERN.test(envelope.from) || envelope.from === localPeerId) return;
+    notify(envelope.from, "signal-received", { type: envelope.type });
     try {
       switch (envelope.type) {
         case "hello": return await handleHello(envelope);
