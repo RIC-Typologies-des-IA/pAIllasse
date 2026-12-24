@@ -20,6 +20,14 @@ const mime = {
 const server = createServer(async (request, response) => {
   try {
     const pathname = decodeURIComponent(new URL(request.url, "http://localhost").pathname);
+    if (pathname === "/mock-provider/v1/models") {
+      response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+      response.end(JSON.stringify({ data: [
+        { id: "mock-chat-model", name: "Mock Chat" },
+        { id: "mock-judge-model", name: "Mock Judge" }
+      ] }));
+      return;
+    }
     const resolved = resolve(dist, "." + pathname);
     if (resolved !== dist && !resolved.startsWith(dist + sep)) {
       response.writeHead(403).end("Forbidden");
@@ -70,6 +78,66 @@ try {
   assert.match(comparison, /Version A/);
   assert.match(comparison, /Version B/);
 
+  await page.locator("#inference-nav").click();
+  await page.locator("#provider-name").fill("Local test provider");
+  await page.locator("#provider-base-url").fill(origin + "/mock-provider/v1");
+  await page.locator("#provider-api-key").fill("test-secret-123");
+  await page.locator('#provider-task-options-list input[value="conversation"]').check();
+  await page.locator('#provider-task-options-list input[value="evaluation"]').check();
+  await page.locator("#provider-form button").click();
+  await page.waitForSelector("#provider-list .provider-card h3");
+  await page.locator("#provider-list button").filter({ hasText: "Découvrir" }).first().click();
+  await page.waitForSelector('datalist#models-local-test-provider-conversation option[value="mock-chat-model"]');
+  const conversationModel = page.locator('input[list="models-local-test-provider-conversation"]');
+  await conversationModel.fill("mock-chat-model");
+  await conversationModel.dispatchEvent("change");
+  await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Modèle enregistré"));
+  const evaluationModel = page.locator('input[list="models-local-test-provider-evaluation"]');
+  await evaluationModel.fill("mock-judge-model");
+  await evaluationModel.dispatchEvent("change");
+  await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Modèle enregistré"));
+  await page.locator('#task-routes select[data-task-id="conversation"]').selectOption("provider:local-test-provider");
+  await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Route enregistrée"));
+
+  await page.locator("#gateway-name").fill("Shared gateway");
+  await page.locator("#gateway-url").fill("https://gateway.example.test");
+  await page.locator('#gateway-task-options-list input[value="transcription"]').check();
+  await page.locator("#gateway-form button").click();
+  await page.waitForSelector("#gateway-list .provider-card h3");
+  const gatewayModel = page.locator('input[list="gateway-models-shared-gateway-transcription"]');
+  await gatewayModel.fill("speech-model");
+  await gatewayModel.dispatchEvent("change");
+  await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Modèle de Gateway enregistré"));
+  await page.locator('#task-routes select[data-task-id="transcription"]').selectOption("gateway:shared-gateway");
+  await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Route enregistrée"));
+
+  const credentialCheck = await page.evaluate(async () => {
+    const request = indexedDB.open("paillasse-paillasse");
+    const db = await new Promise((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const transaction = db.transaction("settings", "readonly");
+    const store = transaction.objectStore("settings");
+    const read = key => new Promise((resolve, reject) => {
+      const item = store.get(key);
+      item.onsuccess = () => resolve(item.result);
+      item.onerror = () => reject(item.error);
+    });
+    const [configuration, credential] = await Promise.all([
+      read("inference-config:paillasse"), read("credential:local-test-provider")
+    ]);
+    db.close();
+    return {
+      credentialEncrypted: Boolean(credential?.encrypted),
+      plaintextLeaked: JSON.stringify(configuration).includes("test-secret-123") ||
+        JSON.stringify(credential).includes("test-secret-123")
+    };
+  });
+  assert.equal(credentialCheck.credentialEncrypted, true);
+  assert.equal(credentialCheck.plaintextLeaked, false);
+
+  await page.locator("#prompts-nav").click();
   await page.locator("#create-prompt-name").fill("Prompt personnel");
   await page.locator("#create-prompt-content").fill("Contenu privé.");
   await page.locator("#create-prompt-form button").click();
@@ -86,6 +154,9 @@ try {
   await page.locator("#prompts-nav").click();
   await page.waitForFunction(() => document.querySelector("#profile-select").selectedOptions[0]?.textContent === "Second profile");
   assert.equal(await page.locator("#prompt-editor").inputValue(), "Version B — consignes alternatives.");
+  await page.locator("#inference-nav").click();
+  await page.waitForFunction(() => document.querySelector('#task-routes select[data-task-id="conversation"]')?.value === "provider:local-test-provider");
+  assert.equal(await page.locator('#task-routes select[data-task-id="transcription"]').inputValue(), "gateway:shared-gateway");
 
   await page.evaluate(() => navigator.serviceWorker.ready);
   await page.reload({ waitUntil: "networkidle" });
@@ -99,6 +170,8 @@ try {
   await page.waitForFunction(() => document.querySelector("#runtime-status")?.textContent.includes("chargée et validée"));
   await page.locator("#prompts-nav").click();
   await page.waitForFunction(() => document.querySelector("#prompt-editor")?.value.includes("Version B"));
+  await page.locator("#inference-nav").click();
+  await page.waitForFunction(() => document.querySelector('#task-routes select[data-task-id="conversation"]')?.value === "provider:local-test-provider");
   await cdp.send("Network.emulateNetworkConditions", {
     offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1
   });
