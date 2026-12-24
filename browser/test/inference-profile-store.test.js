@@ -47,7 +47,7 @@ test("loads product defaults until a local profile configuration exists", async 
     await saveInferenceProfile(db, productId, {
       id: "my-local", task: "llm", provider: "openai-compatible",
       baseUrl: "http://127.0.0.1:1234/v1", model: "my-model", credentialRef: null
-    });
+    }, { defaultProfiles: product.inference.profiles });
     assert.deepEqual((await loadInferenceProfiles(db, product)).map(profile => profile.id).sort(), ["default-local", "my-local"]);
   });
 });
