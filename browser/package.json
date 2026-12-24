@@ -12,5 +12,10 @@
   "devDependencies": {
     "fake-indexeddb": "6.2.4",
     "esbuild": "0.28.2"
+  },
+  "dependencies": {
+    "nostr-tools": "2.26.1",
+    "yjs": "13.6.33",
+    "y-protocols": "1.0.7"
   }
 }
