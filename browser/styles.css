@@ -120,7 +120,7 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
   .conversation-item { width: auto; max-width: 210px; flex: 0 0 auto; }
   .sidebar-configure { display: none; }
   .chat-main-header { align-items: flex-start; flex-direction: column; }
-  .chat-header-actions { width: 100%; }
+  .chat-header-actions { width: 100%; flex-wrap: wrap; }
   .chat-profile-select { flex: 1; max-width: none; }
   .chat-message { max-width: 94%; }
   .chat-composer-actions { flex-wrap: wrap; }
