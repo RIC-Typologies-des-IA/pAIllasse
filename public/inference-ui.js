@@ -74,6 +74,8 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       const label = document.createElement("label");
       label.textContent = task.label || task.id;
       const select = document.createElement("select");
+      select.id = "route-" + task.id;
+      label.htmlFor = select.id;
       select.dataset.taskId = task.id;
       const empty = document.createElement("option");
       empty.value = "";
@@ -177,6 +179,8 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         const label = document.createElement("label");
         label.textContent = (task.label || task.id) + " — modèle";
         const input = document.createElement("input");
+        input.id = "model-" + provider.id + "-" + taskId;
+        label.htmlFor = input.id;
         input.type = "text";
         input.value = provider.models[taskId] || "";
         input.placeholder = "Identifiant exact du modèle";
@@ -188,6 +192,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         const discover = document.createElement("button");
         discover.type = "button";
         discover.textContent = "Découvrir";
+        discover.setAttribute("aria-label", "Découvrir les modèles pour " + (task.label || task.id) + " sur " + provider.name);
         discover.disabled = !writable;
         discover.addEventListener("click", () => discoverModels({
           kind: "provider", id: provider.id, taskId, input, datalist
@@ -230,6 +235,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       remove.type = "button";
       remove.className = "danger-button";
       remove.textContent = "Retirer";
+      remove.setAttribute("aria-label", "Retirer le fournisseur " + provider.name);
       remove.disabled = !writable;
       remove.addEventListener("click", async () => {
         if (!window.confirm("Retirer ce fournisseur et ses routes associées ?")) return;
@@ -279,6 +285,8 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         const label = document.createElement("label");
         label.textContent = (task.label || task.id) + " — modèle";
         const input = document.createElement("input");
+        input.id = "gateway-model-" + gateway.id + "-" + taskId;
+        label.htmlFor = input.id;
         input.type = "text";
         input.value = gateway.models[taskId] || "";
         input.placeholder = "Identifiant exact du modèle";
@@ -290,6 +298,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
         const discover = document.createElement("button");
         discover.type = "button";
         discover.textContent = "Découvrir";
+        discover.setAttribute("aria-label", "Découvrir les modèles pour " + (task.label || task.id) + " sur " + gateway.name);
         discover.disabled = !writable;
         discover.addEventListener("click", () => discoverModels({
           kind: "gateway", id: gateway.id, taskId, input, datalist
@@ -313,6 +322,7 @@ export async function mountInferenceUI({ productConfig, database, storageAvailab
       remove.type = "button";
       remove.className = "danger-button";
       remove.textContent = "Retirer";
+      remove.setAttribute("aria-label", "Retirer la Gateway " + gateway.name);
       remove.disabled = !writable;
       remove.addEventListener("click", async () => {
         if (!window.confirm("Retirer cette Gateway et ses routes associées ?")) return;
