@@ -11,10 +11,39 @@ function activeProfile(state) {
 
 export function createPromptLibraryState(value = {}) {
   const prompts = Array.isArray(value.prompts) ? clone(value.prompts) : [];
+  if (prompts.some(prompt => !prompt || typeof prompt.id !== "string" || !prompt.id ||
+      typeof prompt.name !== "string" || !prompt.name.trim() ||
+      !["builtin", "personal"].includes(prompt.kind) || typeof prompt.content !== "string")) {
+    throw new Error("La bibliothèque contient un prompt invalide.");
+  }
+  const promptIds = new Set(prompts.map(prompt => prompt.id));
+  const promptNames = prompts.map(prompt => prompt.name.toLocaleLowerCase());
+  if (promptIds.size !== prompts.length || new Set(promptNames).size !== promptNames.length) {
+    throw new Error("La bibliothèque contient des identifiants ou des noms de prompts en doublon.");
+  }
+
   const profiles = Array.isArray(value.profiles) && value.profiles.length
     ? clone(value.profiles)
     : [{ id: "profile-default", name: "Default", activePromptId: null, overrides: {} }];
-  for (const profile of profiles) profile.overrides ||= {};
+  if (profiles.some(profile => !profile || typeof profile.id !== "string" || !profile.id ||
+      typeof profile.name !== "string" || !profile.name.trim() ||
+      (profile.activePromptId !== null && profile.activePromptId !== undefined && typeof profile.activePromptId !== "string") ||
+      (profile.overrides !== undefined && (!profile.overrides || typeof profile.overrides !== "object" || Array.isArray(profile.overrides))))) {
+    throw new Error("La bibliothèque contient un profil invalide.");
+  }
+  if (new Set(profiles.map(profile => profile.id)).size !== profiles.length ||
+      new Set(profiles.map(profile => profile.name.toLocaleLowerCase())).size !== profiles.length) {
+    throw new Error("La bibliothèque contient des identifiants ou des noms de profils en doublon.");
+  }
+  for (const profile of profiles) {
+    profile.overrides ||= {};
+    for (const [promptId, content] of Object.entries(profile.overrides)) {
+      if (!promptIds.has(promptId)) delete profile.overrides[promptId];
+      else if (typeof content !== "string") throw new Error("Une variante de prompt doit être une chaîne.");
+    }
+    if (profile.activePromptId && !promptIds.has(profile.activePromptId)) profile.activePromptId = null;
+  }
+
   const activeProfileId = profiles.some(profile => profile.id === value.activeProfileId)
     ? value.activeProfileId : profiles[0].id;
   const profile = profiles.find(item => item.id === activeProfileId);
