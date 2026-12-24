@@ -1,0 +1,463 @@
+import { createDefaultInferenceRegistry } from "../inference/providers/index.js";
+import { listProviderPresets, getProviderPreset } from "../inference/provider-presets.js";
+import { assessCatalogCapabilities } from "../inference/model-capabilities.js";
+import {
+  loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile
+} from "../inference/profile-store.js";
+import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import {
+  createConversationRecord, listConversations, appendConversationMessage,
+  listConversationMessages, updateConversationInference
+} from "../chat/conversations.js";
+import {
+  getConversation, putConversation, putConversationMessage
+} from "../storage/indexeddb.js";
+
+const element = (tag, className = "", text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const button = (label, className, action) => {
+  const node = element("button", className, label);
+  node.type = "button";
+  if (action) node.addEventListener("click", action);
+  return node;
+};
+const field = (labelText, control) => {
+  const label = element("label", "form-field");
+  label.append(element("span", "", labelText), control);
+  return label;
+};
+const now = () => new Date().toISOString();
+const providerIdForPreset = preset => preset.protocol === "anthropic"
+  ? "anthropic" : preset.protocol === "lemonade" ? "lemonade" : "openai-compatible";
+
+function responseText(response) {
+  if (typeof response?.content === "string") return response.content;
+  if (Array.isArray(response?.content)) {
+    return response.content.filter(part => part?.type === "text").map(part => part.text || "").join("\n");
+  }
+  return typeof response === "string" ? response : JSON.stringify(response ?? "");
+}
+
+function statusLabel(status) {
+  return ({ streaming: "Génération…", complete: "", error: "Échec", stopped: "Interrompu" })[status] || "";
+}
+
+export async function renderChatWorkspace({ root, product, storageState }) {
+  const database = storageState.db;
+  const productId = product.id;
+  const identity = await createLocalParticipantIdentity(database, productId);
+  const actorId = identity.id;
+  const registry = createDefaultInferenceRegistry();
+  const policy = {
+    taskId: "conversation",
+    allowedScopes: ["personal"],
+    allowedVisibilities: { personal: ["private"] }
+  };
+  let profiles = await loadInferenceProfiles(database, product);
+  let conversations = await listConversations(database, productId, { actorId });
+  let activeConversation = null;
+  let messages = [];
+  let activeProfileId = "";
+  let controller = null;
+  let busy = false;
+
+  const shell = element("div", "chat-workspace");
+  const sidebar = element("aside", "chat-sidebar");
+  const sidebarHeader = element("div", "chat-sidebar-header");
+  const conversationList = element("nav", "conversation-list");
+  conversationList.setAttribute("aria-label", "Conversations");
+  const main = element("section", "chat-main");
+  const mainHeader = element("div", "chat-main-header");
+  const title = element("h1", "chat-title", "Nouvelle conversation");
+  const headerActions = element("div", "chat-header-actions");
+  const profileSelect = element("select", "chat-profile-select");
+  profileSelect.setAttribute("aria-label", "Moteur et modèle de cette conversation");
+  const configureButton = button("Moteurs", "button button-secondary", () => openProviderSettings());
+  headerActions.append(profileSelect, configureButton);
+  mainHeader.append(title, headerActions);
+  const messageList = element("div", "chat-messages");
+  messageList.setAttribute("aria-live", "polite");
+  const emptyState = element("div", "chat-empty-state");
+  const composer = element("form", "chat-composer");
+  const textarea = element("textarea", "chat-input");
+  textarea.rows = 2;
+  textarea.placeholder = "Écrire un message…";
+  textarea.setAttribute("aria-label", "Votre message");
+  const composerActions = element("div", "chat-composer-actions");
+  const status = element("p", "chat-status", "");
+  const sendButton = element("button", "button button-primary", "Envoyer");
+  sendButton.type = "submit";
+  const stopButton = button("Arrêter", "button button-secondary", () => controller?.abort());
+  stopButton.hidden = true;
+  composerActions.append(status, stopButton, sendButton);
+  composer.append(textarea, composerActions);
+  main.append(mainHeader, messageList, composer);
+  sidebarHeader.append(element("div", "chat-sidebar-title", "Conversations"));
+  sidebarHeader.append(button("+ Nouvelle", "button button-primary button-small", () => createNewConversation()));
+  sidebar.append(sidebarHeader, conversationList, button("Configurer les moteurs", "button button-secondary sidebar-configure", () => openProviderSettings()));
+  shell.append(sidebar, main);
+
+  const topbar = element("header", "topbar");
+  const brand = element("div", "brand");
+  const logo = element("img", "ric-logo");
+  logo.src = "./ric-logo.png";
+  logo.alt = "Réseau Intelligence de la Complexité";
+  logo.width = 58;
+  logo.height = 62;
+  const brandText = element("div", "brand-text");
+  brandText.append(element("div", "brand-copy", product.identity.title), element("p", "brand-subtitle", "Laboratoire IA du RIC"));
+  brand.append(logo, brandText);
+  topbar.append(brand, element("span", "platform-label", "pAIllasse · Chat IA"));
+  root.replaceChildren(topbar, shell);
+
+  function setStatus(message, kind = "") {
+    status.textContent = message;
+    status.dataset.kind = kind;
+  }
+
+  function effectiveProfile(conversation = activeConversation) {
+    if (!conversation) return profiles.find(profile => profile.id === activeProfileId) || profiles[0] || null;
+    const override = conversation.inferenceOverride;
+    const profile = profiles.find(item => item.id === (override?.id || activeProfileId)) || profiles[0];
+    if (!profile) return null;
+    return override?.model ? { ...profile, model: override.model } : profile;
+  }
+
+  async function refreshConversations() {
+    conversations = await listConversations(database, productId, { actorId });
+    conversationList.replaceChildren();
+    if (!conversations.length) {
+      conversationList.append(element("p", "sidebar-empty", "Aucune conversation pour le moment."));
+      return;
+    }
+    for (const conversation of conversations) {
+      const item = button(conversation.title || "Nouvelle conversation", "conversation-item" + (conversation.id === activeConversation?.id ? " is-active" : ""), () => openConversation(conversation.id));
+      conversationList.append(item);
+    }
+  }
+
+  function refreshProfileSelect() {
+    profileSelect.replaceChildren();
+    if (!profiles.length) {
+      const option = element("option", "", "Aucun moteur configuré");
+      option.value = "";
+      profileSelect.append(option);
+      profileSelect.disabled = true;
+      return;
+    }
+    profileSelect.disabled = false;
+    for (const profile of profiles) {
+      const option = element("option", "", (profile.label || profile.id) + " · " + (profile.model || "Modèle à choisir"));
+      option.value = profile.id;
+      profileSelect.append(option);
+    }
+    const selected = effectiveProfile();
+    activeProfileId = selected?.id || profiles[0].id;
+    profileSelect.value = activeProfileId;
+  }
+
+  function renderMessages() {
+    messageList.replaceChildren();
+    if (!messages.length) {
+      emptyState.replaceChildren(
+        element("h2", "", "Que souhaitez-vous explorer ?"),
+        element("p", "", "Choisissez un moteur, puis démarrez votre échange. Les conversations restent privées sur cet appareil.")
+      );
+      messageList.append(emptyState);
+      return;
+    }
+    for (const message of messages) {
+      const article = element("article", "chat-message message-" + message.role);
+      article.append(element("div", "message-role", message.role === "user" ? "Vous" : message.role === "assistant" ? "Assistant" : "Outil"));
+      article.append(element("div", "message-content", message.content || (message.status === "streaming" ? "…" : "")));
+      const label = statusLabel(message.status);
+      if (label) article.append(element("div", "message-status", label));
+      messageList.append(article);
+    }
+    messageList.scrollTop = messageList.scrollHeight;
+  }
+
+  async function openConversation(id) {
+    const conversation = await getConversation(database, productId, id);
+    if (!conversation) return;
+    activeConversation = conversation;
+    activeProfileId = conversation.inferenceOverride?.id || profiles[0]?.id || "";
+    messages = await listConversationMessages(database, productId, id, { actorId });
+    title.textContent = conversation.title || "Nouvelle conversation";
+    refreshProfileSelect();
+    renderMessages();
+    await refreshConversations();
+    textarea.focus();
+  }
+
+  async function createNewConversation() {
+    if (!profiles.length) {
+      openProviderSettings();
+      setStatus("Configurez d’abord un moteur d’inférence.", "warning");
+      return;
+    }
+    const profile = profiles.find(item => item.id === activeProfileId) || profiles[0];
+    const conversation = await createConversationRecord(database, {
+      productId, scope: "personal", visibility: "private",
+      inferenceOverride: { kind: "provider", id: profile.id, model: profile.model }
+    }, { actorId, policy });
+    await openConversation(conversation.id);
+  }
+
+  async function persistAssistantMessage(message, content, messageStatus) {
+    const updated = { ...message, content, status: messageStatus, updatedAt: now() };
+    await putConversationMessage(database, productId, updated);
+    const conversation = await getConversation(database, productId, message.conversationId);
+    if (conversation) await putConversation(database, productId, { ...conversation, updatedAt: now() });
+    messages = await listConversationMessages(database, productId, message.conversationId, { actorId });
+    renderMessages();
+    await refreshConversations();
+  }
+
+  composer.addEventListener("submit", async event => {
+    event.preventDefault();
+    const text = textarea.value.trim();
+    if (!text || busy || !activeConversation) return;
+    const profile = effectiveProfile();
+    if (!profile || !profile.model) {
+      setStatus("Choisissez un modèle dans la configuration du moteur.", "warning");
+      openProviderSettings();
+      return;
+    }
+    busy = true;
+    controller = new AbortController();
+    sendButton.disabled = true;
+    stopButton.hidden = false;
+    setStatus("Envoi au fournisseur…");
+    textarea.value = "";
+    try {
+      await appendConversationMessage(database, productId, {
+        conversationId: activeConversation.id, role: "user", content: text, createdAt: now(), status: "complete"
+      }, { actorId });
+      const history = await listConversationMessages(database, productId, activeConversation.id, { actorId });
+      const assistant = await appendConversationMessage(database, productId, {
+        conversationId: activeConversation.id, role: "assistant", content: "", createdAt: now(),
+        status: "streaming", model: profile.model, route: profile.provider + ":" + profile.id
+      }, { actorId });
+      messages = history.concat(assistant.message);
+      renderMessages();
+      await refreshConversations();
+      const credential = await credentialForProfile(database, productId, profile);
+      const requestMessages = [];
+      if (product.content?.systemPrompt) requestMessages.push({ role: "system", content: product.content.systemPrompt });
+      for (const message of history) {
+        if (["user", "assistant"].includes(message.role) && ["complete", "stopped"].includes(message.status)) {
+          requestMessages.push({ role: message.role, content: message.content });
+        }
+      }
+      requestMessages.push({ role: "user", content: text });
+      const response = await registry.execute({
+        providerId: profile.provider, task: "llm", profile,
+        payload: { messages: requestMessages, temperature: 0.4 },
+        credential, signal: controller.signal
+      });
+      await persistAssistantMessage(assistant.message, responseText(response), "complete");
+      setStatus("Réponse terminée.", "success");
+    } catch (error) {
+      const aborted = error?.name === "AbortError" || controller?.signal.aborted;
+      const assistant = messages.findLast?.(message => message.role === "assistant" && message.status === "streaming");
+      if (assistant) await persistAssistantMessage(assistant, aborted ? "Génération interrompue." : (error?.message || "Erreur fournisseur."), aborted ? "stopped" : "error");
+      setStatus(aborted ? "Génération interrompue." : (error?.message || "Erreur lors de l’appel au fournisseur."), aborted ? "" : "error");
+    } finally {
+      busy = false;
+      controller = null;
+      sendButton.disabled = false;
+      stopButton.hidden = true;
+      textarea.focus();
+    }
+  });
+
+  profileSelect.addEventListener("change", async () => {
+    activeProfileId = profileSelect.value;
+    if (activeConversation) {
+      const profile = profiles.find(item => item.id === activeProfileId);
+      if (profile) {
+        activeConversation = await updateConversationInference(database, productId, activeConversation.id, {
+          kind: "provider", id: profile.id, model: profile.model
+        }, { actorId });
+      }
+    }
+    setStatus("");
+  });
+
+  async function openProviderSettings() {
+    const dialog = element("dialog", "provider-dialog");
+    const form = element("form", "provider-form");
+    form.method = "dialog";
+    form.append(element("h2", "", "Configurer un moteur d’inférence"));
+    const presets = listProviderPresets();
+    const presetSelect = element("select");
+    for (const preset of presets) {
+      const option = element("option", "", preset.label);
+      option.value = preset.id;
+      presetSelect.append(option);
+    }
+    const baseUrl = element("input");
+    baseUrl.type = "url";
+    baseUrl.required = true;
+    const model = element("input");
+    model.type = "text";
+    model.required = true;
+    model.placeholder = "Identifiant exact du modèle";
+    const secret = element("input");
+    secret.type = "password";
+    secret.autocomplete = "new-password";
+    secret.placeholder = "Clé API (laissée vide pour conserver la clé existante)";
+    const labelInput = element("input");
+    labelInput.type = "text";
+    labelInput.placeholder = "Nom de ce profil";
+    const catalog = element("select");
+    catalog.hidden = true;
+    const capabilitySummary = element("p", "capability-summary");
+    const feedback = element("p", "dialog-feedback");
+    const discover = button("Découvrir les modèles", "button button-secondary");
+    const save = element("button", "button button-primary", "Enregistrer le moteur");
+    save.type = "submit";
+    const cancel = button("Fermer", "button button-secondary", () => dialog.close());
+    const profileRows = element("div", "saved-profiles");
+    profileRows.append(element("h3", "", "Moteurs enregistrés"));
+    for (const profile of profiles) {
+      const row = element("div", "saved-profile-row");
+      row.append(element("span", "", (profile.label || profile.id) + " — " + profile.model));
+      row.append(button("Utiliser", "button button-small", async () => {
+        activeProfileId = profile.id;
+        if (activeConversation) activeConversation = await updateConversationInference(database, productId, activeConversation.id, {
+          kind: "provider", id: profile.id, model: profile.model
+        }, { actorId });
+        refreshProfileSelect();
+        dialog.close();
+      }));
+      row.append(button("Supprimer", "button button-small button-danger", async () => {
+        await removeInferenceProfile(database, productId, profile.id);
+        profiles = await loadInferenceProfiles(database, product);
+        refreshProfileSelect();
+        dialog.close();
+        openProviderSettings();
+      }));
+      profileRows.append(row);
+    }
+    const controls = element("div", "dialog-actions");
+    controls.append(cancel, save);
+    form.append(
+      field("Fournisseur", presetSelect),
+      field("Nom du profil", labelInput),
+      field("Adresse de l’API", baseUrl),
+      field("Clé API", secret),
+      field("Modèle", model),
+      discover,
+      field("Catalogue découvert", catalog),
+      capabilitySummary,
+      feedback,
+      profileRows,
+      controls
+    );
+    dialog.append(form);
+    document.body.append(dialog);
+
+    let discovered = [];
+    function applyPreset() {
+      const preset = getProviderPreset(presetSelect.value);
+      if (!preset) return;
+      baseUrl.value = preset.baseUrl;
+      secret.required = preset.requiresApiKey && !profiles.some(profile => profile.presetId === preset.id && profile.credentialRef);
+      labelInput.value = preset.name;
+      model.value = "";
+      catalog.hidden = true;
+      capabilitySummary.textContent = preset.local
+        ? "Service local : HTTP est accepté uniquement sur localhost."
+        : "Service distant : HTTPS est obligatoire.";
+    }
+    presetSelect.addEventListener("change", applyPreset);
+    applyPreset();
+
+    discover.addEventListener("click", async () => {
+      const preset = getProviderPreset(presetSelect.value);
+      const providerId = providerIdForPreset(preset);
+      const profile = { id: "discovery", task: "llm", provider: providerId, baseUrl: baseUrl.value, model: model.value };
+      try {
+        feedback.textContent = "Interrogation du catalogue…";
+        const models = await registry.discover({ providerId, task: "llm", profile, credential: secret.value });
+        discovered = models;
+        catalog.replaceChildren();
+        for (const item of models) {
+          const option = element("option", "", item.name + " (" + item.id + ")");
+          option.value = item.id;
+          catalog.append(option);
+        }
+        catalog.hidden = models.length === 0;
+        if (models.length) {
+          model.value = models[0].id;
+          const capabilities = assessCatalogCapabilities(models[0]);
+          capabilitySummary.textContent = ["chat", "tools", "vision", "streaming"].map(key =>
+            key + ": " + capabilities[key].status
+          ).join(" · ");
+        } else {
+          feedback.textContent = "Aucun modèle n’a été retourné par ce fournisseur.";
+        }
+        if (models.length) feedback.textContent = models.length + " modèle(s) découvert(s).";
+      } catch (error) {
+        feedback.textContent = error?.message || "Échec de la découverte.";
+      }
+    });
+    catalog.addEventListener("change", () => {
+      model.value = catalog.value;
+      const selected = discovered.find(item => item.id === catalog.value);
+      if (selected) {
+        const capabilities = assessCatalogCapabilities(selected);
+        capabilitySummary.textContent = ["chat", "tools", "vision", "streaming"].map(key =>
+          key + ": " + capabilities[key].status
+        ).join(" · ");
+      }
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const preset = getProviderPreset(presetSelect.value);
+      const providerId = providerIdForPreset(preset);
+      if (preset.requiresApiKey && !secret.value &&
+          !profiles.some(profile => profile.presetId === preset.id && profile.credentialRef)) {
+        feedback.textContent = "Une clé API est requise pour ce fournisseur.";
+        return;
+      }
+      try {
+        const id = preset.id + "-" + crypto.randomUUID().slice(0, 8);
+        const saved = await saveInferenceProfile(database, productId, {
+          id, label: labelInput.value.trim() || preset.name,
+          task: "llm", provider: providerId, presetId: preset.id,
+          baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null
+        }, { secret: secret.value });
+        profiles = await loadInferenceProfiles(database, product);
+        activeProfileId = saved.id;
+        refreshProfileSelect();
+        if (activeConversation) activeConversation = await updateConversationInference(database, productId, activeConversation.id, {
+          kind: "provider", id: saved.id, model: saved.model
+        }, { actorId });
+        dialog.close();
+        setStatus("Moteur enregistré.", "success");
+      } catch (error) {
+        feedback.textContent = error?.message || "Impossible d’enregistrer ce moteur.";
+      }
+    });
+    dialog.addEventListener("close", () => dialog.remove());
+    dialog.showModal();
+  }
+
+  configureButton.addEventListener("click", () => openProviderSettings());
+  refreshProfileSelect();
+  await refreshConversations();
+  if (conversations.length) await openConversation(conversations[0].id);
+  else if (profiles.length) await createNewConversation();
+  else {
+    renderMessages();
+    setStatus("Configurez un premier moteur pour commencer.", "warning");
+  }
+  return { database, identity, registry };
+}
