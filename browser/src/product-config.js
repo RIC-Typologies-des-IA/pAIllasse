@@ -1,3 +1,5 @@
+import { INFERENCE_TASKS } from "./inference/contracts.js";
+
 export const PRODUCT_SCHEMA_VERSION = 1;
 export const PRODUCT_CACHE_NAME = "paillasse-products-v1";
 
@@ -88,6 +90,25 @@ export function validateProductConfiguration(input) {
     rejectUnknownKeys(input.inference, ["profiles"], "inference");
     if (input.inference.profiles !== undefined && !Array.isArray(input.inference.profiles)) {
       throw new TypeError("inference.profiles doit être un tableau.");
+    }
+    const profileIds = new Set();
+    for (const profile of input.inference.profiles || []) {
+      requireObject(profile, "inference.profiles[]");
+      rejectUnknownKeys(profile, ["id", "task", "provider", "baseUrl", "model", "credentialRef"], "inference.profiles[]");
+      requireString(profile.id, "inference.profiles[].id", { min: 1, max: 120 });
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(profile.id)) throw new Error("Identifiant de profil invalide : " + profile.id);
+      if (profileIds.has(profile.id)) throw new Error("Identifiant de profil dupliqué : " + profile.id);
+      profileIds.add(profile.id);
+      if (!INFERENCE_TASKS.includes(profile.task)) throw new Error("Tâche de profil inconnue : " + profile.task);
+      requireString(profile.provider, "inference.profiles[].provider", { min: 1, max: 100 });
+      requireString(profile.baseUrl, "inference.profiles[].baseUrl", { min: 1, max: 2048 });
+      const endpoint = new URL(profile.baseUrl);
+      const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(endpoint.hostname);
+      if (!["https:", "http:"].includes(endpoint.protocol) || (endpoint.protocol !== "https:" && !loopback) || endpoint.username || endpoint.password) {
+        throw new Error("Endpoint de profil non autorisé : " + profile.id);
+      }
+      if (profile.model !== undefined) requireString(profile.model, "inference.profiles[].model", { max: 256 });
+      if (profile.credentialRef !== undefined) requireString(profile.credentialRef, "inference.profiles[].credentialRef", { min: 1, max: 120 });
     }
   }
 
