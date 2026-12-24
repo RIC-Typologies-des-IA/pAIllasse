@@ -195,7 +195,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
   }
 
   async function createNewConversation() {
-    if (!profiles.length) {
+    if (!profiles.length || !profiles.find(item => item.id === activeProfileId)?.model) {
       openProviderSettings();
       setStatus("Configurez d’abord un moteur d’inférence.", "warning");
       return;
@@ -254,7 +254,6 @@ export async function renderChatWorkspace({ root, product, storageState }) {
           requestMessages.push({ role: message.role, content: message.content });
         }
       }
-      requestMessages.push({ role: "user", content: text });
       const response = await registry.execute({
         providerId: profile.provider, task: "llm", profile,
         payload: { messages: requestMessages, temperature: 0.4 },
@@ -280,7 +279,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
     activeProfileId = profileSelect.value;
     if (activeConversation) {
       const profile = profiles.find(item => item.id === activeProfileId);
-      if (profile) {
+      if (profile?.model) {
         activeConversation = await updateConversationInference(database, productId, activeConversation.id, {
           kind: "provider", id: profile.id, model: profile.model
         }, { actorId });
@@ -368,7 +367,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
       const preset = getProviderPreset(presetSelect.value);
       if (!preset) return;
       baseUrl.value = preset.baseUrl;
-      secret.required = preset.requiresApiKey && !profiles.some(profile => profile.presetId === preset.id && profile.credentialRef);
+      secret.required = preset.requiresApiKey;
       labelInput.value = preset.name;
       model.value = "";
       catalog.hidden = true;
@@ -422,8 +421,7 @@ export async function renderChatWorkspace({ root, product, storageState }) {
       event.preventDefault();
       const preset = getProviderPreset(presetSelect.value);
       const providerId = providerIdForPreset(preset);
-      if (preset.requiresApiKey && !secret.value &&
-          !profiles.some(profile => profile.presetId === preset.id && profile.credentialRef)) {
+      if (preset.requiresApiKey && !secret.value) {
         feedback.textContent = "Une clé API est requise pour ce fournisseur.";
         return;
       }
