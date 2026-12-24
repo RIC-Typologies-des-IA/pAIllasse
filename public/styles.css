@@ -72,6 +72,22 @@ button.danger-button { color: #8d2424; border-color: #e4bcbc; background: #fff8f
 .action-card button { align-self: flex-start; margin-top: .2rem; }
 .button-row { display: flex; flex-wrap: wrap; gap: .6rem; }
 .hint { margin: 0; font-size: .8rem; }
+.inference-section { margin-top: 2rem; }
+.inference-section > h2 { font-size: 1.15rem; }
+.inference-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1rem; margin-top: 1.5rem; }
+.task-routes, .provider-list { display: grid; gap: .8rem; }
+.task-route-row, .provider-card { padding: 1rem; border: 1px solid #dce3ed; border-radius: .7rem; background: #fff; }
+.task-route-row { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(220px, 1fr); gap: 1rem; align-items: center; }
+.provider-card h3 { margin: 0 0 .4rem; }
+.provider-meta { color: #58677c; font-size: .82rem; overflow-wrap: anywhere; }
+.provider-model-grid { display: grid; gap: .8rem; margin-top: 1rem; }
+.provider-model-row { display: grid; grid-template-columns: minmax(150px, .7fr) minmax(200px, 1.3fr) auto; gap: .7rem; align-items: end; }
+.provider-actions { display: flex; flex-wrap: wrap; gap: .6rem; margin-top: .8rem; }
+.task-checkboxes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
+.task-checkboxes label { display: flex; align-items: center; gap: .45rem; font-weight: 500; }
+.task-checkboxes input { width: auto; }
+fieldset { min-width: 0; border: 1px solid #c5d0df; border-radius: .5rem; padding: .8rem; }
+legend { padding: 0 .3rem; color: #365578; font-size: .85rem; font-weight: 600; }
 .profile-comparison { display: grid; gap: .8rem; }
 .profile-comparison article { padding-top: .8rem; border-top: 1px solid #dce3ed; }
 .profile-comparison h3 { margin: .2rem 0 .6rem; font-size: .95rem; }
@@ -81,6 +97,8 @@ button.danger-button { color: #8d2424; border-color: #e4bcbc; background: #fff8f
 @media (max-width: 720px) {
   .prompt-toolbar { grid-template-columns: 1fr; }
   .prompt-toolbar button { justify-self: start; }
+  .task-route-row, .provider-model-row { grid-template-columns: 1fr; }
+  .task-route-row button, .provider-model-row button { justify-self: start; }
 }
 @media (prefers-color-scheme: dark) {
   :root { color: #e7edf5; background: #101a2a; }
@@ -88,6 +106,11 @@ button.danger-button { color: #8d2424; border-color: #e4bcbc; background: #fff8f
   .brand small, .version, .description, .principles p, footer, .action-card p, .hint { color: #b6c3d3; }
   .tagline { color: #b9d1eb; }
   .nav-button { color: #c1d2e6; }
+  .task-route-row, .provider-card { background: #17263b; border-color: #31435b; }
+  .provider-meta, .comparison-columns h4 { color: #b6c3d3; }
+  fieldset { border-color: #425570; }
+  legend { color: #c4d6eb; }
+  .comparison-columns pre { background: #101a2a; color: #e7edf5; }
   .nav-button:hover, .nav-button.active { color: #eff6ff; background: #274261; }
   label { color: #c4d6eb; }
   input, select, textarea { color: #e7edf5; background: #101a2a; border-color: #425570; }
