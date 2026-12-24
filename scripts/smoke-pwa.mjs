@@ -109,6 +109,7 @@ try {
   await page.locator('#block-editor textarea[aria-label="Paragraphe"]').last().fill("Document personnel persistant.");
   await page.locator('[data-add-block="table"]').click();
   await page.locator('#block-editor input[aria-label="Cellule 2, colonne 2"]').fill("validé");
+  assert.equal(await page.locator("#block-document-title").inputValue(), "Compte rendu de test");
   await page.locator("#block-document-save").click();
   await page.waitForFunction(() => document.querySelector("#block-document-status")?.textContent.includes("Document personnel enregistré"));
   await page.locator("#block-document-export").click();
