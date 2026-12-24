@@ -212,7 +212,7 @@ export async function mountBlockEditorUI({ database, storageAvailable }) {
   title.addEventListener("change", syncTitle);
 
   select.addEventListener("change", async () => {
-    if (!select.value) return;
+    if (!select.value || select.value === current?.id) return;
     if (!confirmDiscard()) {
       select.value = current?.id || "";
       return;
