@@ -110,10 +110,10 @@ test("stores per-conversation prompt selection and restricts changes to writers"
     }, { actorId: "alice", policy });
     const updated = await updateConversationPrompt(db, productId, conversation.id, "prompt-alternate", { actorId: "alice" });
     assert.equal(updated.promptOverride, "prompt-alternate");
-    const reset = await updateConversationPrompt(db, productId, conversation.id, PRODUCT_PROMPT_OVERRIDE, { actorId: "alice" });
-    assert.equal(reset.promptOverride, PRODUCT_PROMPT_OVERRIDE);
     assert.equal(updated.schemaVersion, 2);
     assert.equal((await listConversations(db, productId, { actorId: "alice" }))[0].promptOverride, "prompt-alternate");
+    const reset = await updateConversationPrompt(db, productId, conversation.id, PRODUCT_PROMPT_OVERRIDE, { actorId: "alice" });
+    assert.equal(reset.promptOverride, PRODUCT_PROMPT_OVERRIDE);
     await assert.rejects(() => updateConversationPrompt(db, productId, conversation.id, null, { actorId: "bob" }), /droit de modifier/);
   });
 });
