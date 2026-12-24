@@ -14,7 +14,8 @@
       "home": "Accueil",
       "prompts": "Prompts",
       "inference": "Moteurs",
-      "documents": "Laboratoire"
+      "documents": "Laboratoire",
+      "chat": "Conversations"
     },
     "principles": [
       {
@@ -49,7 +50,8 @@
     "transcription": true,
     "scoring": true,
     "documents": true,
-    "collaboration": false
+    "collaboration": false,
+    "chat": true
   },
   "inference": {
     "tasks": [
@@ -168,5 +170,16 @@
     "defaultRole": "viewer",
     "requireOwnerApproval": true,
     "invitationLifetimeSeconds": 86400
+  },
+  "conversationPolicy": {
+    "taskId": "conversation",
+    "allowedScopes": [
+      "personal"
+    ],
+    "allowedVisibilities": {
+      "personal": [
+        "private"
+      ]
+    }
   }
 }

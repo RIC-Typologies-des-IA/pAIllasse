@@ -1,6 +1,6 @@
 const SUPPORTED_CAPABILITIES = new Set([
   "experiments", "collaboration", "promptLibrary", "workflowEditor",
-  "transcription", "scoring", "documents", "comments"
+  "transcription", "scoring", "documents", "comments", "chat"
 ]);
 const TASK_KINDS = new Set(["llm", "transcription", "scoring", "embedding", "classification"]);
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -169,6 +169,61 @@ export function validateProductConfig(config, { runtimeVersion } = {}) {
     if (task?.kind !== "scoring" && task?.profile !== undefined) errors.push(`Seule une tâche de scoring peut référencer un profil.`);
     if (task?.kind === "scoring" && config.capabilities?.scoring !== true) errors.push(`La tâche ${task.id} exige la capacité scoring.`);
     if (task?.kind === "transcription" && config.capabilities?.transcription !== true) errors.push(`La tâche ${task.id} exige la capacité transcription.`);
+  }
+
+  const conversationPolicy = config.conversationPolicy;
+  if (config.capabilities?.chat === true && conversationPolicy === undefined) {
+    errors.push("conversationPolicy est requise lorsque la capacité chat est activée.");
+  }
+  if (conversationPolicy !== undefined) {
+    if (!isRecord(conversationPolicy)) {
+      errors.push("conversationPolicy doit être un objet.");
+    } else {
+      const allowedKeys = new Set(["taskId", "allowedScopes", "allowedVisibilities"]);
+      for (const key of Object.keys(conversationPolicy)) {
+        if (!allowedKeys.has(key)) errors.push(`Champ conversationPolicy inconnu : ${key}.`);
+      }
+      if (!nonEmpty(conversationPolicy.taskId) || !/^[a-z0-9][a-z0-9.-]*$/.test(conversationPolicy.taskId)) {
+        errors.push("conversationPolicy.taskId doit référencer une tâche de dialogue.");
+      } else if (!tasks.some(task => task?.id === conversationPolicy.taskId && task?.kind === "llm")) {
+        errors.push("conversationPolicy.taskId doit référencer une tâche d'inférence de type llm.");
+      }
+      const scopes = conversationPolicy.allowedScopes;
+      if (!Array.isArray(scopes) || scopes.length === 0 ||
+          scopes.some(scope => !["personal", "project"].includes(scope)) ||
+          new Set(scopes).size !== scopes.length) {
+        errors.push("conversationPolicy.allowedScopes doit contenir personal et/ou project, sans doublons.");
+      }
+      const visibilityMap = conversationPolicy.allowedVisibilities;
+      if (!isRecord(visibilityMap)) {
+        errors.push("conversationPolicy.allowedVisibilities doit être un objet.");
+      } else {
+        for (const scope of Object.keys(visibilityMap)) {
+          if (!Array.isArray(scopes) || !scopes.includes(scope)) {
+            errors.push(`Visibilité définie pour une portée non autorisée : ${scope}.`);
+          }
+        }
+        for (const scope of Array.isArray(scopes) ? scopes : []) {
+          const visibilities = visibilityMap[scope];
+          if (!Array.isArray(visibilities) || visibilities.length === 0 ||
+              visibilities.some(value => !["private", "project"].includes(value)) ||
+              new Set(visibilities).size !== visibilities.length) {
+            errors.push(`conversationPolicy.allowedVisibilities.${scope} doit définir des visibilités valides et uniques.`);
+            continue;
+          }
+          if (scope === "personal" && (visibilities.length !== 1 || visibilities[0] !== "private")) {
+            errors.push("Une conversation personal doit rester private.");
+          }
+        }
+      }
+      if (Array.isArray(scopes) && scopes.includes("project") &&
+          (config.capabilities?.collaboration !== true || collaboration === undefined)) {
+        errors.push("La portée project exige la capacité collaboration et sa politique d'accès.");
+      }
+      if (config.capabilities?.chat === true && !tasks.some(task => task?.id === conversationPolicy.taskId && task?.kind === "llm")) {
+        errors.push("La capacité chat exige une tâche llm valide dans conversationPolicy.taskId.");
+      }
+    }
   }
 
   const profileValue = config.scoringProfiles ?? [];

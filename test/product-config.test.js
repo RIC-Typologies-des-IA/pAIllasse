@@ -33,6 +33,8 @@ test("publishes a parseable JSON Schema for product manifests", async () => {
   assert.ok(schema.required.includes("schemaVersion"));
   assert.ok(schema.properties.scoringProfiles);
   assert.ok(schema.properties.collaboration);
+  assert.ok(schema.properties.conversationPolicy);
+  assert.ok(schema.properties.capabilities.properties.chat);
   assert.ok(schema.properties.presentation.properties.theme);
   assert.ok(schema.properties.presentation.properties.navigation);
 });
@@ -237,4 +239,44 @@ test("does not return an invalid fetched product config", async () => {
     loadProductConfig({ fetchImpl: async () => ({ ok: true, json: async () => ({ schemaVersion: 999 }) }) }),
     /Configuration produit invalide/
   );
+});
+
+test("validates a product-specific conversation policy without imposing a global visibility default", () => {
+  const config = minimalProduct();
+  config.capabilities.chat = true;
+  config.conversationPolicy = {
+    taskId: "chat",
+    allowedScopes: ["personal"],
+    allowedVisibilities: { personal: ["private"] }
+  };
+  assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+  delete config.conversationPolicy;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("conversationPolicy est requise")));
+});
+
+test("requires collaboration governance before enabling project conversations", () => {
+  const config = minimalProduct();
+  config.capabilities.chat = true;
+  config.conversationPolicy = {
+    taskId: "chat",
+    allowedScopes: ["personal", "project"],
+    allowedVisibilities: { personal: ["private"], project: ["private", "project"] }
+  };
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("portée project exige")));
+  config.capabilities.collaboration = true;
+  config.collaboration = collaborationPolicy();
+  assert.deepEqual(validateProductConfig(config), { valid: true, errors: [] });
+});
+
+test("rejects project-wide visibility for personal conversations and invalid chat tasks", () => {
+  const config = minimalProduct();
+  config.capabilities.chat = true;
+  config.conversationPolicy = {
+    taskId: "evaluation",
+    allowedScopes: ["personal"],
+    allowedVisibilities: { personal: ["private", "project"] }
+  };
+  const errors = validateProductConfig(config).errors;
+  assert.ok(errors.some(error => error.includes("tâche d'inférence de type llm")));
+  assert.ok(errors.some(error => error.includes("Une conversation personal doit rester private")));
 });
