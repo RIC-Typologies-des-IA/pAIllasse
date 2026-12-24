@@ -10,8 +10,8 @@ import { normalizeInferenceRouting, resolveInferenceRoute } from "../src/inferen
 import { createInferenceProviderRegistry } from "../src/inference/provider-registry.js";
 
 const criteria = [
-  { id: "quality", label: "Qualité", instructions: "Évaluer la qualité." },
-  { id: "coherence", label: "Cohérence", instructions: "Évaluer la cohérence." }
+  { id: "quality", label: "Qualité", instructions: "Évaluer la qualité.", scale: { min: 0, max: 1 } },
+  { id: "coherence", label: "Cohérence", instructions: "Évaluer la cohérence.", scale: { min: 0, max: 1 } }
 ];
 
 test("définit trois tâches génériques et conserve les alias historiques", () => {
@@ -28,8 +28,16 @@ test("valide un nombre quelconque de critères de scoring sans dimension réserv
     coherence: 0.4
   });
   assert.throws(() => validateScoringCriteria([criteria[0], criteria[0]]), /dupliqué/);
-  assert.throws(() => normalizeScoringResult({ scores: { quality: 1.1, coherence: 0.4 } }, criteria), /intervalle/);
-  assert.throws(() => normalizeScoringResult({ scores: { quality: 0.8 } }, criteria), /absent/);
+  assert.deepEqual(normalizeScoringResult({ scores: { quality: 3, coherence: 4 } }, [
+    { ...criteria[0], scale: { min: 0, max: 5 } },
+    { ...criteria[1], scale: { min: 0, max: 5 } }
+  ]), { quality: 3, coherence: 4 });
+  assert.deepEqual(normalizeScoringResult({ scores: { accepted: true, category: "strong" } }, [
+    { id: "accepted", label: "Accepté", instructions: "Oui ou non.", valueType: "boolean" },
+    { id: "category", label: "Catégorie", instructions: "Classer.", valueType: "category", allowedValues: ["weak", "strong"] }
+  ]), { accepted: true, category: "strong" });
+  assert.throws(() => normalizeScoringResult({ scores: { quality: 1.1, coherence: 0.4 } }, criteria), /Score numérique invalide/);
+  assert.throws(() => normalizeScoringResult({ scores: { quality: 0.8 } }, criteria), /absente/);
 });
 
 test("normalise les routes directes et les anciennes routes audio", () => {
