@@ -123,12 +123,29 @@ export function validateProductConfiguration(input) {
     const ids = new Set();
     for (const criterion of criteria) {
       requireObject(criterion, "scoring.criteria[]");
-      rejectUnknownKeys(criterion, ["id", "label", "instructions", "description"], "scoring.criteria[]");
+      rejectUnknownKeys(criterion, ["id", "label", "instructions", "description", "valueType", "scale", "allowedValues"], "scoring.criteria[]");
       requireString(criterion.id, "scoring.criteria[].id", { min: 1, max: 120 });
       if (!SCORING_ID.test(criterion.id)) throw new Error("Identifiant de critère invalide : " + criterion.id);
       requireString(criterion.label, "scoring.criteria[].label", { min: 1, max: 120 });
       requireString(criterion.instructions, "scoring.criteria[].instructions", { min: 1, max: 4000 });
       if (criterion.description !== undefined) requireString(criterion.description, "scoring.criteria[].description", { max: 1000 });
+      const valueType = criterion.valueType || "number";
+      if (!["number", "boolean", "category"].includes(valueType)) throw new Error("Type de valeur de scoring inconnu pour " + criterion.id);
+      if (criterion.scale !== undefined) {
+        requireObject(criterion.scale, "scoring.criteria[].scale");
+        rejectUnknownKeys(criterion.scale, ["min", "max"], "scoring.criteria[].scale");
+        if (valueType !== "number" || !Number.isFinite(criterion.scale.min) || !Number.isFinite(criterion.scale.max) || criterion.scale.min >= criterion.scale.max) {
+          throw new Error("Échelle numérique invalide pour " + criterion.id);
+        }
+      }
+      if (criterion.allowedValues !== undefined) {
+        if (valueType !== "category" || !Array.isArray(criterion.allowedValues) || criterion.allowedValues.length === 0
+          || criterion.allowedValues.some(value => typeof value !== "string" || !value.trim())
+          || new Set(criterion.allowedValues).size !== criterion.allowedValues.length) {
+          throw new Error("Valeurs catégorielles invalides pour " + criterion.id);
+        }
+      }
+      if (valueType === "category" && criterion.allowedValues === undefined) throw new Error("Valeurs catégorielles requises pour " + criterion.id);
       if (ids.has(criterion.id)) throw new Error("Identifiant de critère dupliqué : " + criterion.id);
       ids.add(criterion.id);
     }
