@@ -80,6 +80,7 @@ try {
   page.on("dialog", dialog => dialog.accept());
   await page.locator("#delete-prompt").click();
   await page.waitForFunction(() => document.querySelector("#prompt-select").value === "assistant-system");
+  await page.waitForFunction(() => document.querySelector("#prompt-status")?.textContent.includes("Prompt personnel supprimé"));
 
   await page.reload({ waitUntil: "networkidle" });
   await page.locator("#prompts-nav").click();
