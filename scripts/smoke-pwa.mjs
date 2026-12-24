@@ -183,6 +183,7 @@ try {
     } = await import("./collaboration.js");
     const network = {
       subscriptions: [],
+      events: [],
       subscribe(relays, filter, params) {
         const subscription = { filter, params, closed: false };
         this.subscriptions.push(subscription);
@@ -190,6 +191,7 @@ try {
         return { close() { subscription.closed = true; } };
       },
       publish(relays, event) {
+        this.events.push(event);
         for (const subscription of this.subscriptions) {
           if (subscription.closed || !subscription.filter.kinds.includes(event.kind)) continue;
           const topics = subscription.filter["#d"] || [];
@@ -226,8 +228,14 @@ try {
         onError: error => nostrErrors.push(String(error?.message || error))
       })
     ]);
-    signalingA.subscribe(message => signalingMessagesA.push(message.type));
-    signalingB.subscribe(message => signalingMessagesB.push(message.type));
+    const summarizeSignal = message => ({
+      type: message.type, from: message.from, to: message.to,
+      connectionId: message.payload?.connectionId,
+      descriptionType: message.payload?.description?.type,
+      sdpLength: message.payload?.description?.sdp?.length
+    });
+    signalingA.subscribe(message => signalingMessagesA.push(summarizeSignal(message)));
+    signalingB.subscribe(message => signalingMessagesB.push(summarizeSignal(message)));
     const docA = new Y.Doc();
     const docB = new Y.Doc();
     const allowPeer = async () => ({ allowed: true, permissions: ["read", "write"] });
@@ -284,7 +292,7 @@ try {
           statesA: meshStatesA, statesB: meshStatesB,
           errorsA: meshErrorsA, errorsB: meshErrorsB, nostrErrors,
           channelsA: dataChannelsA, channelsB: dataChannelsB,
-          publishedEvents: network.subscriptions.length
+          publishedEvents: network.events.length
         }));
       }
       docA.getText("content").insert(0, "alpha");

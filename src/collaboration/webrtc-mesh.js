@@ -367,22 +367,30 @@ export function createWebRtcMesh({
         !Array.isArray(payload.capabilities) ||
         !payload.capabilities.includes(SIGNAL_CAPABILITY)) return;
     const peer = await ensurePeer(peerId, envelope);
-    if (!peer || peer.pc || localPeerId.localeCompare(peerId) >= 0) return;
+    if (!peer || peer.pc || localPeerId >= peerId) return;
     await createOffer(peer);
   }
 
   async function handleOffer(envelope) {
     const peerId = envelope.from;
     const payload = envelope.payload;
-    if (localPeerId.localeCompare(peerId) < 0 ||
-        !validConnectionId(payload?.connectionId) ||
-        !validDescription(payload?.description, "offer")) return;
+    if (localPeerId < peerId) {
+      notify(peerId, "offer-ignored", { reason: "deterministic-offerer-is-local" });
+      return;
+    }
+    if (!validConnectionId(payload?.connectionId)) {
+      notify(peerId, "offer-ignored", { reason: "invalid-connection-id" });
+      return;
+    }
+    if (!validDescription(payload?.description, "offer")) {
+      notify(peerId, "offer-ignored", { reason: "invalid-sdp-offer" });
+      return;
+    }
     const peer = await ensurePeer(peerId, envelope);
     if (!peer) return;
     if (peer.answerPromise) return peer.answerPromise;
     if (peer.pc) {
-      if (peer.connectionId === payload.connectionId &&
-          peer.role === "answerer" && peer.remoteDescriptionSet) return;
+      notify(peerId, "offer-ignored", { reason: "peer-connection-already-active" });
       return;
     }
 
