@@ -26,6 +26,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 - [Schéma JSON de la configuration](schemas/product.schema.json)
 - [Cartographie de l'extraction de la collaboration](docs/collaboration-extraction.md)
 - [Cartographie de l'extraction de la PWA Assistant-ICARE](docs/browser-extraction-map.md)
+- [Stockage local et reprise non destructive des données](docs/storage-model.md)
 
 L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
