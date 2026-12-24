@@ -366,7 +366,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     anchor.href = url;
     anchor.download = filename + ".md";
     anchor.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
   titleInput.addEventListener("input", updateTitle);
