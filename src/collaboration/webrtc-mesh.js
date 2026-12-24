@@ -347,11 +347,11 @@ export function createWebRtcMesh({
       await attachDataChannel(peer, channel);
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
+      const accessPayload = await refreshLocalAccessPayload();
       const sent = await sendSignal("offer", {
         connectionId: peer.connectionId,
         description: serializeDescription(pc.localDescription),
-        identityProof: localIdentityProof,
-        accessGrant: localAccessGrant
+        ...accessPayload
       }, peer.peerId);
       if (!sent) throw new Error("Impossible de publier l'offre WebRTC.");
       peer.localDescriptionSent = true;
@@ -497,12 +497,27 @@ export function createWebRtcMesh({
     }
   }
 
+  async function refreshLocalAccessPayload() {
+    if (identityProofProvider) {
+      localIdentityProof = await identityProofProvider({
+        projectId,
+        sessionPublicKey: localPeerId,
+        signalingSessionId: signaling.sessionId
+      });
+      if (!localIdentityProof?.signature || !localIdentityProof?.identityPublicKey) {
+        throw new Error("Preuve d’identité signée absente.");
+      }
+    }
+    localAccessGrant = typeof accessGrant === "function" ? await accessGrant() : accessGrant;
+    return { identityProof: localIdentityProof, accessGrant: localAccessGrant };
+  }
+
   async function sendHello() {
+    const accessPayload = await refreshLocalAccessPayload();
     return signaling.send("hello", {
       protocolVersion: 1,
       capabilities: [SIGNAL_CAPABILITY],
-      identityProof: localIdentityProof,
-      accessGrant: localAccessGrant
+      ...accessPayload
     });
   }
 
@@ -510,17 +525,6 @@ export function createWebRtcMesh({
     async start() {
       if (closed) throw new Error("Le maillage WebRTC est fermé.");
       if (started) return;
-      if (identityProofProvider) {
-        localIdentityProof = await identityProofProvider({
-          projectId,
-          sessionPublicKey: localPeerId,
-          signalingSessionId: signaling.sessionId
-        });
-        if (!localIdentityProof?.signature || !localIdentityProof?.identityPublicKey) {
-          throw new Error("Preuve d’identité signée absente.");
-        }
-      }
-      localAccessGrant = typeof accessGrant === "function" ? await accessGrant() : accessGrant;
       unsubscribe = signaling.subscribe(listener => handleMessage(listener));
       started = true;
       helloTimer = setInterval(() => { void sendHello().catch(error => report(error)); }, helloIntervalMs);

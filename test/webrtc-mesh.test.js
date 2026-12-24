@@ -162,9 +162,12 @@ test("forwards durable identity proof and signed grant to the product access pol
   const rightGrant = { grantId: "right-grant" };
   let leftDecisionContext = null;
   let rightDecisionContext = null;
+  let leftProofCalls = 0;
+  let rightProofCalls = 0;
   const left = createWebRtcMesh({
     signaling: leftSignal, projectId: "shared-project",
     identityProofProvider: async context => {
+      leftProofCalls++;
       assert.equal(context.signalingSessionId, leftSignal.sessionId);
       return leftProof;
     },
@@ -178,6 +181,7 @@ test("forwards durable identity proof and signed grant to the product access pol
   const right = createWebRtcMesh({
     signaling: rightSignal, projectId: "shared-project",
     identityProofProvider: async context => {
+      rightProofCalls++;
       assert.equal(context.signalingSessionId, rightSignal.sessionId);
       return rightProof;
     },
@@ -191,6 +195,7 @@ test("forwards durable identity proof and signed grant to the product access pol
   try {
     await Promise.all([left.start(), right.start()]);
     await waitFor(() => leftDecisionContext?.identityProof && rightDecisionContext?.identityProof);
+    await waitFor(() => leftProofCalls + rightProofCalls >= 3);
     assert.deepEqual(leftDecisionContext.identityProof, rightProof);
     assert.deepEqual(leftDecisionContext.accessGrant, rightGrant);
     assert.deepEqual(rightDecisionContext.identityProof, leftProof);
