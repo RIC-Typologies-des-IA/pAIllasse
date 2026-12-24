@@ -1,33 +1,33 @@
 # Contrat de configuration d'un produit
 
-Statut : conception v1, avant implémentation du chargeur et du validateur.
+Statut : contrat v1 en cours d'implémentation. Le validateur, le schéma JSON et le contrôle de compatibilité sont présents dans pAIllasse ; le montage complet des espaces fonctionnels sera ajouté progressivement.
 
 ## 1. Principe
 
-Un produit est un paquet déclaratif livré avec une version identifiée du runtime pAIllasse. Le fichier racine est `product.json`. Les contenus métier (prompts, référentiels, ontologies, payloads, workflows) sont des ressources versionnées référencées par chemin relatif dans ce paquet.
+Un produit est un paquet déclaratif livré avec une version identifiée du runtime pAIllasse. Le fichier racine est `product.json`. Les contenus métier (prompts, référentiels, ontologies, workflows) sont des ressources versionnées référencées par chemin relatif dans le paquet.
 
 La configuration ne peut pas exécuter de JavaScript arbitraire. Elle sélectionne des capacités enregistrées dans le runtime et leur fournit des données validées. Une extension exécutable devra être un module explicitement enregistré et versionné, jamais un script téléchargé implicitement depuis un manifeste.
 
-## 2. Forme logique
+## 2. Forme du contrat v1
 
-La première version du contrat distinguera :
+- `schemaVersion` : version du contrat de configuration.
+- `product` : identifiant stable, nom, nom court, description et texte d'accroche.
+- `presentation` : titres et libellés spécifiques au produit.
+- `capabilities` : capacités activées parmi celles proposées par le runtime.
+- `inference.tasks` : tâches déclarées (`llm`, `transcription`, `scoring`, `embedding`, `classification`) ; chaque tâche possède un identifiant stable et peut référencer un profil de scoring.
+- `scoringProfiles` : profils métier indépendants du moteur, avec dimensions, libellés, consignes et bornes.
+- `workflows` : identifiants de workflows et ressources correspondantes.
+- `resources` : références relatives vers prompts, documents, ontologies, catalogues et autres contenus.
+- `storage` : identifiant stable du produit et éventuelles sources historiques explicitement importables.
+- `compatibility.runtime` : plage semver supportée par le runtime.
 
-- `schemaVersion` : version du contrat de configuration ;
-- `product` : identifiant stable, nom, nom court, description et textes d'accueil ;
-- `presentation` : titres, libellés, espaces visibles et variables de thème autorisées ;
-- `capabilities` : capacités activées parmi celles proposées par le runtime ;
-- `inference` : tâches déclarées et valeurs de routage/modèles par défaut, sans secrets ;
-- `scoringProfiles` : profils de scoring métier indépendants du moteur choisi ;
-- `workflows` : ressources de workflow et paramètres métier ;
-- `resources` : références relatives vers les prompts, documents, ontologies et contenus ;
-- `storage` : identifiant stable du produit et éventuelles sources historiques explicitement importables ;
-- `compatibility` : plage de versions du runtime supportées.
+Le contrat est publié dans [`schemas/product.schema.json`](../schemas/product.schema.json) et vérifié par `validateProductConfig`. Le chargeur compare aussi la version réelle du runtime à la plage déclarée. La syntaxe v1 accepte des comparateurs semver simples combinés, par exemple `>=0.1.0 <1.0.0`.
 
-Le logo RIC et la mention institutionnelle du Laboratoire IA sont des éléments du shell pAIllasse, pas des ressources substituables par le produit. Le produit peut définir son nom, son sous-titre, ses textes et un accent visuel dans les limites du thème commun.
+Le logo RIC et la mention institutionnelle du Laboratoire IA sont des éléments du shell pAIllasse, pas des ressources substituables par le produit. Le produit peut définir son nom, son sous-titre et ses textes.
 
-## 3. Exemple conceptuel ICARE
+## 3. Exemple conceptuel Assistant ICARE
 
-Cet exemple illustre la séparation ; il ne constitue pas encore le fichier de production.
+Cet exemple illustre la séparation ; les textes de dimensions sont indicatifs et devront être remplacés par les consignes métier exactes du produit.
 
 ```json
 {
@@ -41,8 +41,7 @@ Cet exemple illustre la séparation ; il ne constitue pas encore le fichier de p
   },
   "presentation": {
     "workspaceTitle": "Dialogue ICARE",
-    "laboratoryTitle": "Laboratoire d’évolution et de personnalisation",
-    "accent": "ric-blue"
+    "laboratoryTitle": "Laboratoire d’évolution et de personnalisation"
   },
   "capabilities": {
     "experiments": true,
@@ -50,7 +49,9 @@ Cet exemple illustre la séparation ; il ne constitue pas encore le fichier de p
     "promptLibrary": true,
     "workflowEditor": true,
     "transcription": true,
-    "scoring": true
+    "scoring": true,
+    "documents": true,
+    "comments": true
   },
   "inference": {
     "tasks": [
@@ -63,7 +64,13 @@ Cet exemple illustre la séparation ; il ne constitue pas encore le fichier de p
     {
       "id": "icare-five-dimensions",
       "taskId": "icare-evaluation",
-      "dimensionsResource": "resources/scoring-payload.json"
+      "dimensions": [
+        { "id": "i", "label": "I", "instructions": "Consignes métier de la dimension I.", "min": 0, "max": 1 },
+        { "id": "c", "label": "C", "instructions": "Consignes métier de la dimension C.", "min": 0, "max": 1 },
+        { "id": "a", "label": "A", "instructions": "Consignes métier de la dimension A.", "min": 0, "max": 1 },
+        { "id": "r", "label": "R", "instructions": "Consignes métier de la dimension R.", "min": 0, "max": 1 },
+        { "id": "e", "label": "E", "instructions": "Consignes métier de la dimension E.", "min": 0, "max": 1 }
+      ]
     }
   ],
   "workflows": [
@@ -74,7 +81,8 @@ Cet exemple illustre la séparation ; il ne constitue pas encore le fichier de p
     "methodGuide": "resources/guide-icare.md",
     "reference": "resources/icare-referentiel.md",
     "ontology": "resources/icare.json",
-    "laboratoryCatalog": "resources/laboratory-catalog.json"
+    "laboratoryCatalog": "resources/laboratory-catalog.json",
+    "workflow": "resources/workflow.json"
   },
   "storage": {
     "productId": "assistant-icare",
@@ -88,32 +96,26 @@ Cet exemple illustre la séparation ; il ne constitue pas encore le fichier de p
 }
 ```
 
-## 4. Validation
+Le validateur vérifie les identifiants, les types de tâches, les capacités activées, les profils et leurs dimensions, les références de profil, les chemins relatifs et la compatibilité du runtime. La construction vérifie également que chaque ressource déclarée existe dans le paquet.
 
-Le chargeur devra rejeter avant le démarrage :
-- une version de schéma inconnue ;
-- un identifiant produit invalide ou dupliqué ;
-- une capacité inconnue ;
-- une ressource absente, absolue ou sortant du répertoire du produit ;
-- une tâche d'inférence dont le type n'est pas supporté ;
-- un profil de scoring référencé mais absent ;
-- un workflow dont le schéma ou les capacités requises ne sont pas disponibles ;
-- une plage de compatibilité qui ne contient pas la version du runtime.
+## 4. Ressources et fonctionnement hors ligne
 
-Les erreurs doivent nommer le chemin de configuration fautif. Le produit ne doit pas démarrer silencieusement avec une configuration partielle qui modifierait le comportement métier.
+Les chemins de ressources sont relatifs au paquet produit. Les chemins absolus, URL externes, fragments, paramètres et traversées de répertoire sont refusés.
+
+La construction produit un manifeste de ressources hors ligne. Le service worker met en cache le shell, le fichier `product.json` et les ressources déclarées. Les produits doivent donc garder les ressources précachées d'une taille raisonnable ; une politique d'exclusion des gros médias pourra être ajoutée si nécessaire.
 
 ## 5. Assemblage et publication
 
-Le dépôt du produit conserve `product.json` et ses ressources. Son workflow CI :
-1. récupère une release/tag immuable de pAIllasse ;
-2. vérifie la provenance et le checksum de l'artefact ;
-3. copie le paquet produit dans le répertoire d'assemblage ;
-4. exécute le validateur de configuration ;
-5. construit le cache PWA et le manifeste de déploiement avec un identifiant de build unique ;
-6. exécute les tests du socle, les tests de configuration et les smoke tests du produit ;
-7. publie un artefact complet sous une origine unique.
+Le dépôt du produit conserve `product.json` et ses ressources. Le modèle de publication cible est :
+1. récupérer une release/tag immuable de pAIllasse ;
+2. vérifier la provenance et le checksum de l'artefact ;
+3. copier le paquet produit dans le répertoire d'assemblage ;
+4. exécuter le validateur de configuration et la vérification des ressources ;
+5. construire le cache PWA et le manifeste de déploiement avec un identifiant de build unique ;
+6. exécuter les tests du socle, les tests de configuration et les smoke tests du produit ;
+7. publier un artefact complet sous une origine unique.
 
-Le dépôt produit épingle explicitement la version du runtime. Une mise à jour de pAIllasse est une modification visible de cette dépendance, revue et testée comme telle.
+Le dépôt produit épingle explicitement la version du runtime. Une mise à jour de pAIllasse est une modification visible de cette dépendance, revue et testée comme telle. Le workflow inter-dépôts et la publication de releases seront implémentés dans une tranche ultérieure.
 
 ## 6. Secrets
 
