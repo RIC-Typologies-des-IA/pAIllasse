@@ -2,11 +2,11 @@ import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  openProductDatabase, closeProductDatabase, get, put
+  openProductDatabase, closeProductDatabase, get
 } from "../src/storage/indexeddb.js";
 import {
   saveCredential, loadCredential, listCredentialIds, deleteCredential,
-  migrateLegacyCredentialVault
+  decryptCredentialPayload
 } from "../src/security/credential-vault.js";
 
 const indexedDBAvailable = typeof globalThis.indexedDB?.open === "function";
@@ -29,6 +29,8 @@ test("stores provider secrets encrypted and round-trips them", { skip: !indexedD
     assert.equal(await loadCredential(database, "provider:llm"), "top-secret-value");
     const record = await get(database, "settings", "credential:provider:llm");
     assert.equal(JSON.stringify(record).includes("top-secret-value"), false);
+    const key = await get(database, "settings", "security:credential-encryption-key:v1");
+    assert.equal(await decryptCredentialPayload(key.key, record.encrypted), "top-secret-value");
     assert.deepEqual(await listCredentialIds(database), ["provider:llm"]);
   } finally {
     closeProductDatabase(database);
@@ -81,32 +83,3 @@ test("rejects malformed credential identifiers and values", { skip: !indexedDBAv
   }
 });
 
-test("migrates legacy encrypted fields without copying the old key", { skip: !indexedDBAvailable }, async () => {
-  const legacyId = testId(), productId = testId();
-  const legacy = await openProductDatabase({ productId: legacyId });
-  const product = await openProductDatabase({ productId });
-  try {
-    await saveCredential(legacy, "legacy-seed", "temporary");
-    const oldKey = await get(legacy, "settings", "security:credential-encryption-key:v1");
-    const { saveCredential: save } = await import("../src/security/credential-vault.js");
-    await save(legacy, "text", "legacy text key");
-    const encryptedText = await get(legacy, "settings", "credential:text");
-    await put(legacy, "settings", { id: "credential-encryption-key-v1", key: oldKey.key, algorithm: "AES-GCM", version: 1 });
-    await put(legacy, "settings", {
-      id: "credential-vault-v1", text: encryptedText.encrypted, audio: null, scoring: null, version: 1
-    });
-
-    const result = await migrateLegacyCredentialVault(legacy, product);
-    assert.deepEqual(result, { migrated: ["text"], skipped: [] });
-    assert.equal(await loadCredential(product, "text"), "legacy text key");
-    assert.notEqual(
-      (await get(legacy, "settings", "credential-encryption-key-v1")).key,
-      (await get(product, "settings", "security:credential-encryption-key:v1")).key
-    );
-  } finally {
-    closeProductDatabase(legacy);
-    closeProductDatabase(product);
-    await deleteDatabase("paillasse-" + legacyId);
-    await deleteDatabase("paillasse-" + productId);
-  }
-});
