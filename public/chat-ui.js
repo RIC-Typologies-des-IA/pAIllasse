@@ -3,7 +3,7 @@ import { loadCredential } from "./src/security/credential-vault.js";
 import { createInferenceConfiguration, resolveConfiguredInferenceTask } from "./src/inference/configuration.js";
 import { streamChatCompletionMessage } from "./src/inference.js";
 import {
-  createConversationRecord, listConversations, appendConversationMessage, listConversationMessages
+  createConversationRecord, listConversations, appendConversationMessage, listConversationMessages, updateConversationInference
 } from "./src/chat/conversations.js";
 
 const byId = id => document.getElementById(id);
@@ -34,6 +34,7 @@ export async function mountChatUI({ productConfig, database, storageAvailable })
     byId("chat-new").disabled = value || !writable || !personalAllowed;
     byId("chat-input").disabled = value || !writable || !personalAllowed;
     byId("chat-stop").hidden = !value;
+    byId("chat-route-select").disabled = value || !selectedConversation || !writable;
   }
 
   function renderConversationList() {
@@ -100,6 +101,7 @@ export async function mountChatUI({ productConfig, database, storageAvailable })
     byId("chat-conversation-title").textContent = conversation.title || "Nouvelle conversation";
     renderConversationList();
     renderMessages();
+    await renderRouteOptions();
     setStatus("Conversation chargée.");
   }
 
@@ -115,14 +117,76 @@ export async function mountChatUI({ productConfig, database, storageAvailable })
     byId("chat-route-label").textContent = "Route à résoudre au premier message";
     renderConversationList();
     renderMessages();
+    await renderRouteOptions();
     setStatus("Nouvelle conversation personnelle prête.");
     byId("chat-input").focus();
     return conversation;
   }
 
-  async function resolveRoute() {
+  async function loadInferenceConfig() {
     const saved = await get(database, "settings", "inference-config:" + productId);
-    const config = createInferenceConfiguration(saved?.value || {});
+    return createInferenceConfiguration(saved?.value || {});
+  }
+
+  async function renderRouteOptions() {
+    const select = byId("chat-route-select");
+    const config = await loadInferenceConfig();
+    select.replaceChildren();
+    const defaultOption = document.createElement("option");
+    defaultOption.value = "";
+    defaultOption.textContent = config.routes[taskId]
+      ? "Route du produit (" + config.routes[taskId].kind + ")"
+      : "Route du produit (non configurée)";
+    select.append(defaultOption);
+    for (const provider of config.providers) {
+      if (!provider.enabledTasks?.includes(taskId) || !provider.models?.[taskId]) continue;
+      const override = { kind: "provider", id: provider.id, model: provider.models[taskId] };
+      const option = document.createElement("option");
+      option.value = JSON.stringify(override);
+      option.textContent = provider.name + " · " + provider.models[taskId];
+      select.append(option);
+    }
+    for (const gateway of config.gateways) {
+      if (!gateway.enabledTasks?.includes(taskId) || !gateway.models?.[taskId]) continue;
+      const override = { kind: "gateway", id: gateway.id, model: gateway.models[taskId] };
+      const option = document.createElement("option");
+      option.value = JSON.stringify(override);
+      option.textContent = gateway.name + " · " + gateway.models[taskId];
+      select.append(option);
+    }
+    const current = selectedConversation?.inferenceOverride;
+    const value = current ? JSON.stringify(current) : "";
+    if (current && !Array.from(select.options).some(option => option.value === value)) {
+      const missing = document.createElement("option");
+      missing.value = value;
+      missing.textContent = "Route enregistrée indisponible · " + current.id + " / " + current.model;
+      missing.disabled = true;
+      select.append(missing);
+    }
+    select.value = value;
+    select.disabled = !selectedConversation || !writable || busy;
+  }
+
+  async function resolveRoute() {
+    const config = await loadInferenceConfig();
+    const override = selectedConversation?.inferenceOverride;
+    if (override) {
+      if (override.kind === "provider") {
+        const provider = config.providers.find(item => item.id === override.id);
+        if (!provider || !provider.enabledTasks?.includes(taskId)) {
+          throw new Error("Le fournisseur enregistré sur cette conversation n'est plus disponible pour la tâche.");
+        }
+        provider.models[taskId] = override.model;
+        config.routes[taskId] = { kind: "provider", providerId: provider.id };
+      } else {
+        const gateway = config.gateways.find(item => item.id === override.id);
+        if (!gateway || !gateway.enabledTasks?.includes(taskId)) {
+          throw new Error("La Gateway enregistrée sur cette conversation n'est plus disponible pour la tâche.");
+        }
+        gateway.models[taskId] = override.model;
+        config.routes[taskId] = { kind: "gateway", gatewayId: gateway.id };
+      }
+    }
     const credentials = {};
     for (const provider of config.providers) {
       const credentialId = provider.credentialId || provider.id;
@@ -241,6 +305,19 @@ export async function mountChatUI({ productConfig, database, storageAvailable })
     }
   });
   byId("chat-stop").addEventListener("click", () => abortController?.abort());
+  byId("chat-route-select").addEventListener("change", async event => {
+    if (!selectedConversation) return;
+    try {
+      const override = event.target.value ? JSON.parse(event.target.value) : null;
+      selectedConversation = await updateConversationInference(database, selectedConversation.id, override, { actorId });
+      await refreshConversations();
+      await renderRouteOptions();
+      setStatus(override ? "Moteur et modèle enregistrés pour cette conversation." : "Route par défaut du produit rétablie.");
+    } catch (error) {
+      setStatus(error.message, true);
+      await renderRouteOptions();
+    }
+  });
   byId("chat-open-inference").addEventListener("click", () => byId("inference-nav").click());
 
   if (!writable) {

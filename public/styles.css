@@ -180,3 +180,6 @@ legend { padding: 0 .3rem; color: var(--ric-accent); font-size: .85rem; font-wei
   .chat-message { max-width: 100%; }
   .chat-composer-actions { align-items: flex-start; flex-direction: column; }
 }
+
+.chat-route-choice { display: grid; gap: .25rem; margin-top: .45rem; color: var(--ric-muted); font-size: .78rem; }
+.chat-route-choice select { max-width: 24rem; color: var(--ric-ink); font-size: .86rem; }

@@ -160,6 +160,10 @@ try {
 
   await page.locator("#chat-nav").click();
   await page.locator("#chat-new").click();
+  await page.locator("#chat-route-select").selectOption({ label: "Local test provider · mock-chat-model" });
+  assert.deepEqual(JSON.parse(await page.locator("#chat-route-select").inputValue()), {
+    kind: "provider", id: "local-test-provider", model: "mock-chat-model"
+  });
   await page.locator("#chat-input").fill("Bonjour pAIllasse");
   await page.locator("#chat-send").click();
   await page.waitForFunction(() => document.querySelector("#chat-messages")?.textContent.includes("Bonjour depuis le modèle."));
@@ -234,6 +238,9 @@ try {
   await page.locator("#chat-nav").click();
   await page.waitForFunction(() => document.querySelector("#chat-messages")?.textContent.includes("Bonjour depuis le modèle."));
   assert.match(await page.locator("#chat-conversation-list").innerText(), /Bonjour pAIllasse/);
+  assert.deepEqual(JSON.parse(await page.locator("#chat-route-select").inputValue()), {
+    kind: "provider", id: "local-test-provider", model: "mock-chat-model"
+  });
 
   const collaborationSmoke = await page.evaluate(async () => {
     const {
