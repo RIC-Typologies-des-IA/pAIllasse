@@ -25,6 +25,7 @@ function validateScoringProfile(profile) {
 
 export function buildScoringMessages(profile, text) {
   validateScoringProfile(profile);
+  if (!String(model || "").trim()) throw new Error("Renseignez l’identifiant exact du modèle.");
   if (typeof text !== "string" || !text.trim()) throw new Error("Le texte à évaluer est vide.");
   const dimensions = profile.dimensions.map(dimension =>
     `- ${dimension.id} (${dimension.label}), de ${dimension.min ?? 0} à ${dimension.max ?? 1} : ${dimension.instructions}`
@@ -45,6 +46,80 @@ export function buildScoringMessages(profile, text) {
   ];
 }
 
+async function scoreWithLemonadeSystemOne({
+  baseUrl, model, apiKey = "", profile, text, fetchImpl = fetch, credentials = "omit"
+}) {
+  validateScoringProfile(profile);
+  if (typeof text !== "string" || !text.trim()) throw new Error("Le texte à évaluer est vide.");
+  for (const dimension of profile.dimensions) {
+    if ((dimension.min ?? 0) !== 0 || (dimension.max ?? 1) !== 1) {
+      throw new Error("Lemonade SystemOne renvoie des probabilités comprises entre 0 et 1 ; le profil doit utiliser cette plage.");
+    }
+  }
+  let parsed;
+  try { parsed = new URL(baseUrl); }
+  catch { throw new Error("Adresse Lemonade invalide."); }
+  const loopback = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsed.hostname);
+  if (parsed.protocol !== "http:" || !loopback || parsed.username || parsed.password || parsed.search || parsed.hash) {
+    throw new Error("Lemonade SystemOne doit rester local : HTTP sur localhost ou 127.0.0.1 uniquement.");
+  }
+  let pathname = parsed.pathname.replace(/\\/+$/, "");
+  if (pathname.endsWith("/v1")) pathname = pathname.slice(0, -3);
+  const url = parsed.origin + pathname + "/v1/systemone";
+  const headers = { "Content-Type": "application/json" };
+  if (apiKey) headers.Authorization = "Bearer " + apiKey;
+  const questions = Object.fromEntries(profile.dimensions.map(dimension => [
+    dimension.id, { type: "noul", instructions: dimension.instructions }
+  ]));
+  let response;
+  try {
+    response = await fetchImpl(url, {
+      method: "POST", headers, credentials, cache: "no-store",
+      body: JSON.stringify({ model, state: text, questions })
+    });
+  } catch (error) {
+    throw new Error("Impossible de joindre Lemonade SystemOne : " + (error?.message || String(error)));
+  }
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const data = await response.json();
+      detail = data.error?.message || data.message || "";
+    } catch {}
+    throw new Error("Lemonade SystemOne indisponible (" + response.status + ")" + (detail ? " : " + detail : ""));
+  }
+  const payload = await response.json();
+  if (!payload?.answers || typeof payload.answers !== "object" || Array.isArray(payload.answers)) {
+    throw new Error("Réponse Lemonade SystemOne non reconnue : answers absent.");
+  }
+  const expected = profile.dimensions.map(dimension => dimension.id).sort();
+  const actual = Object.keys(payload.answers).sort();
+  if (expected.length !== actual.length || expected.some((id, index) => id !== actual[index])) {
+    throw new Error("La réponse Lemonade SystemOne ne correspond pas aux dimensions du profil.");
+  }
+  const scores = {};
+  for (const dimension of profile.dimensions) {
+    const answer = payload.answers[dimension.id];
+    if (answer?.error) throw new Error("Scoring " + dimension.id + " refusé : " + (answer.message || answer.error));
+    if (answer?.noul === undefined || answer?.noul === null) {
+      throw new Error("Probabilité invalide pour la dimension " + dimension.id + ".");
+    }
+    const value = Number(answer.noul);
+    if (!Number.isFinite(value) || value < 0 || value > 1) {
+      throw new Error("Probabilité invalide pour la dimension " + dimension.id + ".");
+    }
+    scores[dimension.id] = value;
+  }
+  return {
+    taskId: profile.taskId || null,
+    profileId: profile.id,
+    model,
+    providerProtocol: "lemonade-systemone",
+    scores,
+    createdAt: new Date().toISOString()
+  };
+}
+
 export async function scoreTextWithModel({
   baseUrl,
   model,
@@ -56,6 +131,9 @@ export async function scoreTextWithModel({
   protocol,
   temperature = 0
 } = {}) {
+  if (protocol === "lemonade-systemone") {
+    return scoreWithLemonadeSystemOne({ baseUrl, model, apiKey, credentials, profile, text, fetchImpl });
+  }
   const messages = buildScoringMessages(profile, text);
   const response = await chatCompletionMessage({
     baseUrl, model, apiKey, credentials, messages, fetchImpl, protocol,

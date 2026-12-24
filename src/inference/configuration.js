@@ -1,7 +1,7 @@
 import { chatCompletionsEndpoint } from "../inference.js";
 
 const ID_PATTERN = /^[a-z0-9][a-z0-9._-]{0,95}$/;
-const PROTOCOLS = new Set(["openai-compatible", "anthropic"]);
+const PROTOCOLS = new Set(["openai-compatible", "anthropic", "lemonade-systemone"]);
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
 const nonEmpty = value => typeof value === "string" && value.trim().length > 0;
 const clone = value => JSON.parse(JSON.stringify(value ?? null));
@@ -27,6 +27,17 @@ function validateProvider(provider, taskIds, errors) {
   }
   try { chatCompletionsEndpoint(provider.baseUrl); }
   catch (error) { errors.push(`Adresse invalide pour le fournisseur ${provider.id} : ${error.message}`); }
+  if (provider.protocol === "lemonade-systemone") {
+    try {
+      const url = new URL(provider.baseUrl);
+      const loopback = ["localhost", "127.0.0.1", "[::1]", "::1"].includes(url.hostname);
+      if (url.protocol !== "http:" || !loopback || url.username || url.password || url.search || url.hash) {
+        errors.push("Le protocole Lemonade SystemOne exige une URL HTTP locale sans identifiants, paramètres ni fragment.");
+      }
+    } catch {
+      errors.push("URL locale invalide pour Lemonade SystemOne.");
+    }
+  }
   if (!Array.isArray(provider.enabledTasks) || new Set(provider.enabledTasks).size !== provider.enabledTasks.length) {
     errors.push(`Les tâches activées du fournisseur ${provider.id} doivent être une liste sans doublons.`);
   } else for (const taskId of provider.enabledTasks) {

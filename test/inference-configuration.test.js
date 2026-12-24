@@ -41,6 +41,25 @@ test("validates providers, gateways and task-specific routes", () => {
   assert.deepEqual(validateInferenceConfiguration(config, tasks), { valid: true, errors: [] });
 });
 
+test("supports the local Lemonade SystemOne protocol only on loopback", () => {
+  const lemonadeProvider = {
+    id: "lemonade", name: "Lemonade local", protocol: "lemonade-systemone",
+    baseUrl: "http://127.0.0.1:13305", enabledTasks: ["evaluation"],
+    models: { evaluation: "FastFlowLM-test" }
+  };
+  const config = createInferenceConfiguration({
+    providers: [lemonadeProvider],
+    routes: { evaluation: { kind: "provider", providerId: "lemonade" } }
+  });
+  assert.deepEqual(validateInferenceConfiguration(config, tasks), { valid: true, errors: [] });
+  const resolved = resolveConfiguredInferenceTask({ config, tasks, taskId: "evaluation" });
+  assert.equal(resolved.protocol, "lemonade-systemone");
+  const remote = createInferenceConfiguration({
+    providers: [{ ...lemonadeProvider, baseUrl: "https://lemonade.example" }]
+  });
+  assert.ok(validateInferenceConfiguration(remote, tasks).errors.some(error => error.includes("HTTP locale")));
+});
+
 test("resolves a direct provider and retrieves its credential separately", () => {
   const config = createInferenceConfiguration({
     providers: [provider],
