@@ -89,7 +89,7 @@ Une configuration produit est une entrée externe. Le chargeur valide les types,
 
 Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni code exécutable. Les secrets restent dans le coffre local ou dans le fournisseur de secrets de l'organisation.
 
-Les URL de ressources sont limitées aux origines autorisées par la politique de déploiement. Le Service Worker met en cache les réponses validées et vérifie leur empreinte lorsque celle-ci est déclarée.
+`resolveProductResourceUrl` fournit le contrôle d'origine pour les futures ressources du produit. Le chargeur actuel met en cache le descripteur validé. Le chargement des documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
 
 ## Compatibilité
 
