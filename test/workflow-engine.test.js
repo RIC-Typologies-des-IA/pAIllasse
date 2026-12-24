@@ -24,7 +24,7 @@ test("validates workflow references and compatible typed connections", () => {
     schemaVersion: 1, start: "score",
     steps: [
       { id: "score", type: "score", next: "transform" },
-      { id: "transform", type: "transform", input: "score" }
+      { id: "tool", type: "tool", input: "score" }
     ]
   }), /Connexion incompatible/);
 });
