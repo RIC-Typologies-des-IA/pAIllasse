@@ -104,7 +104,7 @@ test("probe confirms tool support only when the model actually returns a tool ca
       return { ok: true, json: async () => ({ choices: [{ message: {
         role: "assistant", content: null,
         tool_calls: [{ id: "call-1", type: "function", function: {
-          name: "paillasse_capability_probe", arguments: "{\\"token\\":\\"ok\\"}"
+          name: "paillasse_capability_probe", arguments: JSON.stringify({ token: "ok" })
         } }]
       } }] }) };
     }

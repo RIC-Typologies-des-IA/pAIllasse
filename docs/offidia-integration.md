@@ -194,6 +194,6 @@ Les capacités de catalogue sont évaluées en trois états : **confirmée**, **
 
 Les métadonnées de catalogue peuvent confirmer certaines capacités lorsque le fournisseur expose explicitement les champs correspondants (`supported_parameters`, `architecture.input_modalities`, `type`, `labels` ou `capabilities`). Les résultats gardent leur provenance.
 
-L'appel d'outil sera vérifié séparément par une action manuelle explicite. Le test enverra une courte requête au modèle et ne considérera la capacité comme confirmée que si un véritable appel d'outil revient. Le test peut consommer quelques tokens et demandera donc confirmation.
+L'appel d'outil est vérifié séparément par une action manuelle explicite. Le test envoie une courte requête au modèle et ne considère la capacité comme confirmée que si un véritable appel d'outil revient. Le test peut consommer quelques tokens et demande donc confirmation.
 
 Les capacités sont calculées à la volée à partir du catalogue ou d'un test explicite. Le test d'appel d'outil est maintenant disponible dans l'interface, demande confirmation et ne modifie aucune donnée persistée. Elles ne sont pas ajoutées au schéma de configuration d'inférence et ne modifient aucune donnée utilisateur existante.

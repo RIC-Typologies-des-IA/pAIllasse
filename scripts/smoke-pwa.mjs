@@ -27,7 +27,7 @@ const server = createServer(async (request, response) => {
       response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
       response.end(JSON.stringify({ choices: [{ message: payload.tools?.length
         ? { role: "assistant", content: null, tool_calls: [{ id: "probe-1", type: "function",
-            function: { name: "paillasse_capability_probe", arguments: "{\\"token\\":\\"ok\\"}" } }] }
+            function: { name: "paillasse_capability_probe", arguments: JSON.stringify({ token: "ok" }) } }] }
         : { role: "assistant", content: "ok" } }] }));
       return;
     }
@@ -123,7 +123,7 @@ try {
   await page.waitForSelector("#provider-list .provider-card h3");
   await page.locator("#provider-list button").filter({ hasText: "Tester l'accès au catalogue" }).first().click();
   await page.waitForFunction(() => document.querySelector("#inference-status")?.textContent.includes("Accès au catalogue confirmé"));
-  assert.match(await page.locator("#inference-status").innerText(), /2 modèle\\(s\\) listé\\(s\\)/);
+  assert.match(await page.locator("#inference-status").innerText(), /2 modèle\(s\) listé\(s\)/);
   await page.locator("#provider-list button").filter({ hasText: "Découvrir" }).first().click();
   await page.waitForFunction(() => {
     const status = document.querySelector("#inference-status");
