@@ -188,7 +188,8 @@
           },
           "resource": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^resources/"
           }
         }
       }
@@ -197,7 +198,8 @@
       "type": "object",
       "additionalProperties": {
         "type": "string",
-        "minLength": 1
+        "minLength": 1,
+        "pattern": "^resources/"
       }
     },
     "storage": {
@@ -284,7 +286,8 @@
           },
           "resource": {
             "type": "string",
-            "minLength": 1
+            "minLength": 1,
+            "pattern": "^resources/"
           }
         }
       }
