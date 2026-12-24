@@ -35,6 +35,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 - [Cartographie de l'extraction de la collaboration](docs/collaboration-extraction.md)
 - [Cartographie de l'extraction de la PWA Assistant-ICARE](docs/browser-extraction-map.md)
 - [Stockage local et reprise non destructive des données](docs/storage-model.md)
+- [Configuration des moteurs d'inférence et scoring générique](docs/inference-configuration.md)
 
 L'extraction depuis Assistant-ICARE se fait par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
