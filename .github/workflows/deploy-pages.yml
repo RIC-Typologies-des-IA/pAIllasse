@@ -33,7 +33,8 @@ jobs:
           enablement: true
       - name: Explain deployment prerequisite
         if: steps.pages.outcome != 'success'
-        run: echo "::warning::GitHub Pages is not enabled or is not accessible to GITHUB_TOKEN. Enable Settings > Pages > Build and deployment > Source: GitHub Actions; deployment will retry on the next main push."
+        run: |
+          echo "::warning::GitHub Pages is not enabled or is not accessible to GITHUB_TOKEN. Enable Settings > Pages > Build and deployment > Source: GitHub Actions; deployment will retry on the next main push."
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
