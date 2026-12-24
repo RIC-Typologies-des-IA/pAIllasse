@@ -53,11 +53,12 @@ export async function scoreTextWithModel({
   profile,
   text,
   fetchImpl = fetch,
+  protocol,
   temperature = 0
 } = {}) {
   const messages = buildScoringMessages(profile, text);
   const response = await chatCompletionMessage({
-    baseUrl, model, apiKey, credentials, messages, fetchImpl,
+    baseUrl, model, apiKey, credentials, messages, fetchImpl, protocol,
     temperature, max_tokens: 1024
   });
   if (typeof response.content !== "string" || !response.content.trim()) {
