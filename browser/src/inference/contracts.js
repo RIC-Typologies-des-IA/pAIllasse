@@ -39,8 +39,9 @@ export function normalizeScoringResult(result, criteria) {
   }
   const normalized = {};
   for (const criterion of validatedCriteria) {
-    const value = Number(scores[criterion.id]);
-    if (!Number.isFinite(value) || value < 0 || value > 1) {
+    const raw = scores[criterion.id];
+    const value = Number(raw);
+    if (raw === null || raw === undefined || raw === "" || !Number.isFinite(value) || value < 0 || value > 1) {
       throw new RangeError("Score absent ou hors de l'intervalle [0, 1] pour " + criterion.id + ".");
     }
     normalized[criterion.id] = value;
