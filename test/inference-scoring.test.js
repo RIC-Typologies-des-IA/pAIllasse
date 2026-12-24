@@ -57,6 +57,27 @@ test("supports a product-defined score range other than zero to one", async () =
   assert.equal(result.scores.quality, 4);
 });
 
+test("uses the declared Anthropic protocol when the provider is behind a proxy", async () => {
+  let request;
+  const result = await scoreTextWithModel({
+    baseUrl: "https://proxy.example.test/v1",
+    protocol: "anthropic",
+    model: "claude-test",
+    apiKey: "test-secret",
+    profile,
+    text: "A text to evaluate.",
+    fetchImpl: async (url, options) => {
+      request = { url, headers: options.headers, body: JSON.parse(options.body) };
+      return { ok: true, json: async () => ({ content: [{ type: "text", text: '{"clarity":0.7,"evidence":0.9}' }] }) };
+    }
+  });
+  assert.equal(request.url, "https://proxy.example.test/v1/messages");
+  assert.equal(request.headers["x-api-key"], "test-secret");
+  assert.match(request.body.system, /clarity/);
+  assert.equal(request.body.messages[0].role, "user");
+  assert.deepEqual(result.scores, { clarity: 0.7, evidence: 0.9 });
+});
+
 test("rejects a missing dimension and an extra dimension", async () => {
   for (const content of ['{"clarity":0.5}', '{"clarity":0.5,"evidence":0.5,"extra":0.1}']) {
     await assert.rejects(() => scoreTextWithModel({
