@@ -18,11 +18,11 @@ jobs:
     name: Unit tests and PWA build
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git for the repository's SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
         with:
-          # Use the branch name rather than the synthetic PR merge SHA.
-          # The repository's commit IDs are SHA-256 length and checkout@v4
-          # currently interprets a 64-character ref as a branch/tag name.
+          # Use the PR branch rather than the synthetic merge SHA.
           ref: ${{ github.event.pull_request.head.ref || github.ref_name }}
       - uses: actions/setup-node@v4
         with:
