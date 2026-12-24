@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   unit:
-    name: Unit tests and syntax checks
+    name: Unit tests and PWA build
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -24,6 +24,17 @@ jobs:
           node-version: 24
       - name: Check JavaScript syntax
         run: |
-          find src test -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
+          find src test public scripts -type f -name '*.js' -print0 | xargs -0 -r -n1 node --check
       - name: Run unit tests
         run: npm test
+      - name: Build the static PWA
+        run: npm run build
+      - name: Verify the assembled PWA
+        run: |
+          test -s dist/index.html
+          test -s dist/product.json
+          test -s dist/manifest.webmanifest
+          test -s dist/sw.js
+          test -s dist/version.js
+          test -s dist/assets/ric-logo.png
+          test ! -e dist/assets/ric-logo.png.base64
