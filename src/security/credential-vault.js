@@ -1,4 +1,4 @@
-import { get, getAll, put, remove } from "./storage/indexeddb.js";
+import { add, get, getAll, put, remove } from "./storage/indexeddb.js";
 
 const KEY_ID = "security:credential-encryption-key:v1";
 const CREDENTIAL_PREFIX = "credential:";
@@ -19,8 +19,15 @@ async function encryptionKey(database) {
   const key = await cryptoApi().subtle.generateKey(
     { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]
   );
-  await put(database, "settings", { id: KEY_ID, key, algorithm: "AES-GCM", version: 1 });
-  return key;
+  try {
+    await add(database, "settings", { id: KEY_ID, key, algorithm: "AES-GCM", version: 1 });
+    return key;
+  } catch (error) {
+    // Another tab may have created the key between our read and insert.
+    const winner = await get(database, "settings", KEY_ID);
+    if (winner?.key) return winner.key;
+    throw error;
+  }
 }
 
 async function encryptWithKey(key, value) {
