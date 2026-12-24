@@ -142,6 +142,42 @@ test("rejects insecure remote product descriptor and prompt resource URLs", asyn
   assert.throws(() => resolveProductResourceUrl("http://remote.example/prompt.md", "https://app.example/product.json"), /URL de ressource produit non autorisée/);
 });
 
+test("validates generic collaboration relays, TURN references and role policy", () => {
+  const valid = product();
+  valid.collaboration = {
+    enabled: true,
+    relays: ["wss://relay.example"],
+    iceServers: [{ urls: ["turns:turn.example:5349"], username: "ric", credentialRef: "turn:primary" }],
+    maxPeers: 12,
+    audioEnabled: true,
+    access: {
+      approvalRequired: true,
+      defaultRole: "member",
+      roles: [
+        { id: "owner", label: "Owner", permissions: ["read", "write", "invite", "approve", "manage"] },
+        { id: "member", label: "Member", permissions: ["read", "write", "comment"] }
+      ]
+    }
+  };
+  assert.equal(validateProductConfiguration(valid).collaboration.maxPeers, 12);
+
+  const noRelay = product();
+  noRelay.collaboration = { enabled: true, access: { roles: [{ id: "member", label: "Member", permissions: ["read"] }] } };
+  assert.throws(() => validateProductConfiguration(noRelay), /relais Nostr/);
+
+  const insecureRelay = product();
+  insecureRelay.collaboration = { relays: ["ws://relay.example"] };
+  assert.throws(() => validateProductConfiguration(insecureRelay), /Relais Nostr non autorisé/);
+
+  const rawSecret = product();
+  rawSecret.collaboration = { iceServers: [{ urls: "turn:turn.example", credential: "do-not-store" }] };
+  assert.throws(() => validateProductConfiguration(rawSecret), /Propriété inconnue/);
+
+  const noDefault = product();
+  noDefault.collaboration = { access: { approvalRequired: false, roles: [{ id: "member", label: "Member", permissions: ["read"] }] } };
+  assert.throws(() => validateProductConfiguration(noDefault), /rôle par défaut/);
+});
+
 test("rejects unknown descriptor properties", () => {
   const invalid = product();
   invalid.identity.unapprovedScript = "window.alert(1)";
