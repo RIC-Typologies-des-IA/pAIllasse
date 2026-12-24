@@ -39,6 +39,6 @@ npm test
 npm run check
 ```
 
-Le build produit les bundles PWA et un répertoire `dist/` prêt à être publié comme site statique. Le workflow GitHub Pages est prévu pour construire et déployer ce répertoire sur chaque mise à jour de `main` ; le paramètre Pages du dépôt doit utiliser la source **GitHub Actions**.
+Le build produit les bundles PWA et un répertoire `dist/` prêt à être publié comme site statique. Le workflow GitHub Pages construit ce répertoire sur chaque mise à jour de `main`. Avant le premier déploiement, un administrateur doit activer GitHub Pages dans **Settings → Pages** et choisir **GitHub Actions** comme source ; tant que ce réglage manque, les tests et le build passent mais la publication est explicitement ignorée.
 
 Les appels aux fournisseurs sont effectués directement depuis le navigateur. Les fournisseurs distants doivent autoriser l'origine pAIllasse par CORS et utiliser HTTPS ; HTTP n'est accepté que pour les services locaux.
