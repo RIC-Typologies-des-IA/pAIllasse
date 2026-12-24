@@ -76,6 +76,19 @@ test("requires scoring profiles to reference an existing scoring task", () => {
   assert.ok(validateProductConfig(config).errors.some(error => error.includes("tâche de scoring existante")));
 });
 
+test("validates product prompts and their declared resource paths", () => {
+  const config = minimalProduct();
+  config.capabilities.promptLibrary = true;
+  config.resources.systemPrompt = "resources/system.md";
+  config.prompts = [{ id: "system", name: "System prompt", kind: "system", resource: "resources/system.md" }];
+  assert.equal(validateProductConfig(config).valid, true);
+  config.prompts[0].resource = "resources/missing.md";
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("ressource non déclarée")));
+  config.prompts[0].resource = "resources/system.md";
+  config.capabilities.promptLibrary = false;
+  assert.ok(validateProductConfig(config).errors.some(error => error.includes("capacité promptLibrary")));
+});
+
 test("validates scoring profile references from inference tasks", () => {
   const config = minimalProduct();
   config.inference.tasks[1].profile = "quality";
