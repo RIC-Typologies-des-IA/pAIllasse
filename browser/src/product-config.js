@@ -209,6 +209,49 @@ function parseResponse(response, sourceUrl) {
   });
 }
 
+async function loadProductPromptResources(configuration, descriptorUrl, { fetchImpl, cacheStorage, allowedOrigins }) {
+  if (!configuration.prompts?.items?.length) return configuration;
+  const items = [];
+  for (const prompt of configuration.prompts.items) {
+    if (prompt.content !== undefined || !prompt.resourceUrl) {
+      items.push(prompt);
+      continue;
+    }
+    const resourceUrl = resolveProductResourceUrl(prompt.resourceUrl, descriptorUrl, { allowedOrigins });
+    let response;
+    try {
+      response = await fetchImpl(resourceUrl.href, { method: "GET", credentials: "omit", cache: "no-store" });
+      if (!response.ok) response = null;
+    } catch {
+      response = null;
+    }
+    if (!response && cacheStorage?.open) {
+      try {
+        const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
+        response = await cache.match(resourceUrl.href);
+      } catch {
+        response = null;
+      }
+    }
+    if (!response) throw new Error("Ressource de prompt inaccessible et absente du cache : " + resourceUrl.href);
+    const cachedResponse = response.clone?.();
+    const text = await response.text();
+    if (text.length > 50000) throw new Error("Le prompt dépasse la taille maximale autorisée : " + prompt.id);
+    if (cachedResponse && cacheStorage?.open) {
+      try {
+        const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
+        await cache.put(resourceUrl.href, cachedResponse);
+      } catch {
+        // Le cache des ressources reste une optimisation hors ligne.
+      }
+    }
+    items.push({ ...prompt, content: text });
+  }
+  const resolved = structuredClone(configuration);
+  resolved.prompts.items = items;
+  return deepFreeze(resolved);
+}
+
 async function readCachedConfiguration(cacheStorage, url) {
   if (!cacheStorage?.open) return null;
   const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
@@ -238,12 +281,13 @@ export async function loadProductConfiguration(reference, {
     response = await fetchImpl(url.href, { method: "GET", credentials: "omit", cache: "no-store" });
   } catch (error) {
     const cached = await readCachedConfiguration(cacheStorage, url);
-    if (cached) return cached;
+    if (cached) return loadProductPromptResources(cached, url.href, { fetchImpl, cacheStorage, allowedOrigins });
     throw new Error("Configuration produit inaccessible et absente du cache : " + (error?.message || String(error)));
   }
   if (!response.ok) throw new Error("Chargement de la configuration produit impossible (" + response.status + ").");
   const cachedResponse = response.clone?.();
-  const configuration = await parseResponse(response, url.href);
+  const parsedConfiguration = await parseResponse(response, url.href);
+  const configuration = await loadProductPromptResources(parsedConfiguration, url.href, { fetchImpl, cacheStorage, allowedOrigins });
   if (cachedResponse && cacheStorage?.open) {
     try {
       const cache = await cacheStorage.open(PRODUCT_CACHE_NAME);
