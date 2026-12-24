@@ -23,7 +23,7 @@ Les méthodes, référentiels, ontologies, prompts métier, dimensions de scorin
 
 Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assistant-ICARE se fera par responsabilités et contrats, pas par copie globale de son répertoire PWA.
 
-Voir [la décision d'architecture et les frontières des dépôts](docs/architecture-boundaries.md) (en cours de rédaction).
+Lire [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
 
 Aucune donnée utilisateur n'est migrée ou supprimée par pAIllasse. Les formats historiques seront étudiés avant de définir les adaptateurs de reprise.
 

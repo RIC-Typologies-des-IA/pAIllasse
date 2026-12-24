@@ -1,0 +1,87 @@
+# Contrat de configuration des produits
+
+Statut : proposition de contrat v1. Le schéma machine-readable et le chargeur ne sont pas encore implémentés.
+
+## Rôle
+
+Un produit est un ensemble de données déclaratives chargé par la PWA pAIllasse. Il personnalise l'environnement sans embarquer une seconde application ni introduire une dépendance du socle vers le produit.
+
+Le premier consommateur sera Assistant ICARE.
+
+## Exemple d'utilisation visé
+
+```js
+const product = await loadProductConfiguration(productUrl);
+const application = await createPaillasseApplication({ product });
+await application.start();
+```
+
+Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les espaces de stockage du produit.
+
+## Structure proposée
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "org.ric.assistant-icare",
+  "version": "0.1.0",
+  "identity": {
+    "title": "Assistant ICARE",
+    "subtitle": "Dialogue méthodologique",
+    "description": "Environnement d'expérimentation ICARE",
+    "locale": "fr-FR"
+  },
+  "content": {
+    "welcome": "./content/welcome.md",
+    "systemPrompt": "./content/system-prompt.md",
+    "documents": []
+  },
+  "capabilities": {
+    "inference": ["llm", "transcription", "scoring"],
+    "experiments": true,
+    "workflows": true,
+    "collaboration": true,
+    "annotations": true
+  },
+  "inference": {
+    "profiles": []
+  },
+  "scoring": {
+    "criteria": [],
+    "mode": "multilabel"
+  },
+  "workflow": {
+    "default": "./workflows/default.json"
+  },
+  "collaboration": {
+    "policy": "./policies/access.json"
+  }
+}
+```
+
+Cet exemple illustre les responsabilités. Les champs obligatoires, facultatifs, leurs types et leurs règles seront formalisés dans un JSON Schema avant le premier chargement en production.
+
+## Règles du contrat
+
+- `schemaVersion` versionne la structure du descripteur. `version` versionne le produit.
+- `id` est stable et indépendant du nom affiché.
+- `identity` contient uniquement l'identité éditoriale. Le logo RIC reste fourni par pAIllasse.
+- `content` référence des ressources documentaires. Les chemins relatifs sont résolus depuis l'URL du descripteur.
+- `capabilities` ne peut activer que des capacités présentes dans le registre du socle.
+- `inference.profiles` configure les fournisseurs et les routes par défaut. Les secrets ne sont jamais stockés dans le descripteur.
+- `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.
+- `workflow.default` référence un workflow validé par le moteur générique.
+- `collaboration.policy` référence une politique déclarative de rôles et d'opérations. Le moteur d'autorisation reste dans pAIllasse.
+- Une configuration inconnue ou invalide doit produire une erreur explicite. Le socle ne doit pas démarrer silencieusement avec une configuration partielle.
+
+## Sécurité
+
+Une configuration produit est une entrée externe. Le chargeur valide les types, les tailles, les URL, les versions et les capacités autorisées.
+
+Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni code exécutable. Les secrets restent dans le coffre local ou dans le fournisseur de secrets de l'organisation.
+
+Les URL de ressources sont limitées aux origines autorisées par la politique de déploiement. Le Service Worker met en cache les réponses validées et vérifie leur empreinte lorsque celle-ci est déclarée.
+
+## Compatibilité
+
+Le chargeur accepte uniquement les versions de schéma qu'il prend en charge. Une future version incompatible du schéma exige une nouvelle version explicite et une stratégie de compatibilité. Le socle ne réinterprète jamais silencieusement un ancien champ avec une autre signification.
