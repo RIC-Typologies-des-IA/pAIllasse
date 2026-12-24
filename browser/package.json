@@ -5,6 +5,6 @@
   "type": "module",
   "scripts": {
     "test": "node --test test/*.test.js",
-    "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js"
+    "check": "node --check src/product-config.js && node --check src/app.js && node --check sw.js && node --check scripts/check-pwa-assets.mjs"
   }
 }
