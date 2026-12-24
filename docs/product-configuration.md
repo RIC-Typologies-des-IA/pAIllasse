@@ -44,7 +44,16 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
     "annotations": true
   },
   "inference": {
-    "profiles": []
+    "profiles": [
+      {
+        "id": "local-llm",
+        "task": "llm",
+        "provider": "openai-compatible",
+        "baseUrl": "http://127.0.0.1:11434/v1",
+        "model": "model-id",
+        "credentialRef": "local-llm-key"
+      }
+    ]
   },
   "scoring": {
     "criteria": [],
@@ -68,7 +77,7 @@ Cet exemple illustre les responsabilités. Les champs obligatoires, facultatifs,
 - `identity` contient uniquement l'identité éditoriale. Le logo RIC reste fourni par pAIllasse.
 - `content` référence des ressources documentaires. Les chemins relatifs sont résolus depuis l'URL du descripteur.
 - `capabilities` ne peut activer que des capacités présentes dans le registre du socle.
-- `inference.profiles` configure les fournisseurs et les routes par défaut. Les secrets ne sont jamais stockés dans le descripteur.
+- `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur. Les tâches génériques sont `llm`, `transcription` et `scoring`.
 - `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.
 - `workflow.default` référence un workflow validé par le moteur générique.
 - `collaboration.policy` référence une politique déclarative de rôles et d'opérations. Le moteur d'autorisation reste dans pAIllasse.
