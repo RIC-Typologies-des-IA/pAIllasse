@@ -44,6 +44,7 @@ test("the service worker imports and caches the generated product resource manif
   assert.match(worker, /request.headers.has\("Authorization"\)/);
   assert.match(worker, /request.credentials === "include"/);
   assert.match(worker, /request.cache === "no-store"/);
+  assert.match(worker, /request.mode !== "navigate"/);
   assert.match(build, /product-assets\.js/);
   assert.match(build, /referencedResources/);
 });
