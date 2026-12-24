@@ -9,7 +9,7 @@ function validateScoringProfile(profile) {
   }
   const ids = new Set();
   for (const dimension of profile.dimensions) {
-    if (!dimension || typeof dimension.id !== "string" || !dimension.id.trim() ||
+    if (!dimension || typeof dimension.id !== "string" || !/^[a-z0-9][a-z0-9.-]*$/.test(dimension.id) ||
         typeof dimension.label !== "string" || !dimension.label.trim() ||
         typeof dimension.instructions !== "string" || !dimension.instructions.trim()) {
       throw new Error("Chaque dimension doit définir un identifiant, un libellé et des consignes.");
