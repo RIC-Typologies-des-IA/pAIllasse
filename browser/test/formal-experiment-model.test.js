@@ -53,6 +53,15 @@ test("same dataset can be run concurrently with two competing configurations", (
   assert.deepEqual(f.state.runs.map(x => x.configurationRevisionId), ["cfg-A-r1", "cfg-B-r1"]);
 });
 
+test("a planned run keeps its configuration revision when the logical configuration advances", () => {
+  const f = fixture();
+  f.apply({ type: "PLAN_RUN", runId: "run-pinned", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
+  f.apply({ type: "REVISE_CONFIGURATION", configurationId: "cfg-A", revisionId: "cfg-A-r2", content: { prompt: "new prompt" } });
+  assert.equal(f.state.runs[0].configurationRevisionId, "cfg-A-r1");
+  assert.equal(f.state.configurationRevisions.find(x => x.id === "cfg-A-r2").content.prompt, "new prompt");
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
+
 test("replay creates an independent run and preserves the source run", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "run-original", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
