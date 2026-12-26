@@ -41,6 +41,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let unsubscribeBlocks = null;
   let unsubscribeComments = null;
   let invitation = null;
+  let sharePackageText = "";
 
   const topbar = el("header", "topbar");
   const brand = el("div", "brand");
@@ -160,6 +161,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
           baseUrl: location.href.split("#")[0]
         });
         invitation = created.invitation;
+        sharePackageText = created.packageText;
         invitationOutput.value = created.packageText;
         await openProject(activeProject, invitation);
         invitation = null;
@@ -207,6 +209,20 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   function renderRoom() {
     const panel = el("section", "project-room");
     panel.append(el("h2", "", activeProject.title));
+    if (sharePackageText) {
+      const share = el("section", "project-invite-panel");
+      share.append(el("h3", "", "Lien et autorisation à transmettre"));
+      const packageView = textarea("Paquet d'invitation signé", "Paquet d'invitation");
+      packageView.value = sharePackageText;
+      packageView.readOnly = true;
+      share.append(packageView, button("Copier le paquet", "button button-secondary", async () => {
+        try {
+          await navigator.clipboard.writeText(sharePackageText);
+          status.textContent = "Paquet copié. Transmettez-le au participant concerné.";
+        } catch { status.textContent = "Copie impossible : sélectionnez et copiez le texte manuellement."; }
+      }));
+      panel.append(share);
+    }
     const peerStatus = el("p", "project-peer-status", "Participants connectés : " + room.connectedPeerIds.length);
     panel.append(peerStatus);
     const editor = el("div", "project-document-editor");
@@ -269,6 +285,26 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         if (room?.permissions.includes("write")) room.blocks.replaceBlockText(block.id, textarea.value);
       });
       container.append(textarea);
+      if (room.permissions.includes("write")) {
+        const comment = button("Commenter la sélection", "button button-secondary button-small", () => {
+          const start = textarea.selectionStart;
+          const end = textarea.selectionEnd;
+          if (start === end) {
+            status.textContent = "Sélectionnez un passage avant de le commenter.";
+            textarea.focus();
+            return;
+          }
+          const body = globalThis.prompt("Votre commentaire sur le passage sélectionné :");
+          if (body === null || !body.trim()) return;
+          try {
+            room.comments.createComment({
+              blockId: block.id, start, end, body, authorId: identity.id
+            });
+            status.textContent = "Commentaire partagé ajouté.";
+          } catch (error) { status.textContent = error?.message || "Ajout du commentaire impossible."; }
+        });
+        container.append(comment);
+      }
       if (focusedBlock === block.id && selection) {
         textarea.focus();
         textarea.setSelectionRange(selection[0], selection[1]);
@@ -285,8 +321,25 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (!threads.length) section.append(el("p", "", "Aucun commentaire pour le moment."));
     for (const thread of threads) {
       const item = el("article", "project-comment");
-      item.append(el("strong", "", thread.body), el("small", "", thread.status === "resolved" ? "Résolu" : "Ouvert"));
+      item.append(el("blockquote", "", "« " + thread.anchor.quote + " »"),
+        el("strong", "", thread.body),
+        el("small", "", thread.status === "resolved" ? "Résolu" : "Ouvert"));
       for (const reply of thread.replies) item.append(el("p", "", reply.body));
+      if (room.permissions.includes("write")) {
+        const actions = el("div", "project-comment-actions");
+        if (thread.status === "open") actions.append(button("Répondre", "button button-secondary button-small", () => {
+          const body = globalThis.prompt("Votre réponse :");
+          if (body === null || !body.trim()) return;
+          try {
+            room.comments.replyToComment(thread.id, { body, authorId: identity.id });
+          } catch (error) { status.textContent = error?.message || "Réponse impossible."; }
+        }));
+        actions.append(button(thread.status === "resolved" ? "Rouvrir" : "Résoudre", "button button-secondary button-small", () => {
+          try { room.comments.setCommentResolved(thread.id, thread.status !== "resolved"); }
+          catch (error) { status.textContent = error?.message || "Mise à jour impossible."; }
+        }));
+        item.append(actions);
+      }
       section.append(item);
     }
   }
