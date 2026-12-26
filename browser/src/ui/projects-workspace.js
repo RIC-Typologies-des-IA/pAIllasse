@@ -193,10 +193,12 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     for (const member of members) {
       const row = el("article", "project-member");
       const roleName = activeProject.roles.find(item => item.id === member.roleId)?.label || member.roleId;
-      const key = JSON.stringify(member.subjectPublicKey);
+      const key = member.subjectPublicKey && typeof member.subjectPublicKey === "object"
+        ? JSON.stringify(member.subjectPublicKey) : "clé publique invalide";
+      const grantLabel = String(member.grantId || "grant inconnu");
       row.append(el("strong", "", roleName + " · " + member.status),
         el("small", "", "Clé participante : " + key.slice(0, 42) + "…"),
-        el("small", "", "Grant : " + member.grantId.slice(0, 12)));
+        el("small", "", "Grant : " + grantLabel.slice(0, 12)));
       if (member.status === "active") {
         row.append(button("Révoquer l'accès", "button button-danger button-small", async () => {
           if (!globalThis.confirm("Révoquer cet accès ? Le participant ne pourra plus se reconnecter à ce projet.")) return;
