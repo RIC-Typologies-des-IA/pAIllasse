@@ -9,7 +9,8 @@ import {
 } from "../collaboration/invitation.js";
 import {
   issueAccessGrant, verifyAccessGrant, saveAccessGrant,
-  createProjectAccessPolicy
+  issueAccessRevocation, verifyAccessRevocation, saveAccessRevocation,
+  loadProjectAccessRecords, createProjectAccessPolicy
 } from "../collaboration/access-policy.js";
 import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
@@ -183,6 +184,69 @@ export async function acceptProjectSharePackage(database, productId, packageText
   };
   await putProject(database, productId, project);
   return { project, invitation };
+}
+
+export async function listProjectMembers(database, productId, projectId) {
+  const project = requireProject(await getProject(database, productId, projectId));
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
+    throw new Error("Seule l'identité propriétaire locale peut administrer les membres.");
+  }
+  const records = await loadProjectAccessRecords(database, productId, projectId);
+  const revocations = [];
+  for (const revocation of records.revocations) {
+    if (await verifyAccessRevocation(revocation, {
+      projectId, ownerPublicKey: project.ownerPublicKey
+    })) revocations.push(revocation);
+  }
+  const members = [];
+  for (const grant of records.grants) {
+    const checked = await verifyAccessGrant(grant, {
+      projectId, ownerPublicKey: project.ownerPublicKey, roles: project.roles
+    });
+    const revocation = revocations.find(item => item.grantId === grant.grantId);
+    const status = revocation ? "revoked" :
+      grant.expiresAt !== null && grant.expiresAt <= Date.now() ? "expired" :
+      checked.valid ? "active" : "invalid";
+    members.push({
+      grantId: grant.grantId,
+      roleId: grant.roleId,
+      permissions: [...(grant.permissions || [])],
+      subjectPublicKey: grant.subjectPublicKey,
+      issuedAt: grant.issuedAt,
+      expiresAt: grant.expiresAt,
+      status,
+      revocation
+    });
+  }
+  return members.sort((left, right) =>
+    String(right.issuedAt).localeCompare(String(left.issuedAt)) ||
+    left.grantId.localeCompare(right.grantId)
+  );
+}
+
+export async function revokeProjectMember(database, productId, projectId, grantId, {
+  reason = "Révocation par le propriétaire"
+} = {}) {
+  const project = requireProject(await getProject(database, productId, projectId));
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
+    throw new Error("Seule l'identité propriétaire locale peut révoquer un accès.");
+  }
+  if (typeof grantId !== "string" || !grantId.trim()) throw new TypeError("Identifiant de grant requis.");
+  const records = await loadProjectAccessRecords(database, productId, projectId);
+  const grant = records.grants.find(item => item.grantId === grantId);
+  if (!grant) throw new Error("Grant de participant introuvable.");
+  for (const existing of records.revocations) {
+    if (existing.grantId === grantId && await verifyAccessRevocation(existing, {
+      projectId, ownerPublicKey: project.ownerPublicKey
+    })) return { revoked: false, revocation: existing };
+  }
+  const revocation = await issueAccessRevocation({
+    projectIdentity: ownerIdentity, projectId, grant, reason
+  });
+  await saveAccessRevocation(database, productId, revocation);
+  return { revoked: true, revocation };
 }
 
 export async function openLocalProjectRoom(database, productId, projectId, {
