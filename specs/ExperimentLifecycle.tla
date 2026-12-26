@@ -81,8 +81,12 @@ ReplayAny ==
 LifecycleNext ==
   \E r \in Runs : Start(r) \/ Complete(r) \/ Fail(r) \/ Cancel(r)
 
+NoTerminalRegression ==
+  \A r \in Runs : status[r] \in Terminal => status'[r] = status[r]
+
 Next ==
-  (PlanAny \/ ReplayAny \/ LifecycleNext)\n  /\\ NoTerminalRegression
+  (PlanAny \/ ReplayAny \/ LifecycleNext)
+  /\ NoTerminalRegression
 
 RunReferencesExist ==
   \A r \in Runs :
@@ -100,9 +104,6 @@ RunStatusType ==
 
 ReplayIsWellFormed ==
   \A r \in Runs : replayOf[r] = {} \/ (replayOf[r] \in Runs /\ replayOf[r] # r)
-
-NoTerminalRegression ==
-  \A r \in Runs : status[r] \in Terminal => status'[r] = status[r]
 
 Spec == Init /\ [][Next]_vars
 
