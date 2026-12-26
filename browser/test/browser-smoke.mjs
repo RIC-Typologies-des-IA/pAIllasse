@@ -177,6 +177,12 @@ try {
 
   const observerPage = await context.newPage();
   await observerPage.goto(origin + "/", { waitUntil: "networkidle" });
+  await observerPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await observerPage.getByRole("button", { name: "+ Nouveau", exact: true }).click();
+  await observerPage.locator(".document-title-input").fill("Brouillon local préservé");
+  await observerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
+  await observerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
+  await observerPage.getByRole("button", { name: "Chat", exact: true }).click();
   await observerPage.locator(".presentation-session-code").fill(appSessionCode);
   await observerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
   await observerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
@@ -201,9 +207,11 @@ try {
   if (!promotedPage) throw new Error("L'invitation de co-présentation n'a été reçue par aucun participant.");
   const otherFollowerPage = promotedPage === appFollowerPage ? observerPage : appFollowerPage;
   await promotedPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).click();
+  const promotedInitialRoute = promotedPage === appFollowerPage ? "documents" : "chat";
   await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).click();
-  await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
-  if (await promotedPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
+  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  if (promotedInitialRoute === "documents" &&
+      await promotedPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
     throw new Error("Le contexte personnel du co-présentateur n'a pas été restauré après le suivi.");
   }
   await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).click();
@@ -219,10 +227,16 @@ try {
   await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
   await otherFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
   await promotedPage.getByRole("button", { name: "Terminer", exact: true }).click();
-  await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
-  await otherFollowerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
-  if (await promotedPage.locator(".block-textarea").inputValue() !== "Modification non enregistrée conservée pendant le suivi.") {
-    throw new Error("Le brouillon personnel a été perdu après le transfert de présentation.");
+  const otherInitialRoute = otherFollowerPage === appFollowerPage ? "documents" : "chat";
+  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  await otherFollowerPage.locator(otherInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  for (const [participantPage, initialRoute] of [
+    [promotedPage, promotedInitialRoute], [otherFollowerPage, otherInitialRoute]
+  ]) {
+    if (initialRoute === "chat") await participantPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+    if (await participantPage.locator(".block-textarea").inputValue() !== "Modification non enregistrée conservée pendant le suivi.") {
+      throw new Error("Le brouillon personnel a été perdu après le transfert ou la fin de présentation.");
+    }
   }
   await appFollowerPage.close();
   await observerPage.close();
