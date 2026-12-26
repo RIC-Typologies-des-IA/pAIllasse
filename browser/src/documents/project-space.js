@@ -1,4 +1,4 @@
-import { putProject, getProject } from "../storage/indexeddb.js";
+import { putProject, getProject, listProjects } from "../storage/indexeddb.js";
 import {
   createProjectIdentity, loadProjectIdentity,
   createLocalParticipantIdentity, loadLocalParticipantIdentity,
@@ -76,7 +76,6 @@ export async function createLocalProject(database, productId, {
 }
 
 export async function listLocalProjects(database, productId) {
-  const { listProjects } = await import("../storage/indexeddb.js");
   return listProjects(database, productId);
 }
 
