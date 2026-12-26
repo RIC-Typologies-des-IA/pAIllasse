@@ -40,7 +40,7 @@ test("composes Yjs blocks, shared comments and append-only persistence", async (
     session.blocks.setTitle("Guide révisé");
     session.blocks.updateBlockText("p-1", 0, 0, "Préambule. ");
     session.comments.createComment({
-      blockId: "p-1", start: 11, end: 18, body: "Clarifier ce passage.", authorId: "owner-a", id: "thread-1"
+      blockId: "p-1", start: 14, end: 21, body: "Clarifier ce passage.", authorId: "owner-a", id: "thread-1"
     });
     await session.flush();
     assert.equal(session.blocks.snapshot().title, "Guide révisé");
