@@ -21,6 +21,8 @@ Init ==
   /\ datasetPayload \in [DatasetRevisions -> Nat]
   /\ protocolConfig \in [ProtocolRevisions -> SUBSET ConfigRevisions]
   /\ protocolDataset \in [ProtocolRevisions -> DatasetRevisions]
+  /\ \A r \in Runs : runConfig[r] \in protocolConfig[runProtocol[r]]
+  /\ \A r \in Runs : runDataset[r] = protocolDataset[runProtocol[r]]
   /\ replayOf = [r \in Runs |-> {}]
 
 Start(r) ==
