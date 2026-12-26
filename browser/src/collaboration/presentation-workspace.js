@@ -28,6 +28,7 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   let session = null;
   let remoteSnapshot = null;
   let following = false;
+  let hasFollowed = false;
   let savedRoute = null;
   let host = false;
   let sessionCode = "";
@@ -84,8 +85,8 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     create.hidden = Boolean(channel);
     join.hidden = Boolean(channel);
     code.hidden = Boolean(channel);
-    follow.hidden = !channel || host || following || !remoteSnapshot;
-    resume.hidden = !channel || host || following || !remoteSnapshot;
+    follow.hidden = !channel || host || following || !remoteSnapshot || hasFollowed;
+    resume.hidden = !channel || host || following || !remoteSnapshot || !hasFollowed;
     leave.hidden = !following;
     end.hidden = !host;
   }
@@ -158,6 +159,7 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
         return;
       }
       following = true;
+      hasFollowed = true;
       setStatus("Vous suivez la présentation · vous pouvez quitter ou reprendre à tout moment.");
       updateControls();
     });
