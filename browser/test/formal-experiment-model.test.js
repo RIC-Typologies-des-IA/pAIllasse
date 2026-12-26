@@ -26,6 +26,24 @@ test("configuration revisions are append-only and do not rewrite previous snapsh
   assert.equal(validateFormalExperimentState(f.state), true);
 });
 
+test("experience revisions do not rewrite protocols already bound to an earlier revision", () => {
+  const f = fixture();
+  f.apply({ type: "REVISE_EXPERIENCE", experienceId: "exp-1", revisionId: "exp-1-r2", content: { question: "new research question" } });
+  assert.equal(f.state.protocolRevisions[0].experienceRevisionId, "exp-1-r1");
+  assert.equal(f.state.experiences[0].headRevisionId, "exp-1-r2");
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
+
+test("a closed work session can be frozen into a dataset revision", () => {
+  const f = fixture();
+  f.apply({ type: "CREATE_WORK_SESSION", workSessionId: "session-1", experienceId: "exp-1", configurationRevisionId: "cfg-A-r1" });
+  assert.throws(() => f.apply({ type: "CREATE_DATASET", datasetId: "session-data", revisionId: "session-data-r1", items: [], sourceWorkSessionId: "session-1" }), /Close the work session/);
+  f.apply({ type: "CLOSE_WORK_SESSION", workSessionId: "session-1" });
+  f.apply({ type: "CREATE_DATASET", datasetId: "session-data", revisionId: "session-data-r1", items: [{ id: "interaction-1" }], sourceWorkSessionId: "session-1" });
+  assert.equal(f.state.datasetRevisions.find(x => x.id === "session-data-r1").sourceWorkSessionId, "session-1");
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
+
 test("same dataset can be run concurrently with two competing configurations", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "run-A", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
