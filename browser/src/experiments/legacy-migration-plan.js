@@ -160,7 +160,15 @@ export function buildLegacyMigrationPlan({
     schemaVersion: 1,
     mode: "approved-plan-dry-run",
     batchKey,
-    source: { productId, projectId, experienceId, fingerprint: sourceFingerprint, branchCount: sourceBranches.length, runCount: sourceRuns.length },
+    source: {
+      productId,
+      projectId,
+      experienceId,
+      fingerprint: sourceFingerprint,
+      baseStateFingerprint: fingerprint(state),
+      branchCount: sourceBranches.length,
+      runCount: sourceRuns.length
+    },
     commands,
     mapping,
     validation: { valid: true, resultingStateFingerprint: fingerprint(candidate), resultingState: candidate },
