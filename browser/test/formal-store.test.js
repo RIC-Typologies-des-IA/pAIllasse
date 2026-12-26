@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { openPaillasseDatabase, putSetting } from "../src/storage/indexeddb.js";
+import { getSetting, openPaillasseDatabase, putSetting } from "../src/storage/indexeddb.js";
 import {
   dispatchFormalExperimentCommand,
   dispatchLegacyMigrationPlan,
