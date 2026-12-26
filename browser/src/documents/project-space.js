@@ -186,6 +186,18 @@ export async function acceptProjectSharePackage(database, productId, packageText
   return { project, invitation };
 }
 
+async function verifyProjectGrantIncludingExpired(grant, project) {
+  const expired = Number.isSafeInteger(grant?.expiresAt) && grant.expiresAt <= Date.now();
+  const verificationTime = expired ? grant.expiresAt - 1 : Date.now();
+  const checked = await verifyAccessGrant(grant, {
+    projectId: project.id,
+    ownerPublicKey: project.ownerPublicKey,
+    roles: project.roles,
+    now: verificationTime
+  });
+  return { checked, expired };
+}
+
 export async function listProjectMembers(database, productId, projectId) {
   const project = requireProject(await getProject(database, productId, projectId));
   const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
@@ -201,12 +213,10 @@ export async function listProjectMembers(database, productId, projectId) {
   }
   const members = [];
   for (const grant of records.grants) {
-    const checked = await verifyAccessGrant(grant, {
-      projectId, ownerPublicKey: project.ownerPublicKey, roles: project.roles
-    });
+    const { checked, expired } = await verifyProjectGrantIncludingExpired(grant, project);
     const revocation = revocations.find(item => item.grantId === grant.grantId);
     const status = revocation ? "revoked" :
-      grant.expiresAt !== null && grant.expiresAt <= Date.now() ? "expired" :
+      checked.valid && expired ? "expired" :
       checked.valid ? "active" : "invalid";
     members.push({
       grantId: grant.grantId,
@@ -237,6 +247,8 @@ export async function revokeProjectMember(database, productId, projectId, grantI
   const records = await loadProjectAccessRecords(database, productId, projectId);
   const grant = records.grants.find(item => item.grantId === grantId);
   if (!grant) throw new Error("Grant de participant introuvable.");
+  const { checked } = await verifyProjectGrantIncludingExpired(grant, project);
+  if (!checked.valid) throw new Error("Le grant du participant est invalide et ne peut pas être révoqué.");
   for (const existing of records.revocations) {
     if (existing.grantId === grantId && await verifyAccessRevocation(existing, {
       projectId, ownerPublicKey: project.ownerPublicKey
