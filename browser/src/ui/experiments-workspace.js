@@ -1,0 +1,244 @@
+import { listProjects, putProject } from "../storage/indexeddb.js";
+import { dispatchFormalExperimentCommand, loadFormalExperimentState } from "../experiments/formal-store.js";
+
+function node(tag, className, text) {
+  const item = document.createElement(tag);
+  if (className) item.className = className;
+  if (text !== undefined) item.textContent = text;
+  return item;
+}
+
+function action(label, onClick, className = "button button-primary") {
+  const item = node("button", className, label);
+  item.type = "button";
+  item.addEventListener("click", onClick);
+  return item;
+}
+
+function localId() {
+  if (!globalThis.crypto?.randomUUID) throw new Error("Un générateur d'identifiants sûrs est indisponible.");
+  return globalThis.crypto.randomUUID();
+}
+
+export async function renderExperimentsWorkspace({ root, product, storageState, onBack }) {
+  if (product.capabilities?.experiments !== true) throw new Error("Les expérimentations ne sont pas activées pour ce produit.");
+  if (!storageState?.db) throw new Error("Le stockage du produit est indisponible.");
+
+  const database = storageState.db;
+  const productId = product.id;
+  let projects = await listProjects(database, productId);
+  let selectedProjectId = null;
+  let selectedExperienceId = null;
+  let formalState = null;
+  let busy = false;
+
+  const topbar = node("header", "topbar");
+  const brand = node("div", "brand");
+  const brandTitle = node("div", "brand-copy", product.identity.title);
+  const brandSubtitle = node("p", "brand-subtitle", "Laboratoire IA du RIC");
+  brand.append(brandTitle, brandSubtitle);
+  topbar.append(brand, action("Retour au chat", onBack, "button button-secondary"));
+
+  const main = node("main", "experiments-workspace");
+  main.style.width = "min(1100px, calc(100% - 2rem))";
+  main.style.margin = "2rem auto";
+  const heading = node("h1", "", "Expérimentations");
+  const introduction = node("p", "lead", "Les expériences sont organisées dans un projet explicite. Les conversations et documents personnels existants ne sont pas déplacés.");
+  const status = node("p", "chat-status", "");
+  status.setAttribute("role", "status");
+  const projectPanel = node("section", "settings-panel");
+  const projectHeading = node("h2", "", "Projet");
+  const projectSelect = node("select", "chat-profile-select");
+  projectSelect.setAttribute("aria-label", "Projet des expériences");
+  const projectForm = node("form", "settings-form");
+  const projectName = node("input", "chat-input");
+  projectName.type = "text";
+  projectName.maxLength = 120;
+  projectName.required = true;
+  projectName.placeholder = "Nom du nouveau projet";
+  projectName.setAttribute("aria-label", "Nom du nouveau projet");
+  const projectCreate = node("button", "button button-secondary", "Créer un projet");
+  projectCreate.type = "submit";
+  projectForm.append(projectName, projectCreate);
+  projectPanel.append(projectHeading, projectSelect, projectForm);
+
+  const experiencePanel = node("section", "settings-panel");
+  const experienceHeading = node("h2", "", "Expériences du projet");
+  const experienceForm = node("form", "settings-form");
+  const experienceTitle = node("input", "chat-input");
+  experienceTitle.type = "text";
+  experienceTitle.maxLength = 160;
+  experienceTitle.required = true;
+  experienceTitle.placeholder = "Titre de l'expérience";
+  experienceTitle.setAttribute("aria-label", "Titre de l'expérience");
+  const experienceCreate = node("button", "button button-primary", "Créer une expérience");
+  experienceCreate.type = "submit";
+  experienceForm.append(experienceTitle, experienceCreate);
+  const experienceList = node("div", "experiment-list");
+  experiencePanel.append(experienceHeading, experienceForm, experienceList);
+
+  const sessionPanel = node("section", "settings-panel");
+  const sessionHeading = node("h2", "", "Sessions de travail");
+  const selectedExperienceLabel = node("p", "chat-status", "Sélectionnez une expérience.");
+  const sessionCreate = action("Démarrer une session", async () => {
+    if (!selectedExperienceId || busy) return;
+    await run(async () => {
+      const workSessionId = localId();
+      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+        type: "CREATE_WORK_SESSION",
+        experienceId: selectedExperienceId,
+        workSessionId,
+        metadata: { origin: "experiments-workspace" }
+      });
+      await refreshProject();
+      status.textContent = "Session de travail démarrée.";
+    });
+  });
+  const sessionList = node("div", "experiment-list");
+  sessionPanel.append(sessionHeading, selectedExperienceLabel, sessionCreate, sessionList);
+
+  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel);
+
+  async function run(operation) {
+    if (busy) return;
+    busy = true;
+    for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate]) control.disabled = true;
+    try {
+      await operation();
+    } catch (error) {
+      status.textContent = error?.message || String(error);
+      status.dataset.kind = "error";
+    } finally {
+      busy = false;
+      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate]) control.disabled = false;
+    }
+  }
+
+  function renderProjects() {
+    projectSelect.replaceChildren();
+    const placeholder = node("option", "", "Choisir un projet");
+    placeholder.value = "";
+    projectSelect.append(placeholder);
+    for (const project of projects) {
+      const option = node("option", "", project.name || project.title || project.id);
+      option.value = project.id;
+      projectSelect.append(option);
+    }
+    projectSelect.value = selectedProjectId || "";
+    const enabled = Boolean(selectedProjectId);
+    experiencePanel.hidden = !enabled;
+    sessionPanel.hidden = !enabled;
+  }
+
+  async function refreshProject() {
+    if (!selectedProjectId) return;
+    formalState = await loadFormalExperimentState(database, productId, selectedProjectId);
+    renderExperiences();
+    renderSessions();
+  }
+
+  function renderExperiences() {
+    experienceList.replaceChildren();
+    if (!formalState?.experiences.length) {
+      experienceList.append(node("p", "empty-state", "Aucune expérience dans ce projet."));
+      selectedExperienceId = null;
+      selectedExperienceLabel.textContent = "Créez ou sélectionnez une expérience pour démarrer une session.";
+      return;
+    }
+    if (!formalState.experiences.some(item => item.id === selectedExperienceId)) {
+      selectedExperienceId = formalState.experiences[0].id;
+    }
+    for (const experience of formalState.experiences) {
+      const revisionCount = formalState.experienceRevisions.filter(item => item.experienceId === experience.id).length;
+      const row = node("div", "experiment-row");
+      const copy = node("div", "experiment-row-copy");
+      copy.append(node("strong", "", experience.title || "Expérience sans titre"));
+      copy.append(node("small", "", revisionCount + " révision(s) · " + experience.id));
+      const choose = action(experience.id === selectedExperienceId ? "Sélectionnée" : "Ouvrir", () => {
+        selectedExperienceId = experience.id;
+        renderExperiences();
+        renderSessions();
+      }, experience.id === selectedExperienceId ? "button button-primary button-small" : "button button-secondary button-small");
+      row.append(copy, choose);
+      experienceList.append(row);
+    }
+    const selected = formalState.experiences.find(item => item.id === selectedExperienceId);
+    selectedExperienceLabel.textContent = selected ? "Expérience : " + (selected.title || selected.id) : "Sélectionnez une expérience.";
+  }
+
+  function renderSessions() {
+    sessionList.replaceChildren();
+    if (!selectedExperienceId) return;
+    const sessions = formalState.workSessions.filter(item => item.experienceId === selectedExperienceId)
+      .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
+    if (!sessions.length) sessionList.append(node("p", "empty-state", "Aucune session de travail pour cette expérience."));
+    for (const session of sessions) {
+      const row = node("div", "experiment-row");
+      const copy = node("div", "experiment-row-copy");
+      copy.append(node("strong", "", session.status === "active" ? "Session active" : "Session clôturée"));
+      copy.append(node("small", "", session.startedAt + " · " + session.id));
+      row.append(copy);
+      if (session.status === "active") {
+        row.append(action("Clôturer", async () => {
+          await run(async () => {
+            await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+              type: "CLOSE_WORK_SESSION",
+              workSessionId: session.id
+            });
+            await refreshProject();
+            status.textContent = "Session clôturée.";
+          });
+        }, "button button-secondary button-small"));
+      }
+      sessionList.append(row);
+    }
+  }
+
+  projectSelect.addEventListener("change", async () => {
+    selectedProjectId = projectSelect.value || null;
+    selectedExperienceId = null;
+    status.textContent = "";
+    renderProjects();
+    if (selectedProjectId) await run(refreshProject);
+  });
+
+  projectForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const name = projectName.value.trim();
+    if (!name) return;
+    await run(async () => {
+      const id = localId();
+      const now = new Date().toISOString();
+      await putProject(database, productId, { id, name, createdAt: now, updatedAt: now });
+      projects = await listProjects(database, productId);
+      selectedProjectId = id;
+      projectName.value = "";
+      renderProjects();
+      await refreshProject();
+      status.textContent = "Projet créé.";
+    });
+  });
+
+  experienceForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const title = experienceTitle.value.trim();
+    if (!selectedProjectId || !title) return;
+    await run(async () => {
+      const experienceId = localId();
+      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+        type: "CREATE_EXPERIENCE",
+        experienceId,
+        revisionId: experienceId + ":r1",
+        title,
+        content: { title }
+      });
+      selectedExperienceId = experienceId;
+      experienceTitle.value = "";
+      await refreshProject();
+      status.textContent = "Expérience créée.";
+    });
+  });
+
+  renderProjects();
+  root.replaceChildren(topbar, main);
+}
