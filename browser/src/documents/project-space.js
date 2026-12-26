@@ -119,6 +119,14 @@ export async function createProjectSharePackage(database, productId, projectId, 
   if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
     throw new Error("Seule l'identité propriétaire locale peut inviter des participants.");
   }
+  const roomInvitation = invitation || createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
+  if (roomInvitation.projectId !== projectId ||
+      !(roomInvitation.secret instanceof Uint8Array) || roomInvitation.secret.byteLength !== 32 ||
+      !Number.isSafeInteger(roomInvitation.expiresAt) || roomInvitation.expiresAt <= Date.now() ||
+      JSON.stringify(normalizeProjectRelays(roomInvitation.relays)) !== JSON.stringify(normalizeProjectRelays(project.relays))) {
+    throw new Error("L'invitation de salle est invalide, expirée ou appartient à un autre projet.");
+  }
+  const url = buildInvitationUrl(baseUrl, roomInvitation);
   let subject;
   try { subject = typeof participantPublicKey === "string" ? JSON.parse(participantPublicKey) : participantPublicKey; }
   catch { throw new TypeError("La clé publique du participant doit être un objet JWK JSON."); }
@@ -130,14 +138,6 @@ export async function createProjectSharePackage(database, productId, projectId, 
     roles: project.roles
   });
   await saveAccessGrant(database, productId, grant);
-  const roomInvitation = invitation || createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
-  if (roomInvitation.projectId !== projectId ||
-      !(roomInvitation.secret instanceof Uint8Array) || roomInvitation.secret.byteLength !== 32 ||
-      !Number.isSafeInteger(roomInvitation.expiresAt) || roomInvitation.expiresAt <= Date.now() ||
-      JSON.stringify(normalizeProjectRelays(roomInvitation.relays)) !== JSON.stringify(normalizeProjectRelays(project.relays))) {
-    throw new Error("L'invitation de salle est invalide, expirée ou appartient à un autre projet.");
-  }
-  const url = buildInvitationUrl(baseUrl, roomInvitation);
   return {
     invitation: roomInvitation,
     grant,
