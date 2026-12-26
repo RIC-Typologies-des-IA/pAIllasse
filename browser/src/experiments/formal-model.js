@@ -299,6 +299,7 @@ function execute(state, command) {
     }
     case "REPLAY_RUN": {
       const source = find(state.runs, command.sourceRunId, "Source run");
+      if (!["completed", "failed", "cancelled"].includes(source.status)) throw new Error("Only a terminal run can be replayed.");
       if (command.runId === source.id) throw new Error("A replay must have a new run identity.");
       const protocol = find(state.protocolRevisions, source.protocolRevisionId, "Protocol revision");
       return execute(state, { ...command, type: "PLAN_RUN", protocolRevisionId: protocol.id, configurationRevisionId: command.configurationRevisionId || source.configurationRevisionId, datasetRevisionId: command.datasetRevisionId || source.datasetRevisionId, replayOfRunId: source.id, at: now, agentId });
