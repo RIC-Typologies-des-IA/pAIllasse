@@ -10,8 +10,9 @@ const clone = value => structuredClone(value ?? null);
 const collections = ["experiences", "experienceRevisions", "configurations", "configurationRevisions", "datasets", "datasetRevisions", "protocols", "protocolRevisions", "workSessions", "runs", "evaluations", "provenance", "idempotency"];
 
 export function createFormalExperimentState(value = {}) {
+  const source = value && typeof value === "object" ? value : {};
   const state = { schemaVersion: 1 };
-  for (const key of collections) state[key] = Array.isArray(value[key]) ? clone(value[key]) : [];
+  for (const key of collections) state[key] = Array.isArray(source[key]) ? clone(source[key]) : [];
   return state;
 }
 
