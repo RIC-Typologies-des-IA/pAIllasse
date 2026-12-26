@@ -38,3 +38,28 @@ test("rejects unsupported inference parameters and invalid dataset message shape
   await assert.rejects(() => executeExperimentDataset({ configurationRevision: { content: { inferenceProfile: profile, parameters: { apiKey: "bad" } } }, datasetRevision: { items: [{ id: "case", payload: { input: "x" } }] }, registry }), /Unsupported inference parameter/);
   await assert.rejects(() => executeExperimentDataset({ configurationRevision: { content: { inferenceProfile: profile } }, datasetRevision: { items: [{ id: "case", payload: { nonsense: true } }] }, registry }), /must contain messages, input, or content/);
 });
+
+test("checkpoints each item and resumes without repeating completed items", async () => {
+  const calls = [];
+  const checkpoints = [];
+  const result = await executeExperimentDataset({
+    configurationRevision: { content: { inferenceProfile: profile } },
+    datasetRevision: { items: [{ id: "one", payload: { input: "One" } }, { id: "two", payload: { input: "Two" } }] },
+    completedItems: [{ datasetItemId: "one", response: { content: "saved" } }],
+    registry: { execute: async input => { calls.push(input.payload.messages.at(-1).content); return { content: "new" }; } },
+    onItemResult: async item => checkpoints.push(item)
+  });
+  assert.deepEqual(calls, ["Two"]);
+  assert.deepEqual(checkpoints.map(item => item.datasetItemId), ["two"]);
+  assert.equal(result.itemCount, 2);
+});
+test("aborts an in-flight execution without returning a successful result", async () => {
+  const controller = new AbortController();
+  const result = executeExperimentDataset({
+    configurationRevision: { content: { inferenceProfile: profile } },
+    datasetRevision: { items: [{ id: "one", payload: { input: "One" } }] },
+    registry: { execute: async () => { controller.abort(); return { content: "late" }; } },
+    signal: controller.signal
+  });
+  await assert.rejects(result, { name: "AbortError" });
+});
