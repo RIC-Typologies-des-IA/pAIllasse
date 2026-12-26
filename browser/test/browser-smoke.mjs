@@ -185,6 +185,39 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
+  await page.getByRole("button", { name: "Projets", exact: true }).click();
+  await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
+  await page.getByRole("textbox", { name: "Nom du projet" }).fill("Projet navigateur");
+  await page.getByRole("textbox", { name: "Description du projet" }).fill("Projet créé pendant le smoke test.");
+  await page.getByRole("textbox", { name: "Relais Nostr sécurisés" }).fill("wss://relay.example,wss://relay-two.example");
+  await page.getByRole("button", { name: "Créer le projet" }).click();
+  await page.getByRole("heading", { name: "Projet navigateur", exact: true }).waitFor();
+  await page.getByRole("heading", { name: "Inviter un participant", exact: true }).waitFor();
+  const projectStorage = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction("projects", "readonly").objectStore("projects").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  });
+  const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
+  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false) {
+    throw new Error("Le projet créé n'a pas été correctement persisté.");
+  }
+  if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
+    throw new Error("Un secret de rendez-vous a été persisté dans le projet.");
+  }
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Projets", exact: true }).waitFor();
+  console.log("Project workspace smoke passed: project creation, local persistence, invitation UI and navigation.");
+
   const hostPage = page;
   const followerPage = await context.newPage();
   const sessionCode = "smoke-" + randomUUID().slice(0, 8);
