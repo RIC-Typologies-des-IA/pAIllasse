@@ -156,6 +156,29 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet smoke");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByLabel("Titre de l'expérience").fill("Expérience smoke");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Démarrer une session" }).click();
+  await page.getByText("Session active", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Clôturer", exact: true }).click();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet isolé");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByText("Aucune expérience dans ce projet.", { exact: true }).waitFor();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  console.log("Experiment workspace smoke passed: explicit projects, experience lifecycle, session closure and project isolation.");
+
   await page.goto(origin + "/presentation-demo.html", { waitUntil: "networkidle" });
   await page.getByText("/chat", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Ajouter un co-présentateur" }).click();
