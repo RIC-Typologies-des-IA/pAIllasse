@@ -70,6 +70,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.experienceRevisions) {
     if (!experiences.has(revision.experienceId)) throw new Error("Orphan experience revision.");
+    if (revision.parentRevisionId) revisionFor(state, "experienceRevisions", revision.parentRevisionId, revision.experienceId, "experienceId", "Parent experience");
     if (!revision.contentFingerprint) throw new Error("Experience revision requires a content fingerprint.");
   }
   for (const session of state.workSessions) {
@@ -88,6 +89,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.configurationRevisions) {
     if (!configurations.has(revision.configurationId)) throw new Error("Orphan configuration revision.");
+    if (revision.parentRevisionId) revisionFor(state, "configurationRevisions", revision.parentRevisionId, revision.configurationId, "configurationId", "Parent configuration");
     if (!revision.contentFingerprint) throw new Error("Configuration revision requires a content fingerprint.");
   }
   for (const dataset of state.datasets) {
@@ -112,6 +114,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.protocolRevisions) {
     if (!protocols.has(revision.protocolId)) throw new Error("Orphan protocol revision.");
+    if (revision.parentRevisionId) revisionFor(state, "protocolRevisions", revision.parentRevisionId, revision.protocolId, "protocolId", "Parent protocol");
     if (!revision.contentFingerprint) throw new Error("Protocol revision requires a content fingerprint.");
     const protocolOwner = find(state.protocols, revision.protocolId, "Protocol");
     const experienceRevision = find(state.experienceRevisions, revision.experienceRevisionId, "Experience revision");
@@ -230,7 +233,7 @@ function execute(state, command) {
       if (revision.parentRevisionId) revisionFor(state, "datasetRevisions", revision.parentRevisionId, dataset.id, "datasetId", "Parent dataset");
       appendUnique(state.datasetRevisions, revision, "dataset revision");
       dataset.headRevisionId = revision.id;
-      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-dataset", used: [...parents, ...(revision.parentRevisionId ? [revision.parentRevisionId] : [])], generated: [revision.id], agentId, at: now });
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-dataset", used: [...parents, ...(revision.parentRevisionId ? [revision.parentRevisionId] : []), ...(sourceWorkSessionId ? [sourceWorkSessionId] : [])], generated: [revision.id], agentId, at: now });
       return revision;
     }
     case "CREATE_PROTOCOL": {
