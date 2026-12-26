@@ -270,31 +270,31 @@ export function createPresentationFollower({ captureLocalState, restoreLocalStat
   }
   let following = false;
   let savedState = null;
+  function follow(snapshot) {
+    if (following) return false;
+    if (!snapshot || !snapshot.state) throw new TypeError("Un instantané de présentation valide est requis.");
+    savedState = clone(captureLocalState());
+    following = true;
+    applyPresentationState(clone(snapshot.state));
+    return true;
+  }
+  function update(snapshot) {
+    if (!following) return false;
+    if (!snapshot || !snapshot.state) throw new TypeError("Un instantané de présentation valide est requis.");
+    applyPresentationState(clone(snapshot.state));
+    return true;
+  }
+  function leave() {
+    if (!following) return false;
+    const previous = savedState;
+    following = false;
+    savedState = null;
+    restoreLocalState(clone(previous));
+    return true;
+  }
   return Object.freeze({
     get following() { return following; },
-    follow(snapshot) {
-      if (following) return false;
-      savedState = clone(captureLocalState());
-      following = true;
-      applyPresentationState(clone(snapshot.state));
-      return true;
-    },
-    update(snapshot) {
-      if (!following) return false;
-      applyPresentationState(clone(snapshot.state));
-      return true;
-    },
-    leave() {
-      if (!following) return false;
-      const previous = savedState;
-      following = false;
-      savedState = null;
-      restoreLocalState(clone(previous));
-      return true;
-    },
-    resume(snapshot) {
-      if (following) return false;
-      return this.follow(snapshot);
-    }
+    follow, update, leave,
+    resume(snapshot) { return follow(snapshot); }
   });
 }
