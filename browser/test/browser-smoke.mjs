@@ -170,7 +170,7 @@ try {
   await followerPage.locator("#participant-name").fill("Bob");
   await followerPage.locator("#session-code").fill(sessionCode);
   await followerPage.getByRole("button", { name: "Rejoindre la session" }).click();
-  await hostPage.getByText("Bob", { exact: false }).waitFor({ timeout: 5000 });
+  await hostPage.getByText("Bob", { exact: true }).waitFor({ timeout: 5000 });
   await followerPage.getByRole("button", { name: "Suivre la présentation" }).click();
   await hostPage.getByRole("button", { name: "Ouvrir les documents" }).click();
   await followerPage.locator("#local-state strong").getByText("/documents", { exact: true }).waitFor({ timeout: 5000 });
