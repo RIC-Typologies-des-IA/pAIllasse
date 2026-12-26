@@ -88,3 +88,19 @@ Le module `browser/src/experiments/legacy-migration-preview.js` fournit désorma
 - détecte les noms de champs sensibles dans les snapshots/traces sans recopier les valeurs dans le rapport.
 
 Cette première tranche ne génère volontairement aucune commande formelle et ne permet aucune écriture. Elle établit un inventaire vérifiable avant de construire le plan d'import approuvé. Les décisions métier et les règles de conservation restent à la charge de l'étape suivante.
+
+## Deuxième tranche : plan d'import approuvé et dry-run
+
+Le module `browser/src/experiments/legacy-migration-plan.js` expose `buildLegacyMigrationPlan`. Il construit une liste de commandes formelles et les exécute en mémoire sur une copie de l'état cible pour vérifier les invariants avant toute persistance.
+
+L'appelant doit fournir explicitement :
+- le produit, le projet et une `Experience` cible déjà existante ;
+- une décision pour chaque branche : identifiant de `WorkSession` et statut `active` ou `closed` ;
+- une décision pour chaque exécution historique : inclusion ou exclusion motivée ;
+- pour chaque branche fermée qui importe des interactions, les identifiants du `Dataset` et de sa révision.
+
+Les interactions incluses sont conservées comme payloads historiques exacts dans les éléments du dataset, avec les identifiants de provenance. Une session active ne peut pas être figée en dataset. Une branche active reste active ; aucune fermeture implicite n'est effectuée. Les exécutions exclues exigent une raison. Les snapshots de configuration et de workspace ne sont pas convertis en configuration formelle par supposition : ils restent dans la source historique.
+
+Le plan est lié à une empreinte de source et à un lot déterministe par produit/projet/source. Chaque commande porte une clé d'idempotence. Le dry-run renvoie l'état formel candidat validé, les correspondances et les comptes, mais indique explicitement `persisted: false` et `sourceModified: false`. Il n'existe toujours aucune écriture IndexedDB ni aucune suppression de données historiques dans ce module.
+
+La couverture automatisée vérifie notamment les décisions obligatoires, l'existence de l'Experience cible, le refus de fermer implicitement une session active, la conservation exacte du payload, le refus des données sensibles détectées et la validation du résultat par le modèle formel.
