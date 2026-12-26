@@ -72,3 +72,30 @@ La fermeture vide le journal avant de détruire le document Yjs et ferme les can
 Le test de salle utilise deux bases IndexedDB, deux sessions de signalisation simulées et des canaux de données simulés. Il vérifie la découverte/négociation, la synchronisation du document initial, la propagation d'un changement de titre et d'un commentaire, puis la fermeture d'un pair.
 
 Le parcours d'invitation reste sous la responsabilité de l'appelant : il doit parser/valider le lien, créer la session Nostr et fournir les paramètres ICE, les preuves et les grants. Aucun écran de projet n'est encore activé.
+
+
+## Espace Projet : première intégration
+
+La branche `feat/project-space-mvp` ajoute une première expérience de projet au-dessus des stores existants :
+
+- création d'un projet local avec identité propriétaire cryptographique ;
+- rôles initiaux propriétaire, éditeur et lecteur ;
+- invitation adressée à une clé publique participante connue ;
+- grant signé par l'identité propriétaire et lié à cette clé ;
+- acceptation locale uniquement si le grant cible l'identité participante courante ;
+- secret de rendez-vous Nostr conservé dans le fragment du lien et transmis dans le paquet, jamais persisté dans IndexedDB ;
+- ouverture d'une salle documentaire WebRTC avec le contrôle d'accès projet existant ;
+- édition partagée du document principal et commentaires ancrés, réponses et résolution.
+
+Le paquet de partage contient un lien d'invitation et le grant signé. Le propriétaire doit obtenir la clé publique du participant par un canal qu'il contrôle. Ce choix évite de confondre possession du lien de signalisation et appartenance au projet.
+
+### Limites assumées de cette première tranche
+
+- Un document principal par projet ; la bibliothèque multi-documents et les métadonnées de documents seront une tranche distincte.
+- Pas encore d'annuaire distant de membres, de révocation depuis l'interface ni de renouvellement automatique des invitations.
+- Un participant doit recevoir une nouvelle invitation pour rouvrir une salle après fermeture/rechargement ; le secret de rendez-vous n'est pas conservé localement.
+- Les relais WSS sont configurés à la création du projet.
+- L'interface de document est volontairement simple ; tableaux et blocs riches seront raccordés ensuite.
+- La politique de rôles initiale est un preset de démarrage, pas une politique universelle du socle.
+
+Les données des documents personnels ne sont ni déplacées ni converties. Les projets réutilisent les stores `projects`, `operations` et `documents` déjà présents.
