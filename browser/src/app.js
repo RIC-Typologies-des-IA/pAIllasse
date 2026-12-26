@@ -31,11 +31,21 @@ async function start() {
     const storageState = await initializeProductStorage({ product });
     let currentWorkspace = null;
     let currentRoute = "/chat";
+    const views = new Map();
+    const handles = new Map();
     const presentationControls = createPresentationWorkspaceControls({
       productId: product.id,
       getRoute: () => currentRoute,
       navigate: (route, options) => navigateTo(route, options)
     });
+
+    function attachPresentationControls() {
+      const navigation = root.querySelector(".topbar-navigation");
+      if (navigation && !navigation.contains(presentationControls.element)) {
+        navigation.append(presentationControls.element);
+      }
+    }
+
     const showChat = async () => {
       try {
         currentWorkspace = await renderChatWorkspace({
@@ -43,10 +53,13 @@ async function start() {
           onOpenDocuments: () => navigateTo("/documents"),
           presentationControls: presentationControls.element
         });
+        views.set("/chat", [...root.childNodes]);
+        handles.set("/chat", currentWorkspace);
       } catch (error) {
         showError(error);
       }
     };
+
     const showDocuments = async () => {
       try {
         currentWorkspace = await renderPersonalDocumentsWorkspace({
@@ -54,20 +67,36 @@ async function start() {
           onBack: () => navigateTo("/chat"),
           presentationControls: presentationControls.element
         });
+        views.set("/documents", [...root.childNodes]);
+        handles.set("/documents", currentWorkspace);
       } catch (error) {
         showError(error);
       }
     };
+
     async function navigateTo(route, { fromPresentation = false } = {}) {
       if (route !== "/chat" && route !== "/documents") return false;
       if (route === currentRoute) return true;
-      if (currentWorkspace?.canLeave && !currentWorkspace.canLeave()) return false;
-      if (route === "/documents") await showDocuments();
-      else await showChat();
+      if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
+        return false;
+      }
+
+      views.set(currentRoute, [...root.childNodes]);
+      handles.set(currentRoute, currentWorkspace);
+      if (views.has(route)) {
+        root.replaceChildren(...views.get(route));
+        currentWorkspace = handles.get(route);
+      } else if (route === "/documents") {
+        await showDocuments();
+      } else {
+        await showChat();
+      }
       currentRoute = route;
+      attachPresentationControls();
       if (!fromPresentation) presentationControls.publishNavigation(route);
       return true;
     }
+
     await showChat();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       await navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" });
