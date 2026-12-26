@@ -84,9 +84,16 @@ LifecycleNext ==
 NoTerminalRegression ==
   \A r \in Runs : status[r] \in Terminal => status'[r] = status[r]
 
+NoRunBindingMutation ==
+  \A r \in Runs : status[r] # "absent" =>
+    /\ runConfig'[r] = runConfig[r]
+    /\ runDataset'[r] = runDataset[r]
+    /\ runProtocol'[r] = runProtocol[r]
+
 Next ==
   (PlanAny \/ ReplayAny \/ LifecycleNext)
   /\ NoTerminalRegression
+  /\ NoRunBindingMutation
 
 RunReferencesExist ==
   \A r \in Runs :
