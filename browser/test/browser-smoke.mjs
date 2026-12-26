@@ -144,6 +144,16 @@ try {
   await page.locator(".block-textarea").fill("Bloc conservé après rechargement.");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await page.getByText(/Enregistré · révision 1/).waitFor({ timeout: 10000 });
+  const documentBlock = page.locator(".block-textarea");
+  await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
+  await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
+  await page.getByRole("button", { name: "Commenter la sélection" }).click();
+  await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.evaluate(() => { window.prompt = () => "Je complète la remarque."; });
+  await page.getByRole("button", { name: "Répondre" }).click();
+  await page.getByText("Je complète la remarque.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Résoudre" }).click();
+  await page.getByText(/Résolu/).waitFor({ timeout: 5000 });
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Mes documents", exact: true }).click();
   await page.getByRole("button", { name: "Notes de test", exact: true }).click();
@@ -151,6 +161,9 @@ try {
   if (await page.locator(".block-textarea").inputValue() !== "Bloc conservé après rechargement.") {
     throw new Error("Le document personnel à blocs n'a pas été restauré.");
   }
+  await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText("Je complète la remarque.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText(/Résolu/).waitFor({ timeout: 5000 });
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter Markdown" }).click();
   const download = await downloadPromise;
@@ -193,7 +206,7 @@ try {
   console.log("Presentation smoke passed: two tabs, real command propagation, opt-out/restore/resume, co-presenter commands, handoff and session end.");
   await followerPage.close();
 
-  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
+  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document, anchored comment thread, reply, resolution and Markdown export.");
   await context.close();
 } finally {
   await browser.close();
