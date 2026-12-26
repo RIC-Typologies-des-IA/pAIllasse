@@ -1,6 +1,6 @@
 # Migration du moteur historique d'expérimentation
 
-Statut : stratégie de migration non destructive ; aucun import automatique n'est encore activé.
+Statut : inventaire, dry-run, interface de décisions et commit explicite implémentés ; aucun import automatique au démarrage et aucune migration réelle des données utilisateur encore exécutée.
 
 ## Pourquoi un adaptateur est nécessaire
 
@@ -114,4 +114,8 @@ La couverture automatisée vérifie notamment les décisions obligatoires, l'exi
 - vérifie à nouveau les invariants, la portée produit et l'empreinte du résultat avant commit ;
 - rend la répétition du même lot idempotente et refuse les lots partiellement présents ou les clés réutilisées avec une commande différente.
 
-Ce chemin ne modifie jamais la clé historique. La source historique doit être fournie à l'étape de préparation par le futur adaptateur applicatif ; le commit ne fait aucune suppression ni réécriture de cette source. Aucun consommateur UI n'appelle encore ce chemin : il constitue un service de migration testable, pas une migration automatique au démarrage.
+Ce chemin ne modifie jamais la clé historique. Le panneau Expérimentations fournit désormais le consommateur applicatif explicite : il lit la clé historique du projet, inventorie aussi les identifiants de tours, affiche les blocages et avertissements, demande une Experience cible existante, une décision de statut par branche et une décision d'inclusion/exclusion motivée par exécution. Il construit ensuite le dry-run, affiche les comptes et exige une confirmation avant commit.
+
+Avant le commit, le panneau relit la source historique et les tours ; si leur empreinte ou l'inventaire des tours a changé, il refuse le plan. Le service de commit revalide en plus l'état formel de base et applique toutes les commandes dans une transaction atomique. Après import, l'interface relit l'état formel. Les clés et valeurs historiques restent inchangées.
+
+Le smoke test Chromium exerce ce parcours avec une source historique synthétique : prévisualisation, décision explicite, dry-run, commit, vérification de la WorkSession et du Dataset formels, puis comparaison octet-logique de la valeur historique avant/après. Cela valide le chemin technique, mais ne constitue pas encore une migration réelle des données utilisateur ni une validation métier de chaque correspondance.
