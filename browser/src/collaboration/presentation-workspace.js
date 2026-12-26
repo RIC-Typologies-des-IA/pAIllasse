@@ -32,6 +32,8 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   let host = false;
   let sessionCode = "";
   let pendingPromotion = false;
+  let lastEpoch = 0;
+  let lastSequence = -1;
   const pendingPromotions = new Map();
 
   const panel = element("div", "presentation-controls");
@@ -93,7 +95,11 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   }
 
   function applySnapshot(snapshot) {
-    if (!snapshot || snapshot.projectId !== productId || snapshot.status !== "active") return;
+    if (!snapshot || snapshot.projectId !== productId || snapshot.sessionId !== sessionCode || snapshot.status !== "active" ||
+        !Number.isSafeInteger(snapshot.epoch) || !Number.isSafeInteger(snapshot.sequence) ||
+        snapshot.epoch < lastEpoch || (snapshot.epoch === lastEpoch && snapshot.sequence < lastSequence)) return;
+    lastEpoch = snapshot.epoch;
+    lastSequence = snapshot.sequence;
     remoteSnapshot = snapshot;
     if (following && ROUTES.has(snapshot.state?.route)) {
       Promise.resolve(navigate(snapshot.state.route, { fromPresentation: true })).then(accepted => {
@@ -151,27 +157,32 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
         session.addParticipant(message.participantId);
         sendSnapshot();
       } else if (message.type === "promote-intent") {
-        if (message.actorId !== snapshot.leadPresenterId ||
+        if (message.epoch !== snapshot.epoch || message.actorId !== snapshot.leadPresenterId ||
             !snapshot.participants.includes(message.participantId) ||
             snapshot.presenters.includes(message.participantId)) return;
-        pendingPromotions.set(message.participantId, message.actorId);
-        broadcastControl("promote-invite", { actorId: message.actorId, participantId: message.participantId });
+        pendingPromotions.set(message.participantId, { actorId: message.actorId, epoch: snapshot.epoch });
+        broadcastControl("promote-invite", { actorId: message.actorId, participantId: message.participantId, epoch: snapshot.epoch });
       } else if (message.type === "promote-accept") {
-        const invitedBy = pendingPromotions.get(message.participantId);
-        if (!invitedBy || invitedBy !== snapshot.leadPresenterId) return;
-        session.addCoPresenter(invitedBy, message.participantId, { accepted: true });
+        const invitation = pendingPromotions.get(message.participantId);
+        if (!invitation || invitation.actorId !== snapshot.leadPresenterId ||
+            invitation.epoch !== snapshot.epoch || message.epoch !== snapshot.epoch) return;
+        session.addCoPresenter(invitation.actorId, message.participantId, { accepted: true });
         pendingPromotions.delete(message.participantId);
         sendSnapshot();
       } else if (message.type === "transfer-request") {
+        if (message.epoch !== snapshot.epoch) return;
         session.requestTransfer(message.actorId, message.participantId);
         sendSnapshot();
       } else if (message.type === "transfer-accept") {
+        if (message.epoch !== snapshot.epoch) return;
         session.acceptTransfer(message.participantId);
         sendSnapshot();
       } else if (message.type === "command-intent") {
+        if (message.epoch !== snapshot.epoch) return;
         const command = session.command(message.actorId, "navigate", message.payload, message.commandId);
         if (command) sendSnapshot();
       } else if (message.type === "end-intent") {
+        if (message.epoch !== snapshot.epoch) return;
         session.end(message.actorId);
         broadcastControl("ended");
         closeChannel();
@@ -220,7 +231,8 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
       if (message.type === "snapshot") applySnapshot(message.snapshot);
       if (message.type === "promote-invite" &&
           message.participantId === participantId &&
-          message.actorId === remoteSnapshot?.leadPresenterId) {
+          message.actorId === remoteSnapshot?.leadPresenterId &&
+          message.epoch === remoteSnapshot?.epoch) {
         pendingPromotion = true;
         setStatus("Le présentateur vous propose de devenir co-présentateur.");
         updateControls();
@@ -275,17 +287,18 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     if (!target || !isLeadPresenter()) return;
     if (host) {
       const leadId = session.getSnapshot().leadPresenterId;
-      pendingPromotions.set(target, leadId);
-      broadcastControl("promote-invite", { actorId: leadId, participantId: target });
+      const epoch = session.getSnapshot().epoch;
+      pendingPromotions.set(target, { actorId: leadId, epoch });
+      broadcastControl("promote-invite", { actorId: leadId, participantId: target, epoch });
     } else {
-      sendToCoordinator({ type: "promote-intent", actorId: participantId, participantId: target });
+      sendToCoordinator({ type: "promote-intent", actorId: participantId, participantId: target, epoch: remoteSnapshot.epoch });
     }
     setStatus("Invitation de co-présentation envoyée.");
   }
 
   function acceptCoPresentation() {
     if (!pendingPromotion) return;
-    sendToCoordinator({ type: "promote-accept", participantId });
+    sendToCoordinator({ type: "promote-accept", participantId, epoch: remoteSnapshot?.epoch });
     pendingPromotion = false;
     setStatus("Acceptation envoyée au présentateur.");
     updateControls();
@@ -298,14 +311,14 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
       session.requestTransfer(participantId, target);
       sendSnapshot();
     } else {
-      sendToCoordinator({ type: "transfer-request", actorId: participantId, participantId: target });
+      sendToCoordinator({ type: "transfer-request", actorId: participantId, participantId: target, epoch: remoteSnapshot?.epoch });
     }
     setStatus("Demande de transfert envoyée.");
   }
 
   function acceptHandoff() {
     if (remoteSnapshot?.pendingTransfer?.to !== participantId) return;
-    sendToCoordinator({ type: "transfer-accept", participantId });
+    sendToCoordinator({ type: "transfer-accept", participantId, epoch: remoteSnapshot?.epoch });
     setStatus("Acceptation du transfert envoyée.");
   }
 
@@ -317,7 +330,7 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     } else if (!host && isPresenter()) {
       sendToCoordinator({
         type: "command-intent", actorId: participantId,
-        commandId: crypto.randomUUID(), payload: { route }
+        commandId: crypto.randomUUID(), epoch: remoteSnapshot?.epoch, payload: { route }
       });
     }
   }
@@ -334,7 +347,7 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
       setStatus("Présentation terminée.");
       updateControls();
     } else {
-      sendToCoordinator({ type: "end-intent", actorId: participantId });
+      sendToCoordinator({ type: "end-intent", actorId: participantId, epoch: remoteSnapshot?.epoch });
     }
   }
 
