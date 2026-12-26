@@ -1,21 +1,28 @@
 # Contrat de stockage pAIllasse
 
-Statut : contrat v1 implémenté dans le client navigateur. Le shell initialise le stockage pour chaque produit et lance la reprise non destructive lorsque le produit chargé est Assistant ICARE.
+Statut : contrat du stockage navigateur, base IndexedDB version 4. Le schéma métier des payloads reste versionné indépendamment.
 
 ## Base
 
 - Nom : `paillasse-browser`
-- Version : `1`
-- Magasins : `projects`, `turns`, `settings`, `migrationMarkers`
+- Version IndexedDB : `4`
+- Version d'enveloppe générique : `STORAGE_SCHEMA_VERSION = 1`
+- Isolation : les magasins métier utilisent `productId` dans leurs clés primaires ou index.
 
-Les trois magasins de données utilisent une clé composée incluant `productId`. Deux produits peuvent donc employer le même identifiant de projet, de tour ou de paramètre sans collision.
+La base comporte les magasins suivants :
 
 | Magasin | Clé primaire | Index |
 |---|---|---|
 | `projects` | `[productId, id]` | `byProduct` |
 | `turns` | `[productId, id]` | `byProduct`, `byProductProject` |
 | `settings` | `[productId, key]` | `byProduct`, `byProductProject` |
+| `operations` | `[productId, opId]` | `byProduct`, `byProductProject`, `byProductType` |
+| `conversations` | `[productId, id]` | `byProduct`, `byProductProject`, `byProductScope` |
+| `messages` | `[productId, id]` | `byProductConversation`, `byProductCreatedAt` |
+| `documents` | `[productId, id]` | `byProduct`, `byProductProject`, `byProductScope`, `byProductOwner`, `byProductUpdatedAt` |
 | `migrationMarkers` | `id` | — |
+
+Les magasins `projects`, `turns`, `settings`, `operations`, `conversations` et `documents` possèdent des index qui permettent de borner les lectures et suppressions par produit et, lorsque pertinent, par projet. Les messages sont indexés par conversation et date de création.
 
 ## Enveloppes
 
@@ -35,19 +42,6 @@ Projet :
 }
 ```
 
-Tour de conversation :
-
-```json
-{
-  "productId": "org.ric.assistant-icare",
-  "id": "turn-id",
-  "projectId": "project-id",
-  "schemaVersion": 1,
-  "kind": "conversation-turn",
-  "payload": {}
-}
-```
-
 Paramètre :
 
 ```json
@@ -62,11 +56,11 @@ Paramètre :
 
 Le socle n'interprète pas les champs contenus dans `payload` ou `value`. Le produit reste responsable de leur schéma et de leur évolution.
 
-## API actuelle
+## API et responsabilités
 
-Le module `browser/src/storage/indexeddb.js` expose l'ouverture de la base, les opérations sur les projets, les tours et les paramètres, ainsi que la suppression d'un projet dans le périmètre d'un seul produit. `browser/src/storage/initialize.js` ouvre le stockage au démarrage et déclenche la migration uniquement lorsque l'identifiant du produit est `org.ric.assistant-icare`.
+`browser/src/storage/indexeddb.js` ouvre la base et fournit les opérations de lecture/écriture des projets, tours, paramètres, opérations, conversations, messages et documents. Les transactions d'écriture sont regroupées par magasin ; les suppressions de projet opèrent dans le périmètre du produit et du projet.
 
-Les clés composées assurent l'isolation. La suppression d'un projet ne touche ni un autre produit, ni les paramètres globaux qui ne sont pas rattachés à ce projet.
+Les espaces expérimentaux et de travail historiques sont encore stockés dans des paramètres (`experiments:<projectId>`, `laboratory:workspace:<projectId>`). Le nouveau modèle formel expérimental est actuellement un noyau de domaine pur ; il n'a pas encore son propre schéma de persistance IndexedDB. Son intégration devra définir explicitement les magasins/enveloppes et une migration réversible ou non destructive avant de remplacer les formats historiques.
 
 ## Reprise ICARE
 
@@ -85,6 +79,6 @@ La copie des préférences localStorage est séparée et non destructive. Les an
 
 ## Limites
 
-Le parcours d'import de sauvegardes inter-origines n'est pas encore branché. Si la PWA ne partage pas l'origine de l'ancienne application, aucune base locale ICARE ne sera visible et l'import manuel restera nécessaire.
+Les magasins et index ci-dessus décrivent la version 4 du code IndexedDB. Ils ne signifient pas que tous les parcours d'interface ou toutes les migrations métier sont achevés.
 
-Les enregistrements ICARE sont conservés sous forme opaque. Le futur adaptateur produit ICARE sera seul à les interpréter et à les transformer vers son modèle métier.
+Les exports/imports et la future persistance du modèle formel doivent rester indépendants des détails IndexedDB. Les identifiants logiques et les identifiants de révision devront être conservés à l'export, ainsi que les relations de provenance.
