@@ -77,3 +77,5 @@ Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur 
 ### Espace Projet collaboratif
 
 Une première interface Projet permet de créer un projet, de copier sa clé publique participante, d'émettre un paquet d'invitation signé pour une identité précise, puis d'ouvrir une salle documentaire WebRTC avec édition et commentaires partagés. Les secrets d'invitation ne sont jamais persistés dans IndexedDB. Les limites de cette tranche (un document principal, configuration WSS, invitation nécessaire après rechargement, absence d'UI de révocation) sont détaillées dans `docs/collaborative-block-documents.md`.
+
+La gouvernance des projets permet aussi de consulter les grants signés et de révoquer un accès ; les événements de révocation sont conservés dans le journal append-only et vérifiés à chaque nouvelle connexion.
