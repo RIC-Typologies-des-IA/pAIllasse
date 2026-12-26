@@ -129,7 +129,6 @@ export function inspectLegacyExperimentState(value, { turnIds = [] } = {}) {
   }
 
   const parentCycles = [];
-  const visited = new Set();
   for (const branch of branchesReport) {
     const path = new Set();
     let current = branch.id;
@@ -138,12 +137,10 @@ export function inspectLegacyExperimentState(value, { turnIds = [] } = {}) {
         parentCycles.push(current);
         break;
       }
-      if (visited.has(current)) break;
       path.add(current);
       const parent = branchById.get(current)?.parentBranchId;
       current = parent && parent !== "main" ? parent : null;
     }
-    for (const id of path) visited.add(id);
   }
   for (const id of new Set(parentCycles)) {
     issues.push({ code: "branch-parent-cycle", severity: "blocking", id, message: "Un cycle de filiation existe dans les branches historiques." });
