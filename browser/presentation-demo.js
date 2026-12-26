@@ -59,7 +59,7 @@ function render() {
   $("#navigation-controls").querySelectorAll("button").forEach(button => {
     button.disabled = !state.presenters.includes(participantId) || state.status !== "active";
   });
-  $("#handoff").disabled = !isHost || state.presenters.length === 0 || state.status !== "active";
+  $("#handoff").disabled = state.leadPresenterId !== participantId || state.presenters.length < 2 || state.status !== "active";
   $("#end").disabled = !isHost || state.status !== "active";
   const pending = state.pendingTransfer;
   $("#accept-handoff").classList.toggle("demo-hidden", !pending || pending.to !== participantId);
@@ -76,17 +76,19 @@ function render() {
       person.following ? "Suit la présentation" : "Autonome";
     copy.append(name, info);
     row.append(copy);
-    if (isHost && person.id !== participantId && !state.presenters.includes(person.id)) {
+    if (state.leadPresenterId === participantId && person.id !== participantId && !state.presenters.includes(person.id)) {
       const grant = document.createElement("button");
       grant.className = "button button-small button-secondary";
       grant.type = "button";
       grant.textContent = "Inviter comme co-présentateur";
       grant.addEventListener("click", () => {
-        if (!state.presenters.includes(person.id)) {
-          state.presenters.push(person.id);
-          publishSnapshot();
-          log(person.name + " devient co-présentateur.");
-        }
+        if (isHost) {
+          if (!state.presenters.includes(person.id)) {
+            state.presenters.push(person.id);
+            publishSnapshot();
+          }
+        } else send({ type: "promote-request", sessionId: state.sessionId, targetId: person.id });
+        log(person.name + " est invité comme co-présentateur.");
       });
       row.append(grant);
     }
@@ -135,6 +137,17 @@ function startSession({ code, name, host }) {
         publishSnapshot();
       } else if (message.type === "command-intent") {
         hostCommit(message.from, message.route);
+      } else if (message.type === "promote-request" && message.from === state.leadPresenterId) {
+        const target = state.participants.find(person => person.id === message.targetId);
+        if (target && !state.presenters.includes(target.id)) {
+          state.presenters.push(target.id);
+          publishSnapshot();
+        }
+      } else if (message.type === "handoff-request" && message.from === state.leadPresenterId &&
+          state.presenters.includes(message.targetId) && message.targetId !== state.leadPresenterId) {
+        state.pendingTransfer = { from: message.from, to: message.targetId };
+        publishSnapshot();
+        send({ type: "handoff-offer", sessionId: state.sessionId, to: message.targetId });
       } else if (message.type === "handoff-accept" && state.pendingTransfer?.to === message.from) {
         const previous = state.leadPresenterId;
         state = { ...state, leadPresenterId: message.from, presenters: [message.from], pendingTransfer: null, epoch: state.epoch + 1 };
@@ -231,9 +244,11 @@ $("#handoff").addEventListener("click", () => {
     status("Invitez d'abord un participant comme co-présentateur pour lui transférer la main.");
     return;
   }
-  state.pendingTransfer = { from: participantId, to: target.id };
-  send({ type: "handoff-offer", sessionId: state.sessionId, to: target.id });
-  publishSnapshot();
+  if (isHost) {
+    state.pendingTransfer = { from: participantId, to: target.id };
+    publishSnapshot();
+    send({ type: "handoff-offer", sessionId: state.sessionId, to: target.id });
+  } else send({ type: "handoff-request", sessionId: state.sessionId, targetId: target.id });
   status("Proposition envoyée à " + target.name + ".");
   render();
 });
