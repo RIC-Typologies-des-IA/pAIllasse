@@ -4,6 +4,7 @@ import { createProductContext } from "../product-config.js";
 import { createDefaultInferenceRegistry } from "../inference/providers/index.js";
 import { loadInferenceProfiles, credentialForProfile } from "../inference/profile-store.js";
 import { executeExperimentDataset } from "../experiments/run-executor.js";
+import { createLegacyMigrationPanel } from "./legacy-migration-panel.js";
 
 function node(tag, className, text) {
   const item = document.createElement(tag);
@@ -155,7 +156,18 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   const runList = node("div", "experiment-list");
   protocolPanel.append(protocolHeading, protocolForm, protocolList, runHeading, runList);
 
-  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel, configurationPanel, protocolPanel);
+  const migrationPanel = createLegacyMigrationPanel({
+    database, productId,
+    getProjectId: () => selectedProjectId,
+    getFormalState: () => formalState,
+    refreshProject,
+    run,
+    setStatus: (message, kind = "") => {
+      status.textContent = message;
+      status.dataset.kind = kind;
+    }
+  });
+  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel, configurationPanel, protocolPanel, migrationPanel.element);
 
   async function run(operation) {
     if (busy) return;
@@ -626,6 +638,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   projectSelect.addEventListener("change", async () => {
     selectedProjectId = projectSelect.value || null;
     selectedExperienceId = null;
+    migrationPanel.reset();
     status.textContent = "";
     status.dataset.kind = "";
     renderProjects();
@@ -642,6 +655,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       await putProject(database, productId, { id, name, createdAt: now, updatedAt: now });
       projects = await listProjects(database, productId);
       selectedProjectId = id;
+      migrationPanel.reset();
       projectName.value = "";
       renderProjects();
       await refreshProject();
