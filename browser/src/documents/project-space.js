@@ -41,6 +41,24 @@ function requireProject(project) {
   return project;
 }
 
+function normalizeProjectRelays(relays) {
+  if (!Array.isArray(relays) || relays.length === 0 || relays.length > 8) {
+    throw new TypeError("Configurez entre un et huit relais Nostr.");
+  }
+  const normalized = relays.map(value => {
+    let url;
+    try { url = new URL(value); } catch { throw new TypeError("URL de relais Nostr invalide."); }
+    if (url.protocol !== "wss:" || url.username || url.password || url.hash) {
+      throw new TypeError("Les relais de projet doivent utiliser WSS sans identifiants.");
+    }
+    return url.href.replace(/\\/$/, "");
+  });
+  if (new Set(normalized).size !== normalized.length) {
+    throw new TypeError("Les relais de projet doivent être uniques.");
+  }
+  return normalized;
+}
+
 function copyRoles() {
   return DEFAULT_PROJECT_ROLES.map(role => ({
     id: role.id, label: role.label, permissions: [...role.permissions]
@@ -53,9 +71,7 @@ export async function createLocalProject(database, productId, {
   const projectTitle = requireText(title, "Le nom du projet");
   const projectDescription = typeof description === "string" ? description.trim().slice(0, 2000) : "";
   if (!PROJECT_ID.test(id)) throw new TypeError("Identifiant de projet invalide.");
-  if (!Array.isArray(relays) || relays.length === 0) {
-    throw new TypeError("Configurez au moins un relais Nostr sécurisé (wss://).");
-  }
+  const relayList = normalizeProjectRelays(relays);
   const identity = await createProjectIdentity(database, productId, id);
   const timestamp = new Date().toISOString();
   const project = {
@@ -64,7 +80,7 @@ export async function createLocalProject(database, productId, {
     description: projectDescription,
     ownerPublicKey: identity.publicKey,
     roles: copyRoles(),
-    relays: [...relays],
+    relays: relayList,
     documentResourceId: RESOURCE_ID,
     documentInitialized: false,
     localRoleId: "owner",
