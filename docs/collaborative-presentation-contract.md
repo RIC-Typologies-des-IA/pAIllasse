@@ -1,6 +1,6 @@
 # Contrat de présentation collaborative
 
-Statut : contrat d'architecture ; moteur de session local et banc d'essai interactif implémentés dans la branche de réalisation. Le transport réseau de présentation et l'intégration complète dans les espaces de travail restent à faire. Les primitives de collaboration (identité, autorisation, signalisation Nostr, transport WebRTC et synchronisation Yjs) existent déjà et restent séparées du moteur de présentation.
+Statut : le moteur de session, l'intégration aux vrais espaces Chat/Documents, le suivi volontaire entre onglets de même origine, la co-présentation et le transfert de main sont intégrés (PR #30, #38 et #41). Le transport multi-appareils, l'autorisation signée des présentateurs et la résilience réseau restent à faire. Les primitives de collaboration (identité, autorisation, signalisation Nostr, transport WebRTC et synchronisation Yjs) existent déjà et restent séparées du moteur de présentation.
 
 ## Objectifs
 
@@ -189,13 +189,14 @@ Chaque commande acceptée reçoit un ordre commun, les transferts changent l'ép
 - [x] Tests unitaires du séquencement, du transfert, des permissions de présentation et de la restauration.
 - [x] Banc d'essai interactif accessible depuis le chat. Il simule plusieurs participants dans une seule page.
 - [ ] Protocole réseau de présentation versionné au-dessus de WebRTC, distinct de la synchronisation Yjs.
-- [ ] Intégration de la présentation aux routes réelles du chat et des documents, avec contrôle d'accès par ressource.
-- [ ] Essais multi-appareils et résilience aux pertes, doublons, partitions et disparition du séquenceur.
+- [x] Intégration du suivi volontaire aux routes réelles Chat/Documents ; seules les routes d'espace sont diffusées, sans identifiant de conversation ou document privé. Le DOM local est conservé pendant le suivi.
+- [x] Co-présentateurs acceptés, commandes relayées au séquenceur et transfert de main dans les espaces réels (transport inter-onglets uniquement).
+- [ ] Transport multi-appareils sur WebRTC, autorisation signée des présentateurs et tests de résilience aux pertes, doublons, partitions et disparition du séquenceur.
 
 ## Plan de réalisation restant
 
 1. Ajouter le protocole de messages versionné et le séquenceur sur le transport collaboratif existant.
-2. Intégrer le suivi volontaire aux espaces de travail et aux routes réelles, avec sauvegarde/restauration de l'interface personnelle.
-3. Tester retards, doublons, pertes, commandes concurrentes, révocations, changement d'époque, déconnexion du séquenceur et destinations interdites.
+2. Intégrer le suivi volontaire aux espaces de travail et aux routes réelles, avec sauvegarde/restauration de l'interface personnelle. (réalisé pour les onglets de même origine ; PR #38 et #41)
+3. Ajouter le transport multi-appareils et tester retards, doublons, pertes, commandes concurrentes, révocations, changement d'époque, déconnexion du séquenceur et destinations interdites.
 
 Aucune modification du schéma IndexedDB existant n'est requise pour ce modèle éphémère. Une éventuelle persistance ultérieure des enregistrements de présentation devra être une décision séparée et versionnée.
