@@ -2,7 +2,7 @@ import { createLocalParticipantIdentity } from "../collaboration/identity-vault.
 import { createBlock } from "../documents/block-model.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
-  acceptProjectSharePackage, openLocalProjectRoom
+  createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom
 } from "../documents/project-space.js";
 
 const el = (tag, className = "", text) => {
@@ -141,6 +141,14 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     detail.hidden = false;
     detail.append(el("h2", "", activeProject.title), el("p", "", activeProject.description || "Aucune description."));
     const invitePanel = el("section", "project-invite-panel");
+    invitePanel.append(el("h3", "", "Document partagé"));
+    invitePanel.append(el("p", "", "Ouvrez d'abord le document pour travailler seul ou avec des participants déjà invités."));
+    invitePanel.append(button("Ouvrir le document", "button button-secondary", async () => {
+      try {
+        const ownerInvitation = await createProjectRoomInvitation(database, productId, activeProject.id);
+        await openProject(activeProject, ownerInvitation);
+      } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
+    }));
     invitePanel.append(el("h3", "", "Inviter un participant"));
     invitePanel.append(el("p", "", "Le participant doit d'abord copier sa clé publique depuis son environnement pAIllasse, puis vous la transmettre. Le grant sera signé pour cette identité précise."));
     const participantKey = textarea("Collez la clé publique JWK JSON du participant.", "Clé publique du participant");
