@@ -259,7 +259,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     });
     if (!orphaned.length) return;
     const section = element("section", "annotation-orphans");
-    section.append(element("h3", "", "Commentaires à réassocier"));
+    section.append(element("h3", "", "Commentaires sans ancre active"));
     section.append(element("p", "", "Le passage cité n'a pas pu être retrouvé sans ambiguïté. Les commentaires sont conservés ; aucune ancre n'est déplacée automatiquement."));
     for (const thread of orphaned) {
       section.append(renderAnnotationThread(thread, resolveAnnotationAnchor(documentState, thread)));
