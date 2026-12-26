@@ -3,10 +3,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { openPaillasseDatabase, getProject } from "../src/storage/indexeddb.js";
-import { createLocalParticipantIdentity } from "../src/collaboration/identity-vault.js";
+import { createLocalParticipantIdentity, createSessionIdentityProof } from "../src/collaboration/identity-vault.js";
+import { authorizeProjectPeer } from "../src/collaboration/access-policy.js";
 import {
   createLocalProject, createProjectSharePackage, acceptProjectSharePackage,
-  listLocalProjects
+  listLocalProjects, listProjectMembers, revokeProjectMember
 } from "../src/documents/project-space.js";
 
 if (!globalThis.crypto) globalThis.crypto = webcrypto;
@@ -108,5 +109,46 @@ test("rejects insecure, duplicate and excessive project relay configurations", a
     await assert.rejects(() => createLocalProject(ownerDb, productId, {
       title: "Trop de relais", relays: Array.from({ length: 9 }, (_, index) => "wss://relay-" + index + ".example")
     }), /huit relais/);
+  });
+});
+
+
+test("lists signed project members and revokes their access idempotently", async () => {
+  await withDatabases(async ([ownerDb, guestDb], productId) => {
+    const guestIdentity = await createLocalParticipantIdentity(guestDb, productId);
+    const project = await createLocalProject(ownerDb, productId, {
+      title: "Projet avec membres", relays: ["wss://relay.example"]
+    });
+    const share = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: guestIdentity.publicKey, baseUrl: "https://lab.example/"
+    });
+    const membersBefore = await listProjectMembers(ownerDb, productId, project.id);
+    assert.equal(membersBefore.length, 1);
+    assert.equal(membersBefore[0].status, "active");
+    assert.equal(membersBefore[0].roleId, "editor");
+
+    const first = await revokeProjectMember(ownerDb, productId, project.id, share.grant.grantId, {
+      reason: "Fin de la collaboration"
+    });
+    const second = await revokeProjectMember(ownerDb, productId, project.id, share.grant.grantId);
+    assert.equal(first.revoked, true);
+    assert.equal(second.revoked, false);
+    assert.equal(second.revocation.revocationId, first.revocation.revocationId);
+
+    const membersAfter = await listProjectMembers(ownerDb, productId, project.id);
+    assert.equal(membersAfter[0].status, "revoked");
+    const sessionPublicKey = "a".repeat(64);
+    const signalingSessionId = crypto.randomUUID();
+    const identityProof = await createSessionIdentityProof({
+      identity: guestIdentity, projectId: project.id, sessionPublicKey, signalingSessionId
+    });
+    const decision = await authorizeProjectPeer({
+      database: ownerDb, productId, projectId: project.id,
+      ownerPublicKey: project.ownerPublicKey, roles: project.roles,
+      peerId: sessionPublicKey,
+      context: { identityProof, accessGrant: share.grant, signalingSessionId }
+    });
+    assert.equal(decision.allowed, false);
+    assert.equal(decision.reason, "grant-revoked");
   });
 });
