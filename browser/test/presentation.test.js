@@ -84,3 +84,18 @@ test("co-presenter removal revokes future commands", () => {
   room.removeCoPresenter("alice", "bob");
   assert.throws(() => room.command("bob", "navigate", { route: "/x" }, "revoked"), /ne peut pas piloter/);
 });
+
+test("shares scroll only when explicitly enabled and validates the option state", () => {
+  const room = session();
+  assert.equal(room.command("alice", "scroll", { x: 10, y: 20 }, "scroll-disabled"), null);
+  assert.equal(room.getSnapshot().sequence, 0);
+  room.command("alice", "set-options", {
+    synchronizeScroll: true, synchronizeSelection: false
+  }, "options-1");
+  const scroll = room.command("alice", "scroll", { x: 10, y: 20 }, "scroll-enabled");
+  assert.equal(scroll.sequence, 2);
+  assert.deepEqual(room.getSnapshot().state.scroll, { x: 10, y: 20 });
+  assert.throws(() => room.command("alice", "set-options", {
+    synchronizeScroll: "yes", synchronizeSelection: false
+  }, "options-invalid"), /Options/);
+});
