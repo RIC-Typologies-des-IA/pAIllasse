@@ -52,14 +52,12 @@ export function inspectLegacyExperimentState(value, { turnIds = [] } = {}) {
   const runById = new Map(runs.filter(item => item && typeof item.id === "string").map(item => [item.id, item]));
   const activeBranchId = source.activeBranchId || "main";
 
-  const runBranchCounts = new Map();
   for (const run of runs) {
     if (!run || typeof run !== "object") continue;
     if (typeof run.branchId !== "string" || !branchIds.has(run.branchId)) {
       issues.push({ code: "orphan-run", severity: "blocking", id: run.id || null, message: "Une exécution ne référence aucune branche connue." });
       continue;
     }
-    runBranchCounts.set(run.branchId, (runBranchCounts.get(run.branchId) || 0) + 1);
     if (run.sourceTurnId && turns.size && !turns.has(run.sourceTurnId)) {
       issues.push({ code: "missing-run-source-turn", severity: "warning", id: run.id, sourceTurnId: run.sourceTurnId, message: "Le tour source de cette exécution n'est pas présent dans l'inventaire fourni." });
     }
