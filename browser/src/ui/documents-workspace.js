@@ -355,7 +355,12 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
             textarea.focus();
             return;
           }
-          if (end - start > 20_000) {
+          const quote = textarea.value.slice(start, end);
+          if (!quote.trim()) {
+            setStatus("La sélection ne contient aucun texte à transmettre.", "warning");
+            return;
+          }
+          if (quote.length > 20_000) {
             setStatus("La sélection dépasse la limite de 20 000 caractères.", "warning");
             return;
           }
@@ -364,7 +369,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
             documentId: activeDocument.id,
             documentTitle: documentState.title,
             blockId: block.id,
-            quote: textarea.value.slice(start, end)
+            quote
           });
         });
         sendSelectionButton.disabled = !onSendSelectionToChat || saving;
