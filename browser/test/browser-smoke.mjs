@@ -74,6 +74,8 @@ try {
   });
 
   await page.goto(origin + "/", { waitUntil: "networkidle" });
+  const presentationButtonCount = await page.getByRole("button", { name: "Tester la présentation", exact: true }).count();
+  if (presentationButtonCount !== 1) throw new Error("Le raccourci de présentation doit apparaître une seule fois.");
   const initialUi = await page.locator("#app").innerText();
   console.log("Initial application UI:", initialUi);
   if (pageErrors.length) console.log("Initial browser errors:", JSON.stringify(pageErrors));
