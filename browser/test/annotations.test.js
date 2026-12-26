@@ -84,7 +84,7 @@ test("ambiguous repeated quotes are never attached to an arbitrary occurrence", 
   });
   const ambiguousThread = {
     ...thread,
-    anchor: { ...thread.anchor, start: 0, end: 7, prefix: "", suffix: "" }
+    anchor: { ...thread.anchor, start: 1, end: 8, prefix: "", suffix: "" }
   };
   assert.deepEqual(resolveAnnotationAnchor(repeated, ambiguousThread), { status: "ambiguous" });
   const removed = createBlockDocument({
