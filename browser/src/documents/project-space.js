@@ -79,6 +79,17 @@ export async function listLocalProjects(database, productId) {
   return listProjects(database, productId);
 }
 
+export async function createProjectRoomInvitation(database, productId, projectId, {
+  lifetimeSeconds = 86400
+} = {}) {
+  const project = requireProject(await getProject(database, productId, projectId));
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
+    throw new Error("Seule l'identité propriétaire locale peut ouvrir la salle du projet.");
+  }
+  return createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
+}
+
 export async function createProjectSharePackage(database, productId, projectId, {
   participantPublicKey,
   baseUrl,
