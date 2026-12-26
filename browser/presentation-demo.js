@@ -30,7 +30,7 @@ const send = message => {
   channel.postMessage({ protocol: PROTOCOL, sessionId: state?.sessionId || message.sessionId, from: participantId, ...message });
 };
 function applyState(next) {
-  if (!next || next.protocol !== PROTOCOL || next.sessionId !== state?.sessionId) return;
+  if (!next || next.protocol !== PROTOCOL || (state && next.sessionId !== state.sessionId)) return;
   if (state && (next.epoch < state.epoch || (next.epoch === state.epoch && next.sequence < state.sequence))) return;
   state = next;
   if (following || state.presenters.includes(participantId)) localRoute = state.route;
@@ -96,7 +96,8 @@ function render() {
     state.presenters.includes(participantId) ? "Vous pouvez piloter la présentation." : "Votre interface reste indépendante.";
 }
 function hostCommit(actorId, route) {
-  if (!isHost || state.status !== "active" || !state.presenters.includes(actorId) ||\n      !["/chat", "/documents", "/experiments"].includes(route)) return;
+  if (!isHost || state.status !== "active" || !state.presenters.includes(actorId) ||
+      !["/chat", "/documents", "/experiments"].includes(route)) return;
   state = { ...state, route, sequence: state.sequence + 1, lastActorId: actorId };
   if (state.presenters.includes(participantId)) localRoute = route;
   publishSnapshot();
