@@ -1,0 +1,263 @@
+/**
+ * Executable transition model for pAIllasse experiments.
+ *
+ * Pure domain layer: no IndexedDB, UI, provider SDK, or product-specific rules.
+ * Logical identities are mutable only through head pointers; revisions and runs
+ * are immutable records. Every command is atomic from the caller's perspective.
+ */
+
+const clone = value => structuredClone(value ?? null);
+const collections = ["experiences", "configurations", "configurationRevisions", "datasets", "datasetRevisions", "protocols", "protocolRevisions", "runs", "evaluations", "provenance", "idempotency"];
+
+export function createFormalExperimentState(value = {}) {
+  const state = { schemaVersion: 1 };
+  for (const key of collections) state[key] = Array.isArray(value[key]) ? clone(value[key]) : [];
+  return state;
+}
+
+function requireId(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new TypeError(label + " must be a non-empty string.");
+}
+
+function uniqueById(items, label) {
+  const seen = new Set();
+  for (const item of items) {
+    requireId(item.id, label + ".id");
+    if (seen.has(item.id)) throw new Error("Duplicate " + label + " id: " + item.id);
+    seen.add(item.id);
+  }
+  return seen;
+}
+
+function find(items, id, label) {
+  const value = items.find(item => item.id === id);
+  if (!value) throw new Error(label + " not found: " + id);
+  return value;
+}
+
+function appendUnique(items, item, label) {
+  requireId(item.id, label + ".id");
+  if (items.some(existing => existing.id === item.id)) throw new Error("Duplicate " + label + " id: " + item.id);
+  items.push(item);
+}
+
+function revisionFor(state, collection, revisionId, ownerId, ownerField, label) {
+  const revision = find(state[collection], revisionId, label + " revision");
+  if (revision[ownerField] !== ownerId) throw new Error(label + " revision belongs to another identity.");
+  return revision;
+}
+
+function addProvenance(state, { id, activity, used = [], generated = [], agentId = null, at }) {
+  appendUnique(state.provenance, { id, activity, used: [...used], generated: [...generated], agentId, at }, "provenance");
+}
+
+export function validateFormalExperimentState(value) {
+  const state = createFormalExperimentState(value);
+  for (const key of collections) uniqueById(state[key], key);
+  const experiences = uniqueById(state.experiences, "experience");
+  const configurations = uniqueById(state.configurations, "configuration");
+  const configurationRevisions = uniqueById(state.configurationRevisions, "configuration revision");
+  const datasets = uniqueById(state.datasets, "dataset");
+  const datasetRevisions = uniqueById(state.datasetRevisions, "dataset revision");
+  const protocols = uniqueById(state.protocols, "protocol");
+  const protocolRevisions = uniqueById(state.protocolRevisions, "protocol revision");
+  const runs = uniqueById(state.runs, "run");
+
+  for (const config of state.configurations) {
+    if (!experiences.has(config.experienceId)) throw new Error("Configuration references an unknown experience.");
+    if (config.headRevisionId) revisionFor(state, "configurationRevisions", config.headRevisionId, config.id, "configurationId", "Configuration");
+  }
+  for (const revision of state.configurationRevisions) {
+    if (!configurations.has(revision.configurationId)) throw new Error("Orphan configuration revision.");
+    if (!revision.contentHash) throw new Error("Configuration revision requires a contentHash.");
+  }
+  for (const dataset of state.datasets) {
+    if (dataset.headRevisionId) revisionFor(state, "datasetRevisions", dataset.headRevisionId, dataset.id, "datasetId", "Dataset");
+  }
+  for (const revision of state.datasetRevisions) {
+    if (!datasets.has(revision.datasetId)) throw new Error("Orphan dataset revision.");
+    for (const sourceId of revision.derivedFromRevisionIds || []) {
+      if (!datasetRevisions.has(sourceId)) throw new Error("Dataset derivation references an unknown revision.");
+    }
+  }
+  assertAcyclicDatasetDerivations(state.datasetRevisions);
+  for (const protocol of state.protocols) {
+    if (!experiences.has(protocol.experienceId)) throw new Error("Protocol references an unknown experience.");
+    if (protocol.headRevisionId) revisionFor(state, "protocolRevisions", protocol.headRevisionId, protocol.id, "protocolId", "Protocol");
+  }
+  for (const revision of state.protocolRevisions) {
+    if (!protocols.has(revision.protocolId)) throw new Error("Orphan protocol revision.");
+    revisionFor(state, "datasetRevisions", revision.datasetRevisionId, state.datasetRevisions.find(x => x.id === revision.datasetRevisionId)?.datasetId, "datasetId", "Dataset");
+    for (const id of revision.configurationRevisionIds || []) {
+      const configRevision = find(state.configurationRevisions, id, "Configuration revision");
+      if (!configRevision) throw new Error("Unknown configuration revision.");
+    }
+  }
+  for (const run of state.runs) {
+    const protocolRevision = find(state.protocolRevisions, run.protocolRevisionId, "Protocol revision");
+    if (!protocols.some(protocol => protocol.id === protocolRevision.protocolId)) throw new Error("Run references invalid protocol.");
+    find(state.configurationRevisions, run.configurationRevisionId, "Configuration revision");
+    find(state.datasetRevisions, run.datasetRevisionId, "Dataset revision");
+    if (!["planned", "running", "completed", "failed", "cancelled"].includes(run.status)) throw new Error("Invalid run status.");
+    if (run.replayOfRunId) find(state.runs, run.replayOfRunId, "Source run");
+  }
+  for (const evaluation of state.evaluations) find(state.runs, evaluation.runId, "Evaluated run");
+  return true;
+}
+
+function assertAcyclicDatasetDerivations(revisions) {
+  const byId = new Map(revisions.map(item => [item.id, item]));
+  const visiting = new Set(), visited = new Set();
+  function visit(id) {
+    if (visiting.has(id)) throw new Error("Dataset derivation cycle detected.");
+    if (visited.has(id)) return;
+    visiting.add(id);
+    for (const parent of byId.get(id)?.derivedFromRevisionIds || []) visit(parent);
+    visiting.delete(id);
+    visited.add(id);
+  }
+  for (const revision of revisions) visit(revision.id);
+}
+
+function hashContent(value) {
+  // Stable enough for identity comparison in this dependency-free domain kernel.
+  // Cryptographic artifact hashes are computed by the persistence/serialization boundary.
+  const text = JSON.stringify(value);
+  let hash = 2166136261;
+  for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
+  return "fnv1a32:" + (hash >>> 0).toString(16).padStart(8, "0");
+}
+
+function execute(state, command) {
+  const now = command.at || new Date().toISOString();
+  const agentId = command.agentId || null;
+  switch (command.type) {
+    case "CREATE_EXPERIENCE": {
+      const item = { id: command.experienceId, title: command.title || "", createdAt: now };
+      appendUnique(state.experiences, item, "experience");
+      addProvenance(state, { id: command.provenanceId || command.experienceId + ":created", activity: "create-experience", generated: [item.id], agentId, at: now });
+      return item;
+    }
+    case "CREATE_CONFIGURATION": {
+      find(state.experiences, command.experienceId, "Experience");
+      const config = { id: command.configurationId, experienceId: command.experienceId, name: command.name || "", headRevisionId: null, createdAt: now };
+      appendUnique(state.configurations, config, "configuration");
+      return execute(state, { ...command, type: "REVISE_CONFIGURATION", revisionId: command.revisionId, content: command.content, at: now, agentId });
+    }
+    case "REVISE_CONFIGURATION": {
+      const config = find(state.configurations, command.configurationId, "Configuration");
+      const revision = { id: command.revisionId, configurationId: config.id, parentRevisionId: command.parentRevisionId ?? config.headRevisionId, content: clone(command.content), contentHash: hashContent(command.content), createdAt: now, createdBy: agentId };
+      if (revision.parentRevisionId) revisionFor(state, "configurationRevisions", revision.parentRevisionId, config.id, "configurationId", "Parent configuration");
+      appendUnique(state.configurationRevisions, revision, "configuration revision");
+      config.headRevisionId = revision.id;
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-configuration", used: revision.parentRevisionId ? [revision.parentRevisionId] : [], generated: [revision.id], agentId, at: now });
+      return revision;
+    }
+    case "CREATE_DATASET": {
+      const dataset = { id: command.datasetId, name: command.name || "", headRevisionId: null, createdAt: now };
+      appendUnique(state.datasets, dataset, "dataset");
+      return execute(state, { ...command, type: "REVISE_DATASET", revisionId: command.revisionId, items: command.items || [], at: now, agentId });
+    }
+    case "REVISE_DATASET": {
+      const dataset = find(state.datasets, command.datasetId, "Dataset");
+      const parents = [...(command.derivedFromRevisionIds || [])];
+      for (const id of parents) find(state.datasetRevisions, id, "Source dataset revision");
+      const revision = { id: command.revisionId, datasetId: dataset.id, parentRevisionId: command.parentRevisionId ?? dataset.headRevisionId, derivedFromRevisionIds: parents, items: clone(command.items ?? []), contentHash: hashContent(command.items ?? []), createdAt: now, createdBy: agentId };
+      if (revision.parentRevisionId) revisionFor(state, "datasetRevisions", revision.parentRevisionId, dataset.id, "datasetId", "Parent dataset");
+      appendUnique(state.datasetRevisions, revision, "dataset revision");
+      dataset.headRevisionId = revision.id;
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-dataset", used: [...parents, ...(revision.parentRevisionId ? [revision.parentRevisionId] : [])], generated: [revision.id], agentId, at: now });
+      return revision;
+    }
+    case "CREATE_PROTOCOL": {
+      find(state.experiences, command.experienceId, "Experience");
+      const protocol = { id: command.protocolId, experienceId: command.experienceId, name: command.name || "", headRevisionId: null, createdAt: now };
+      appendUnique(state.protocols, protocol, "protocol");
+      return execute(state, { ...command, type: "REVISE_PROTOCOL", revisionId: command.revisionId, at: now, agentId });
+    }
+    case "REVISE_PROTOCOL": {
+      const protocol = find(state.protocols, command.protocolId, "Protocol");
+      find(state.datasetRevisions, command.datasetRevisionId, "Dataset revision");
+      const configurationRevisionIds = [...new Set(command.configurationRevisionIds || [])];
+      if (!configurationRevisionIds.length) throw new Error("A protocol must reference at least one configuration revision.");
+      for (const id of configurationRevisionIds) find(state.configurationRevisions, id, "Configuration revision");
+      const revision = { id: command.revisionId, protocolId: protocol.id, parentRevisionId: command.parentRevisionId ?? protocol.headRevisionId, configurationRevisionIds, datasetRevisionId: command.datasetRevisionId, conditions: clone(command.conditions || {}), createdAt: now, createdBy: agentId };
+      if (revision.parentRevisionId) revisionFor(state, "protocolRevisions", revision.parentRevisionId, protocol.id, "protocolId", "Parent protocol");
+      appendUnique(state.protocolRevisions, revision, "protocol revision");
+      protocol.headRevisionId = revision.id;
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-protocol", used: [...configurationRevisionIds, revision.datasetRevisionId], generated: [revision.id], agentId, at: now });
+      return revision;
+    }
+    case "PLAN_RUN": {
+      const protocol = find(state.protocolRevisions, command.protocolRevisionId, "Protocol revision");
+      const configurationRevisionId = command.configurationRevisionId || protocol.configurationRevisionIds[0];
+      if (!protocol.configurationRevisionIds.includes(configurationRevisionId)) throw new Error("Configuration revision is not part of this protocol revision.");
+      const datasetRevisionId = command.datasetRevisionId || protocol.datasetRevisionId;
+      if (datasetRevisionId !== protocol.datasetRevisionId) throw new Error("Dataset revision differs from the protocol's frozen dataset.");
+      const run = { id: command.runId, protocolRevisionId: protocol.id, configurationRevisionId, datasetRevisionId, status: "planned", replayOfRunId: command.replayOfRunId || null, createdAt: now, startedAt: null, endedAt: null, result: null, effectiveParameters: clone(command.effectiveParameters || {}), environment: clone(command.environment || {}) };
+      if (run.replayOfRunId) {
+        const source = find(state.runs, run.replayOfRunId, "Source run");
+        if (source.id === run.id) throw new Error("A run cannot replay itself.");
+      }
+      appendUnique(state.runs, run, "run");
+      addProvenance(state, { id: command.provenanceId || run.id + ":planned", activity: "plan-run", used: [run.protocolRevisionId, run.configurationRevisionId, run.datasetRevisionId], generated: [run.id], agentId, at: now });
+      return run;
+    }
+    case "REPLAY_RUN": {
+      const source = find(state.runs, command.sourceRunId, "Source run");
+      if (command.runId === source.id) throw new Error("A replay must have a new run identity.");
+      const protocol = find(state.protocolRevisions, source.protocolRevisionId, "Protocol revision");
+      return execute(state, { ...command, type: "PLAN_RUN", protocolRevisionId: protocol.id, configurationRevisionId: command.configurationRevisionId || source.configurationRevisionId, datasetRevisionId: command.datasetRevisionId || source.datasetRevisionId, replayOfRunId: source.id, at: now, agentId });
+    }
+    case "START_RUN": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "planned") throw new Error("Only a planned run can start.");
+      run.status = "running"; run.startedAt = now;
+      addProvenance(state, { id: command.provenanceId || run.id + ":started", activity: "start-run", used: [run.id], generated: [], agentId, at: now });
+      return run;
+    }
+    case "FINISH_RUN": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "running") throw new Error("Only a running run can finish.");
+      run.status = "completed"; run.endedAt = now; run.result = clone(command.result);
+      addProvenance(state, { id: command.provenanceId || run.id + ":completed", activity: "finish-run", used: [run.id], generated: command.resultArtifactIds || [], agentId, at: now });
+      return run;
+    }
+    case "FAIL_RUN":
+    case "CANCEL_RUN": {
+      const run = find(state.runs, command.runId, "Run");
+      const allowed = command.type === "FAIL_RUN" ? run.status === "running" : ["planned", "running"].includes(run.status);
+      if (!allowed) throw new Error("Illegal run terminal transition.");
+      run.status = command.type === "FAIL_RUN" ? "failed" : "cancelled"; run.endedAt = now;
+      if (command.error) run.error = String(command.error);
+      addProvenance(state, { id: command.provenanceId || run.id + ":" + run.status, activity: run.status, used: [run.id], generated: [], agentId, at: now });
+      return run;
+    }
+    case "EVALUATE_RUN": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "completed") throw new Error("Only a completed run can be evaluated.");
+      const evaluation = { id: command.evaluationId, runId: run.id, evaluatorId: agentId, method: command.method || "human", value: clone(command.value), createdAt: now };
+      appendUnique(state.evaluations, evaluation, "evaluation");
+      addProvenance(state, { id: command.provenanceId || evaluation.id + ":created", activity: "evaluate-run", used: [run.id], generated: [evaluation.id], agentId, at: now });
+      return evaluation;
+    }
+    default: throw new Error("Unknown experiment command: " + command.type);
+  }
+}
+
+export function applyExperimentCommand(current, command) {
+  if (!command || typeof command !== "object") throw new TypeError("A command object is required.");
+  const state = createFormalExperimentState(current);
+  const key = command.idempotencyKey || null;
+  if (key) {
+    const existing = state.idempotency.find(entry => entry.id === key);
+    if (existing) {
+      if (existing.commandHash !== hashContent(command)) throw new Error("Idempotency key was already used for a different command.");
+      return state;
+    }
+  }
+  execute(state, command);
+  validateFormalExperimentState(state);
+  if (key) state.idempotency.push({ id: key, commandHash: hashContent(command), createdAt: command.at || new Date().toISOString() });
+  return state;
+}
