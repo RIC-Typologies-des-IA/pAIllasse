@@ -1,0 +1,127 @@
+import * as Y from "yjs";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBlock, createBlockDocument } from "../src/documents/block-model.js";
+import { createYjsBlockDocumentAdapter } from "../src/documents/yjs-adapter.js";
+
+function fixture() {
+  return createBlockDocument({
+    id: "shared-doc-1",
+    title: "Document collaboratif",
+    blocks: [
+      createBlock("paragraph", { id: "p-1", text: "Bonjour" }),
+      createBlock("table", { id: "t-1", rows: [["Nom", "Valeur"], ["Alice", "1"]] })
+    ]
+  });
+}
+
+function sync(left, right) {
+  const leftUpdate = Y.encodeStateAsUpdate(left);
+  const rightUpdate = Y.encodeStateAsUpdate(right);
+  Y.applyUpdate(left, rightUpdate);
+  Y.applyUpdate(right, leftUpdate);
+}
+
+test("Yjs adapter initializes and restores the pAIllasse block model", () => {
+  const doc = new Y.Doc();
+  const adapter = createYjsBlockDocumentAdapter(doc);
+  const initial = fixture();
+  const restored = adapter.initialize(initial);
+  assert.equal(restored.id, initial.id);
+  assert.equal(restored.title, initial.title);
+  assert.deepEqual(restored.blocks, initial.blocks);
+  assert.equal(restored.revision, 0);
+  assert.deepEqual(adapter.initialize(initial), restored);
+  assert.throws(() => adapter.initialize({ ...initial, id: "another-document" }), /autre document/);
+});
+
+test("concurrent text insertions and block insertions converge across replicas", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(fixture());
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  let leftUpdate;
+  let rightUpdate;
+  leftDoc.on("update", update => { leftUpdate = update; });
+  rightDoc.on("update", update => { rightUpdate = update; });
+
+  left.updateBlockText("p-1", 7, 0, " A");
+  right.updateBlockText("p-1", 7, 0, " B");
+  left.insertBlock(createBlock("heading", { id: "h-left", text: "Gauche", attrs: { level: 2 } }), 1);
+  right.insertBlock(createBlock("quote", { id: "q-right", text: "Droite" }), 1);
+
+  Y.applyUpdate(leftDoc, rightUpdate);
+  Y.applyUpdate(rightDoc, leftUpdate);
+  const leftSnapshot = left.snapshot();
+  const rightSnapshot = right.snapshot();
+  assert.deepEqual(leftSnapshot, rightSnapshot);
+  assert.match(leftSnapshot.blocks.find(block => block.id === "p-1").text, /A/);
+  assert.match(leftSnapshot.blocks.find(block => block.id === "p-1").text, /B/);
+  const ids = leftSnapshot.blocks.map(block => block.id);
+  assert.ok(ids.includes("h-left"));
+  assert.ok(ids.includes("q-right"));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(leftSnapshot.revision, 4);
+});
+
+test("granular title, attribute, table-cell, move and delete operations retain document invariants", () => {
+  const doc = new Y.Doc();
+  const adapter = createYjsBlockDocumentAdapter(doc);
+  adapter.initialize(fixture());
+  adapter.setTitle("Titre modifié");
+  adapter.setBlockAttribute("p-1", "language", "fr");
+  adapter.updateTableCell("t-1", 1, 1, "2");
+  adapter.moveBlock("t-1", 0);
+  let snapshot = adapter.snapshot();
+  assert.equal(snapshot.title, "Titre modifié");
+  assert.equal(snapshot.blocks[0].id, "t-1");
+  assert.equal(snapshot.blocks[0].rows[1][1], "2");
+  assert.equal(snapshot.blocks[1].attrs.language, "fr");
+  adapter.deleteBlock("p-1");
+  snapshot = adapter.snapshot();
+  assert.deepEqual(snapshot.blocks.map(block => block.id), ["t-1"]);
+  assert.throws(() => adapter.deleteBlock("missing"), /introuvable/);
+});
+
+test("minimal text replacements preserve concurrent insertions at different positions", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const initial = createBlockDocument({
+    id: "text-concurrency",
+    blocks: [createBlock("paragraph", { id: "p-1", text: "Alpha Beta" })]
+  });
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(initial);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  let leftUpdate;
+  let rightUpdate;
+  leftDoc.on("update", update => { leftUpdate = update; });
+  rightDoc.on("update", update => { rightUpdate = update; });
+  left.replaceBlockText("p-1", "Alpha A Beta");
+  right.replaceBlockText("p-1", "Alpha Beta B");
+  Y.applyUpdate(leftDoc, rightUpdate);
+  Y.applyUpdate(rightDoc, leftUpdate);
+  const leftText = left.snapshot().blocks[0].text;
+  assert.equal(leftText, right.snapshot().blocks[0].text);
+  assert.match(leftText, /A/);
+  assert.match(leftText, /B/);
+});
+
+test("remote changes notify observers with a validated block snapshot", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(fixture());
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  const observed = [];
+  right.observe(snapshot => observed.push(snapshot));
+  left.setTitle("Mis à jour à distance");
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  assert.equal(observed.at(-1).title, "Mis à jour à distance");
+});
