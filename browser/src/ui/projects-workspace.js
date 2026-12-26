@@ -1,0 +1,324 @@
+import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import { createBlock } from "../documents/block-model.js";
+import {
+  createLocalProject, listLocalProjects, createProjectSharePackage,
+  acceptProjectSharePackage, openLocalProjectRoom
+} from "../documents/project-space.js";
+
+const el = (tag, className = "", text) => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const button = (label, className, action) => {
+  const node = el("button", className, label);
+  node.type = "button";
+  if (action) node.addEventListener("click", action);
+  return node;
+};
+const input = (placeholder, label, value = "") => {
+  const node = el("input", "project-field");
+  node.placeholder = placeholder;
+  node.setAttribute("aria-label", label);
+  node.value = value;
+  return node;
+};
+const textarea = (placeholder, label) => {
+  const node = el("textarea", "project-field");
+  node.placeholder = placeholder;
+  node.setAttribute("aria-label", label);
+  return node;
+};
+
+export async function renderProjectsWorkspace({ root, product, storageState, onBack }) {
+  const database = storageState.db;
+  const productId = product.id;
+  const identity = await createLocalParticipantIdentity(database, productId);
+  let projects = await listLocalProjects(database, productId);
+  let room = null;
+  let activeProject = null;
+  let unsubscribeBlocks = null;
+  let unsubscribeComments = null;
+  let invitation = null;
+
+  const topbar = el("header", "topbar");
+  const brand = el("div", "brand");
+  const logo = el("img", "ric-logo");
+  logo.src = "./ric-logo.png";
+  logo.alt = "Réseau Intelligence de la Complexité";
+  logo.width = 58;
+  logo.height = 62;
+  const brandText = el("div", "brand-text");
+  brandText.append(el("div", "brand-copy", product.identity.title), el("p", "brand-subtitle", "Laboratoire IA du RIC"));
+  brand.append(logo, brandText);
+  topbar.append(brand, button("Chat", "button button-secondary", () => leaveRoom().then(() => onBack?.())),
+    el("span", "platform-label", "pAIllasse · Projets"));
+
+  const page = el("main", "projects-workspace");
+  const status = el("p", "project-status", "Les projets et leurs documents sont conservés localement et synchronisés entre participants autorisés.");
+  const listPanel = el("section", "project-panel");
+  const listHeading = el("h1", "", "Mes projets");
+  const list = el("div", "project-list");
+  listPanel.append(listHeading, list);
+
+  const createPanel = el("section", "project-panel");
+  createPanel.append(el("h2", "", "Créer un projet"));
+  const projectTitle = input("Nom du projet", "Nom du projet");
+  const projectDescription = textarea("Description facultative", "Description du projet");
+  const relays = input("wss://relay.example,wss://relay-two.example", "Relais Nostr sécurisés");
+  const createButton = button("Créer le projet", "button button-primary", async () => {
+    try {
+      const relayList = relays.value.split(",").map(value => value.trim()).filter(Boolean);
+      const project = await createLocalProject(database, productId, {
+        title: projectTitle.value,
+        description: projectDescription.value,
+        relays: relayList
+      });
+      projects = await listLocalProjects(database, productId);
+      renderProjectList();
+      status.textContent = "Projet créé. Pour inviter un participant, utilisez sa clé publique pAIllasse.";
+      await selectProject(project.id);
+    } catch (error) {
+      status.textContent = error?.message || "Création du projet impossible.";
+    }
+  });
+  createPanel.append(projectTitle, projectDescription, relays, createButton);
+
+  const joinPanel = el("section", "project-panel");
+  joinPanel.append(el("h2", "", "Rejoindre un projet"));
+  const packageInput = textarea("Collez le paquet JSON reçu du propriétaire du projet.", "Paquet d'invitation et grant");
+  const joinButton = button("Vérifier et rejoindre", "button button-primary", async () => {
+    try {
+      const accepted = await acceptProjectSharePackage(database, productId, packageInput.value);
+      projects = await listLocalProjects(database, productId);
+      renderProjectList();
+      invitation = accepted.invitation;
+      await openProject(accepted.project, invitation);
+      invitation = null;
+    } catch (error) {
+      status.textContent = error?.message || "Impossible de rejoindre ce projet.";
+    }
+  });
+  joinPanel.append(packageInput, joinButton);
+
+  const detail = el("section", "project-detail");
+  detail.hidden = true;
+  page.append(status, listPanel, createPanel, joinPanel, detail);
+  root.replaceChildren(topbar, page);
+
+  function renderProjectList() {
+    list.replaceChildren();
+    if (!projects.length) {
+      list.append(el("p", "project-empty", "Aucun projet pour le moment."));
+      return;
+    }
+    for (const project of projects) {
+      const row = el("article", "project-list-item");
+      const copy = el("div", "project-list-copy");
+      copy.append(el("strong", "", project.title || "Projet sans titre"),
+        el("small", "", project.localRoleId === "owner" ? "Propriétaire" : "Participant · " + (project.localRoleId || "accès local")));
+      if (project.description) copy.append(el("p", "", project.description));
+      row.append(copy, button("Ouvrir", "button button-secondary", async () => {
+        try {
+          if (project.localRoleId === "owner") {
+            status.textContent = "Créez un lien d'invitation pour ouvrir la salle et partager son secret avec un participant autorisé.";
+            await selectProject(project.id);
+          } else {
+            status.textContent = "Pour rouvrir cette salle, collez un nouveau paquet d'invitation émis par le propriétaire.";
+          }
+        } catch (error) { status.textContent = error?.message || "Ouverture impossible."; }
+      }));
+      list.append(row);
+    }
+  }
+
+  async function selectProject(projectId) {
+    activeProject = projects.find(project => project.id === projectId);
+    if (!activeProject) throw new Error("Projet introuvable.");
+    detail.replaceChildren();
+    detail.hidden = false;
+    detail.append(el("h2", "", activeProject.title), el("p", "", activeProject.description || "Aucune description."));
+    const invitePanel = el("section", "project-invite-panel");
+    invitePanel.append(el("h3", "", "Inviter un participant"));
+    invitePanel.append(el("p", "", "Le participant doit d'abord copier sa clé publique depuis son environnement pAIllasse, puis vous la transmettre. Le grant sera signé pour cette identité précise."));
+    const participantKey = textarea("Collez la clé publique JWK JSON du participant.", "Clé publique du participant");
+    const role = el("select", "project-field");
+    role.setAttribute("aria-label", "Rôle du participant");
+    for (const value of activeProject.roles.filter(item => item.id !== "owner")) {
+      const option = el("option", "", value.label);
+      option.value = value.id;
+      role.append(option);
+    }
+    const invitationOutput = textarea("Le paquet d'invitation signé apparaîtra ici.", "Paquet d'invitation");
+    invitationOutput.readOnly = true;
+    const generate = button("Générer le lien et ouvrir la salle", "button button-primary", async () => {
+      try {
+        const created = await createProjectSharePackage(database, productId, activeProject.id, {
+          participantPublicKey: participantKey.value,
+          roleId: role.value,
+          baseUrl: location.href.split("#")[0]
+        });
+        invitation = created.invitation;
+        invitationOutput.value = created.packageText;
+        await openProject(activeProject, invitation);
+        invitation = null;
+      } catch (error) { status.textContent = error?.message || "Création du lien impossible."; }
+    });
+    invitePanel.append(participantKey, role, generate, invitationOutput,
+      button("Copier le paquet", "button button-secondary", async () => {
+        if (!invitationOutput.value) return;
+        try {
+          await navigator.clipboard.writeText(invitationOutput.value);
+          status.textContent = "Paquet copié. Transmettez-le au participant concerné.";
+        } catch { status.textContent = "Copie impossible : sélectionnez et copiez le texte manuellement."; }
+      }));
+    detail.append(invitePanel);
+  }
+
+  async function openProject(project, invite) {
+    if (room) await leaveRoom();
+    activeProject = project;
+    const connecting = el("section", "project-room");
+    connecting.append(el("h2", "", project.title), el("p", "", "Connexion à la salle documentaire sécurisée…"));
+    detail.replaceChildren(connecting);
+    room = await openLocalProjectRoom(database, productId, project.id, {
+      invitation: invite,
+      onPeerState: state => {
+        if (room && activeProject?.id === project.id) renderRoomStatus(state);
+      },
+      onError: error => { status.textContent = error?.message || "Erreur de collaboration."; },
+      onPersistenceError: error => {
+        if (error) status.textContent = "Erreur de sauvegarde locale : " + error.message;
+      }
+    });
+    renderRoom();
+    unsubscribeBlocks = room.blocks.observe(() => renderDocument());
+    unsubscribeComments = room.comments.observe(() => renderComments());
+    status.textContent = "Salle ouverte. Les droits proviennent de l'identité et du grant vérifiés.";
+  }
+
+  function renderRoomStatus(state) {
+    const peerStatus = detail.querySelector(".project-peer-status");
+    if (peerStatus) peerStatus.textContent = "Participants connectés : " + room.connectedPeerIds.length +
+      (state?.state ? " · " + state.state : "");
+  }
+
+  function renderRoom() {
+    const panel = el("section", "project-room");
+    panel.append(el("h2", "", activeProject.title));
+    const peerStatus = el("p", "project-peer-status", "Participants connectés : " + room.connectedPeerIds.length);
+    panel.append(peerStatus);
+    const editor = el("div", "project-document-editor");
+    editor.dataset.role = room.permissions.includes("write") ? "write" : "read";
+    const title = el("input", "project-document-title");
+    title.setAttribute("aria-label", "Titre du document partagé");
+    const saveTitle = () => {
+      if (room.permissions.includes("write")) room.blocks.setTitle(title.value);
+    };
+    title.addEventListener("change", saveTitle);
+    const blocks = el("div", "project-document-blocks");
+    const addBlock = button("+ Ajouter un paragraphe", "button button-secondary", () => {
+      if (room.permissions.includes("write")) room.blocks.insertBlock(createBlock("paragraph", { text: "" }));
+    });
+    addBlock.hidden = !room.permissions.includes("write");
+    const comments = el("section", "project-document-comments");
+    comments.append(el("h3", "", "Commentaires partagés"));
+    const footer = el("div", "project-room-footer");
+    footer.append(button("Fermer la salle", "button button-secondary", () => leaveRoom()));
+    editor.append(title, blocks, addBlock, comments, footer);
+    panel.append(editor);
+    detail.replaceChildren(panel);
+    renderDocument();
+    renderComments();
+  }
+
+  function renderDocument() {
+    if (!room) return;
+    let snapshot;
+    try { snapshot = room.blocks.snapshot(); }
+    catch {
+      const blocks = detail.querySelector(".project-document-blocks");
+      if (blocks) blocks.replaceChildren(el("p", "", "En attente du document partagé…"));
+      return;
+    }
+    const title = detail.querySelector(".project-document-title");
+    if (title && document.activeElement !== title) title.value = snapshot.title;
+    const container = detail.querySelector(".project-document-blocks");
+    if (!container) return;
+    const focusedBlock = document.activeElement?.dataset?.blockId;
+    const selection = document.activeElement instanceof HTMLTextAreaElement
+      ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+    container.replaceChildren();
+    for (const block of snapshot.blocks) {
+      if (block.type === "divider") {
+        container.append(el("hr"));
+        continue;
+      }
+      if (typeof block.text !== "string") {
+        container.append(el("p", "", "Bloc " + block.type + " (édition spécialisée à venir)."));
+        continue;
+      }
+      const textarea = el("textarea", "project-document-text");
+      textarea.value = block.text;
+      textarea.dataset.blockId = block.id;
+      textarea.setAttribute("aria-label", "Bloc documentaire");
+      textarea.readOnly = !room.permissions.includes("write");
+      textarea.rows = Math.max(2, Math.min(12, block.text.split("\n").length + 1));
+      textarea.addEventListener("change", () => {
+        if (room?.permissions.includes("write")) room.blocks.replaceBlockText(block.id, textarea.value);
+      });
+      container.append(textarea);
+      if (focusedBlock === block.id && selection) {
+        textarea.focus();
+        textarea.setSelectionRange(selection[0], selection[1]);
+      }
+    }
+  }
+
+  function renderComments() {
+    if (!room) return;
+    const section = detail.querySelector(".project-document-comments");
+    if (!section) return;
+    section.replaceChildren(el("h3", "", "Commentaires partagés"));
+    const threads = room.comments.listComments();
+    if (!threads.length) section.append(el("p", "", "Aucun commentaire pour le moment."));
+    for (const thread of threads) {
+      const item = el("article", "project-comment");
+      item.append(el("strong", "", thread.body), el("small", "", thread.status === "resolved" ? "Résolu" : "Ouvert"));
+      for (const reply of thread.replies) item.append(el("p", "", reply.body));
+      section.append(item);
+    }
+  }
+
+  async function leaveRoom() {
+    unsubscribeBlocks?.();
+    unsubscribeComments?.();
+    unsubscribeBlocks = null;
+    unsubscribeComments = null;
+    if (room) {
+      const current = room;
+      room = null;
+      try { await current.close(); } catch (error) {
+        status.textContent = "La fermeture n'a pas pu vider toutes les mises à jour : " + error.message;
+      }
+    }
+  }
+
+  function dispose() {
+    void leaveRoom();
+  }
+
+  renderProjectList();
+  const copyIdentity = button("Copier ma clé publique", "button button-secondary", async () => {
+    const value = JSON.stringify(identity.publicKey);
+    try {
+      await navigator.clipboard.writeText(value);
+      status.textContent = "Clé publique copiée. Vous pouvez la transmettre à un propriétaire de projet.";
+    } catch {
+      status.textContent = "Clé publique : " + value;
+    }
+  });
+  listPanel.append(copyIdentity);
+  return { dispose };
+}
