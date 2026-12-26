@@ -157,6 +157,39 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
+  // Exercise presentation from the actual application workspaces, not the standalone demo.
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.getByRole("button", { name: "Présenter", exact: true }).click();
+  const appSessionCode = await page.locator(".presentation-session-code").inputValue();
+
+  const appFollowerPage = await context.newPage();
+  await appFollowerPage.goto(origin + "/", { waitUntil: "networkidle" });
+  await appFollowerPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await appFollowerPage.getByRole("button", { name: "+ Nouveau", exact: true }).click();
+  await appFollowerPage.locator(".document-title-input").fill("Brouillon local préservé");
+  await appFollowerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
+  await appFollowerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
+  await appFollowerPage.locator(".presentation-session-code").fill(appSessionCode);
+  await appFollowerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
+  await appFollowerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
+  await appFollowerPage.getByRole("button", { name: "Suivre", exact: true }).click();
+  await appFollowerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await appFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await appFollowerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+  await appFollowerPage.getByRole("button", { name: "Quitter le suivi", exact: true }).click();
+  await appFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
+  if (await appFollowerPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
+    throw new Error("Le contexte personnel du document n'a pas été restauré après le suivi.");
+  }
+  if (await appFollowerPage.locator(".block-textarea").inputValue() !== "Modification non enregistrée conservée pendant le suivi.") {
+    throw new Error("Les modifications non enregistrées ont été perdues pendant le suivi.");
+  }
+  await page.getByRole("button", { name: "Terminer", exact: true }).click();
+  await appFollowerPage.close();
+  console.log("Real workspace presentation smoke passed: route propagation, opt-in/leave, and exact restoration of an unsaved personal document.");
+
   const hostPage = page;
   const followerPage = await context.newPage();
   const sessionCode = "smoke-" + randomUUID().slice(0, 8);

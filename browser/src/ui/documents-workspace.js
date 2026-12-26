@@ -23,7 +23,7 @@ const BLOCK_LABELS = {
   code: "Code", "list-item": "Élément de liste", divider: "Séparateur", table: "Tableau"
 };
 
-export async function renderPersonalDocumentsWorkspace({ root, product, storageState, onBack }) {
+export async function renderPersonalDocumentsWorkspace({ root, product, storageState, onBack, presentationControls }) {
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
@@ -47,9 +47,8 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   brand.append(logo, brandText);
   const nav = element("nav", "topbar-navigation");
   nav.setAttribute("aria-label", "Espaces de travail");
-  nav.append(button("Chat", "button button-secondary", () => {
-    if (leaveCurrent()) onBack?.();
-  }));
+  nav.append(button("Chat", "button button-secondary", () => onBack?.()));
+  if (presentationControls) nav.append(presentationControls);
   topbar.append(brand, nav, element("span", "platform-label", "pAIllasse · Mes documents"));
 
   const workspace = element("div", "documents-workspace");
@@ -373,5 +372,5 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   renderToolbar();
   renderEditor();
   await refreshList();
-  return { database, identity, openDocument };
+  return { database, identity, openDocument, canLeave: leaveCurrent, canSuspend: () => !saving };
 }
