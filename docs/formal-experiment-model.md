@@ -56,7 +56,7 @@ Plusieurs replays peuvent être planifiés en parallèle, même s'ils partagent 
 
 Le moteur `browser/src/experiments/engine.js` conserve aujourd'hui branches de conversation, snapshots et runs dans une même structure. Il reste utile pour l'expérience conversationnelle, mais ne doit pas devenir l'autorité sur les identités de configurations, datasets et protocoles.
 
-Le modèle formel est un noyau de domaine séparé. La prochaine étape est de faire migrer les commandes du moteur existant vers ce noyau, puis de faire évoluer le stockage sans supprimer les champs historiques. Les données existantes doivent être lues comme un format hérité et transformées explicitement, jamais réinterprétées silencieusement.
+Le modèle formel est un noyau de domaine séparé, persisté sous `formal-experiments:<projectId>` par `browser/src/experiments/formal-store.js`. Les commandes sont appliquées dans une transaction IndexedDB atomique au moyen de `updateSetting`, ce qui protège les mises à jour concurrentes. Le moteur historique de branches n'est pas encore migré vers ce noyau. Les données existantes restent sous leur clé historique et doivent être lues comme un format hérité puis transformées explicitement, jamais réinterprétées silencieusement.
 
 ## 7. Modèle TLA+
 
