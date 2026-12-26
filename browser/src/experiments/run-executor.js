@@ -33,7 +33,7 @@ function requestParameters(value) {
   return structuredClone(value);
 }
 /** Executes one immutable configuration revision against every item of one immutable Dataset revision. */
-export async function executeExperimentDataset({ configurationRevision, datasetRevision, registry, resolveCredential = async () => "", signal } = {}) {
+export async function executeExperimentDataset({ configurationRevision, datasetRevision, effectiveParameters, registry, resolveCredential = async () => "", signal } = {}) {
   if (!configurationRevision?.content || typeof configurationRevision.content !== "object" || Array.isArray(configurationRevision.content)) {
     throw new TypeError("Configuration revision content must be an object.");
   }
@@ -46,7 +46,7 @@ export async function executeExperimentDataset({ configurationRevision, datasetR
   if (profile.task !== "llm") throw new Error("Experiment Runs currently require an LLM inference profile.");
   const systemPrompt = configurationRevision.content.systemPrompt ?? configurationRevision.content.prompt ?? "";
   if (typeof systemPrompt !== "string") throw new TypeError("Configuration systemPrompt must be a string.");
-  const parameters = requestParameters(configurationRevision.content.parameters);
+  const parameters = requestParameters(effectiveParameters ?? configurationRevision.content.parameters);
   const credential = await resolveCredential(profile);
   const items = [];
   for (const item of datasetRevision.items) {

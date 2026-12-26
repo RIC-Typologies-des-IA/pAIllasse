@@ -333,7 +333,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
               await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "START_RUN", runId: run.id });
               try {
                 const result = await executeExperimentDataset({
-                  configurationRevision: configuration, datasetRevision: dataset, registry,
+                  configurationRevision: configuration, datasetRevision: dataset,
+                  effectiveParameters: run.effectiveParameters, registry,
                   resolveCredential: profile => credentialForProfile(database, productId, profile)
                 });
                 await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "FINISH_RUN", runId: run.id, result });

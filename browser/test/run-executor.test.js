@@ -17,6 +17,13 @@ test("executes every dataset item with the frozen profile, prompt, parameters an
   assert.deepEqual(calls[0].payload.messages, [{ role: "system", content: "Be concise." }, { role: "user", content: "One" }]);
   assert.equal(calls[0].payload.temperature, 0.2);
   assert.equal(calls[0].payload.max_tokens, 80);
+  const overridden = await executeExperimentDataset({
+    configurationRevision: { content: { inferenceProfile: profile, parameters: { temperature: 0.8 } } },
+    datasetRevision: { items: [{ id: "case-3", payload: { input: "Three" } }] },
+    effectiveParameters: { temperature: 0.1 },
+    registry: { execute: async input => { assert.equal(input.payload.temperature, 0.1); return { content: "ok" }; } }
+  });
+  assert.equal(overridden.itemCount, 1);
 });
 test("rejects incomplete execution contracts before calling a provider", async () => {
   let called = false;
