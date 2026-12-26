@@ -47,9 +47,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   brand.append(logo, brandText);
   const nav = element("nav", "topbar-navigation");
   nav.setAttribute("aria-label", "Espaces de travail");
-  nav.append(button("Chat", "button button-secondary", () => {
-    if (leaveCurrent()) onBack?.();
-  }));
+  nav.append(button("Chat", "button button-secondary", () => onBack?.()));
   if (presentationControls) nav.append(presentationControls);
   topbar.append(brand, nav, element("span", "platform-label", "pAIllasse · Mes documents"));
 
