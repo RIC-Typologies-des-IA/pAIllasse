@@ -50,7 +50,7 @@ function statusLabel(status) {
   return ({ streaming: "Génération…", complete: "", error: "Échec", stopped: "Interrompu" })[status] || "";
 }
 
-export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, initialDocumentContext = null }) {
+export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, onOpenProjects, initialDocumentContext = null }) {
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
@@ -130,7 +130,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const navigation = element("nav", "topbar-navigation");
   navigation.setAttribute("aria-label", "Espaces de travail");
   if (onOpenDocuments) navigation.append(button("Mes documents", "button button-secondary", onOpenDocuments));
-  navigation.append(button("Tester la présentation", "button button-secondary", () => { location.href = "./presentation-demo.html"; }));
+  if (onOpenProjects) navigation.append(button("Projets", "button button-secondary", onOpenProjects));
   navigation.append(button("Tester la présentation", "button button-secondary", () => { location.href = "./presentation-demo.html"; }));
   topbar.append(brand, navigation, element("span", "platform-label", "pAIllasse · Chat IA"));
   root.replaceChildren(topbar, shell);
