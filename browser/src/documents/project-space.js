@@ -51,7 +51,7 @@ function normalizeProjectRelays(relays) {
     if (url.protocol !== "wss:" || url.username || url.password || url.hash) {
       throw new TypeError("Les relais de projet doivent utiliser WSS sans identifiants.");
     }
-    return url.href.replace(/\\/$/, "");
+    return url.href.replace(/\/$/, "");
   });
   if (new Set(normalized).size !== normalized.length) {
     throw new TypeError("Les relais de projet doivent être uniques.");
