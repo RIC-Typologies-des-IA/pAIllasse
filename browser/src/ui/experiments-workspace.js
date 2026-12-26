@@ -290,6 +290,10 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
 
   function renderRuns() {
     runList.replaceChildren();
+    if (!formalState) {
+      runList.append(node("p", "experiment-empty", "Aucun Run planifié."));
+      return;
+    }
     const runs = formalState.runs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
     if (!runs.length) {
       runList.append(node("p", "experiment-empty", "Aucun Run planifié."));
