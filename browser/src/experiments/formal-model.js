@@ -76,6 +76,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.datasetRevisions) {
     if (!datasets.has(revision.datasetId)) throw new Error("Orphan dataset revision.");
+    if (revision.parentRevisionId) revisionFor(state, "datasetRevisions", revision.parentRevisionId, revision.datasetId, "datasetId", "Parent dataset");
     for (const sourceId of revision.derivedFromRevisionIds || []) {
       if (!datasetRevisions.has(sourceId)) throw new Error("Dataset derivation references an unknown revision.");
     }
@@ -90,14 +91,18 @@ export function validateFormalExperimentState(value) {
     revisionFor(state, "datasetRevisions", revision.datasetRevisionId, state.datasetRevisions.find(x => x.id === revision.datasetRevisionId)?.datasetId, "datasetId", "Dataset");
     for (const id of revision.configurationRevisionIds || []) {
       const configRevision = find(state.configurationRevisions, id, "Configuration revision");
-      if (!configRevision) throw new Error("Unknown configuration revision.");
+      const configuration = find(state.configurations, configRevision.configurationId, "Configuration");
+      if (configuration.experienceId !== protocols.find(item => item.id === revision.protocolId).experienceId) {
+        throw new Error("Protocol and configuration must belong to the same experience.");
+      }
     }
   }
   for (const run of state.runs) {
     const protocolRevision = find(state.protocolRevisions, run.protocolRevisionId, "Protocol revision");
     if (!protocols.some(protocol => protocol.id === protocolRevision.protocolId)) throw new Error("Run references invalid protocol.");
-    find(state.configurationRevisions, run.configurationRevisionId, "Configuration revision");
-    find(state.datasetRevisions, run.datasetRevisionId, "Dataset revision");
+    const configRevision = find(state.configurationRevisions, run.configurationRevisionId, "Configuration revision");
+    if (!protocolRevision.configurationRevisionIds.includes(configRevision.id)) throw new Error("Run configuration is not declared by its protocol.");
+    if (run.datasetRevisionId !== protocolRevision.datasetRevisionId) throw new Error("Run dataset differs from its protocol snapshot.");
     if (!["planned", "running", "completed", "failed", "cancelled"].includes(run.status)) throw new Error("Invalid run status.");
     if (run.replayOfRunId) find(state.runs, run.replayOfRunId, "Source run");
   }
@@ -112,7 +117,8 @@ function assertAcyclicDatasetDerivations(revisions) {
     if (visiting.has(id)) throw new Error("Dataset derivation cycle detected.");
     if (visited.has(id)) return;
     visiting.add(id);
-    for (const parent of byId.get(id)?.derivedFromRevisionIds || []) visit(parent);
+    const revision = byId.get(id);
+    for (const parent of [...(revision?.derivedFromRevisionIds || []), ...(revision?.parentRevisionId ? [revision.parentRevisionId] : [])]) visit(parent);
     visiting.delete(id);
     visited.add(id);
   }
