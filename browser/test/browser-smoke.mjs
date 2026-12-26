@@ -214,7 +214,7 @@ try {
   if (!participantPublicKey) throw new Error("L'identité participante locale n'a pas été créée.");
   await page.getByRole("textbox", { name: "Clé publique du participant" }).fill(JSON.stringify(participantPublicKey));
   await page.getByRole("button", { name: "Générer le paquet d'invitation" }).click();
-  const invitationPackageText = await page.getByRole("textbox", { name: "Paquet d'invitation" }).inputValue();
+  const invitationPackageText = await page.getByRole("textbox", { name: "Paquet d'invitation", exact: true }).inputValue();
   const invitationPackage = JSON.parse(invitationPackageText);
   if (!invitationPackage.invitationUrl.includes("#paillasse-invite=") ||
       invitationPackage.accessGrant.roleId !== "editor" ||
