@@ -130,7 +130,6 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   if (onOpenDocuments) navigation.append(button("Mes documents", "button button-secondary", onOpenDocuments));
   if (onOpenExperiments && product.capabilities?.experiments === true) navigation.append(button("Expériences", "button button-secondary", onOpenExperiments));
   navigation.append(button("Tester la présentation", "button button-secondary", () => { location.href = "./presentation-demo.html"; }));
-  navigation.append(button("Tester la présentation", "button button-secondary", () => { location.href = "./presentation-demo.html"; }));
   topbar.append(brand, navigation, element("span", "platform-label", "pAIllasse · Chat IA"));
   root.replaceChildren(topbar, shell);
 
