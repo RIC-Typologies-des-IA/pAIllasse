@@ -41,7 +41,7 @@ jobs:
       - name: Install pinned TLA+ tools
         run: |
           curl --fail --location --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar --output /tmp/tla2tools.jar
-          echo "ae09269f0f74b9a7f69ac8b1e79f1514328082c6  /tmp/tla2tools.jar" | sha1sum --check
+          echo "9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1  /tmp/tla2tools.jar" | sha256sum --check
       - name: Parse TLA+ specification
         run: java -cp /tmp/tla2tools.jar tla2sany.SANY specs/ExperimentLifecycle.tla
       - name: Model-check experiment lifecycle
