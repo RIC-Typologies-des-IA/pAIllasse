@@ -83,3 +83,13 @@ test("rejects malformed legacy aggregate shapes", () => {
   assert.throws(() => inspectLegacyExperimentState({ branches: {} }), /branches must be an array/);
   assert.throws(() => inspectLegacyExperimentState({ runs: {} }), /runs must be an array/);
 });
+
+test("scans every legacy field for secret-like names, not only known snapshots and traces", () => {
+  const report = inspectLegacyExperimentState({
+    branches: [{ id: "b1", customMetadata: { nested: { refreshToken: "hidden" } } }],
+    runs: [{ id: "r1", branchId: "b1", opaqueProviderMetadata: { authToken: "hidden" } }]
+  });
+  const issues = report.issues.filter(issue => issue.code.startsWith("secret-bearing"));
+  assert.equal(issues.length, 2);
+  assert.ok(issues.every(issue => !JSON.stringify(issue).includes("hidden")));
+});
