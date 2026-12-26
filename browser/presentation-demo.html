@@ -7,19 +7,22 @@
   <title>Présentation collaborative · pAIllasse</title>
   <link rel="stylesheet" href="./styles.css">
   <style>
-    .presentation-demo { width:min(1120px,calc(100% - 2rem)); margin:2rem auto; }
-    .presentation-demo h1 { font-size:clamp(1.8rem,4vw,2.7rem); }
-    .demo-note { padding:1rem 1.2rem; border-left:4px solid #d5a928; background:#fff; color:#35465e; line-height:1.55; }
-    .demo-grid { display:grid; grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr); gap:1rem; margin-top:1.25rem; }
-    .demo-card { padding:1.2rem; border:1px solid #d9e0e9; border-radius:14px; background:#fff; box-shadow:0 8px 26px #172b4d0b; min-width:0; }
-    .demo-card h2 { margin-top:0; font-size:1.1rem; }
-    .demo-state { padding:1rem; border-radius:10px; background:#edf2f8; color:#172b4d; overflow-wrap:anywhere; }
-    .demo-actions,.demo-controls { display:flex; flex-wrap:wrap; gap:.55rem; margin-top:.8rem; }
-    .demo-participant { display:flex; justify-content:space-between; align-items:center; gap:.6rem; padding:.7rem 0; border-bottom:1px solid #e5eaf0; }
-    .demo-participant small { display:block; color:#64748b; margin-top:.2rem; }
-    .demo-badge { border-radius:99px; padding:.25rem .55rem; background:#e8eef6; color:#29435f; font-size:.75rem; white-space:nowrap; }
-    .demo-log { max-height:190px; overflow:auto; padding-left:1.2rem; color:#52647a; font-size:.86rem; line-height:1.6; }
-    .demo-status { min-height:1.4rem; color:#287348; font-size:.88rem; }
+    .presentation-demo{width:min(1120px,calc(100% - 2rem));margin:2rem auto}
+    .demo-note{padding:1rem 1.2rem;border-left:4px solid #d5a928;background:#fff;color:#35465e;line-height:1.55}
+    .demo-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(280px,.7fr);gap:1rem;margin-top:1.25rem}
+    .demo-card{padding:1.2rem;border:1px solid #d9e0e9;border-radius:14px;background:#fff;box-shadow:0 8px 26px #172b4d0b;min-width:0}
+    .demo-card h2{margin-top:0;font-size:1.1rem}
+    .demo-state{padding:1rem;border-radius:10px;background:#edf2f8;color:#172b4d;overflow-wrap:anywhere;min-height:110px}
+    .demo-actions,.demo-controls{display:flex;flex-wrap:wrap;gap:.55rem;margin-top:.8rem}
+    .demo-participant{display:flex;justify-content:space-between;align-items:center;gap:.6rem;padding:.7rem 0;border-bottom:1px solid #e5eaf0}
+    .demo-participant small{display:block;color:#64748b;margin-top:.2rem}
+    .demo-badge{border-radius:99px;padding:.25rem .55rem;background:#e8eef6;color:#29435f;font-size:.75rem}
+    .demo-log{max-height:190px;overflow:auto;padding-left:1.2rem;color:#52647a;font-size:.86rem;line-height:1.6}
+    .demo-status{min-height:1.4rem;color:#287348;font-size:.88rem}
+    .demo-setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:.8rem;align-items:end}
+    .demo-setup label{display:grid;gap:.3rem}
+    .demo-setup input{width:100%;padding:.65rem;border:1px solid #cbd5e1;border-radius:8px}
+    .demo-hidden{display:none!important}
     @media(max-width:760px){.demo-grid{grid-template-columns:1fr}}
   </style>
 </head>
@@ -29,41 +32,58 @@
     <a class="button button-secondary" href="./">Retour à l'application</a>
   </header>
   <main class="presentation-demo">
-    <p class="eyebrow">Banc d'essai interactif</p>
+    <p class="eyebrow">Banc d'essai multi-onglets</p>
     <h1>Présentation collaborative</h1>
-    <p class="lead">Testez le suivi volontaire, le transfert de main et la co-présentation. Les trois participants ci-dessous sont simulés dans cette démonstration locale.</p>
-    <p class="demo-note"><strong>Important :</strong> ce banc d'essai valide le moteur de session et l'expérience d'interface. Il ne connecte pas encore plusieurs appareils : le raccordement au transport WebRTC/Nostr et aux permissions de projet reste une étape de production distincte.</p>
-    <div class="demo-grid">
-      <section class="demo-card">
-        <h2>Interface présentée</h2>
-        <div id="shared-state" class="demo-state" aria-live="polite"></div>
-        <label class="form-field" style="max-width:320px;margin-top:1rem">Commander en tant que<select id="command-as"></select></label>
-        <div class="demo-controls">
-          <button class="button button-primary" data-nav="/chat" type="button">Ouvrir le chat</button>
-          <button class="button button-primary" data-nav="/documents" type="button">Ouvrir les documents</button>
-          <button class="button button-secondary" data-nav="/experiments" type="button">Ouvrir les expériences</button>
-        </div>
+    <p class="lead">Ouvrez cette page dans deux onglets du même navigateur. Chaque onglet est un participant indépendant ; les commandes passent réellement par BroadcastChannel.</p>
+    <p class="demo-note"><strong>Périmètre :</strong> ce banc d'essai valide la propagation entre onglets de même origine. Il ne valide pas encore le transport WebRTC entre appareils ni les autorisations d'un vrai projet. Aucune donnée de projet n'est partagée ici.</p>
+    <section class="demo-card" id="setup">
+      <h2>Rejoindre une session</h2>
+      <div class="demo-setup">
+        <label>Votre nom<input id="participant-name" maxlength="40" value="Alice"></label>
+        <label>Code de session<input id="session-code" maxlength="64" placeholder="Ex. demo-icar-2026"></label>
         <div class="demo-actions">
-          <button id="transfer" class="button button-secondary" type="button">Donner la main à Bob</button>
-          <button id="add-co" class="button button-secondary" type="button">Ajouter un co-présentateur</button>
-          <button id="end" class="button button-danger" type="button">Terminer</button>
+          <button id="create-session" class="button button-primary" type="button">Créer une session</button>
+          <button id="join-session" class="button button-secondary" type="button">Rejoindre la session</button>
         </div>
-        <p id="status" class="demo-status" role="status"></p>
-        <h2>Journal commun des commandes</h2>
-        <ol id="log" class="demo-log"></ol>
-      </section>
-      <section class="demo-card">
-        <h2>Participants</h2>
-        <div id="participants"></div>
-        <p class="eyebrow" style="margin-top:1.2rem">Règles testées</p>
-        <ul>
-          <li>Chaque suiveur choisit de suivre ou non.</li>
-          <li>Quitter restaure son interface personnelle.</li>
-          <li>Reprendre recharge l'état partagé courant.</li>
-          <li>Les commandes de tous les présentateurs suivent une séquence unique.</li>
-          <li>Le transfert conserve l'état et change l'époque d'autorité.</li>
-        </ul>
-      </section>
+      </div>
+      <p id="setup-status" class="demo-status" role="status"></p>
+    </section>
+    <div id="workspace" class="demo-hidden">
+      <p class="eyebrow" id="session-label"></p>
+      <div class="demo-grid">
+        <section class="demo-card">
+          <h2>Votre interface</h2>
+          <div id="local-state" class="demo-state" aria-live="polite"></div>
+          <p id="follow-status" class="demo-status" role="status"></p>
+          <div class="demo-controls" id="navigation-controls">
+            <button class="button button-primary" data-nav="/chat" type="button">Ouvrir le chat</button>
+            <button class="button button-primary" data-nav="/documents" type="button">Ouvrir les documents</button>
+            <button class="button button-secondary" data-nav="/experiments" type="button">Ouvrir les expériences</button>
+          </div>
+          <div class="demo-actions">
+            <button id="follow" class="button button-secondary" type="button">Suivre la présentation</button>
+            <button id="leave-follow" class="button button-secondary" type="button">Quitter le suivi</button>
+            <button id="handoff" class="button button-secondary" type="button">Proposer de donner la main</button>
+            <button id="accept-handoff" class="button button-primary demo-hidden" type="button">Accepter la main</button>
+            <button id="end" class="button button-danger" type="button">Terminer la session</button>
+          </div>
+          <p id="status" class="demo-status" role="status"></p>
+          <h2>Commandes reçues</h2>
+          <ol id="log" class="demo-log"></ol>
+        </section>
+        <section class="demo-card">
+          <h2>Participants de la session</h2>
+          <div id="participants"></div>
+          <p class="eyebrow" style="margin-top:1.2rem">Test réel entre onglets</p>
+          <ul>
+            <li>Les commandes sont émises depuis l'onglet du présentateur.</li>
+            <li>Les autres onglets ne changent que si leur utilisateur suit.</li>
+            <li>Quitter restaure la route personnelle de cet onglet.</li>
+            <li>Un co-présentateur pilote depuis son propre onglet.</li>
+            <li>Le transfert change le présentateur principal sans perdre l'état.</li>
+          </ul>
+        </section>
+      </div>
     </div>
   </main>
   <script type="module" src="./presentation-demo.bundle.js"></script>
