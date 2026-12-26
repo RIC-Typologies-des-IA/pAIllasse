@@ -109,6 +109,12 @@ RunDatasetMatchesProtocol ==
 RunStatusType ==
   \A r \in Runs : status[r] \in RunStates
 
+NoUnexpectedDeadlock ==
+  (\E r \in Runs : status[r] \notin Terminal) => ENABLED Next
+
+TerminalQuiescence ==
+  (\A r \in Runs : status[r] \in Terminal) => ~ENABLED Next
+
 ReplayIsWellFormed ==
   \A r \in Runs : replayOf[r] = {} \/ (replayOf[r] \in Runs /\ replayOf[r] # r)
 
