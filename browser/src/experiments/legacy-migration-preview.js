@@ -69,12 +69,7 @@ export function inspectLegacyExperimentState(value, { turnIds = [] } = {}) {
     const missingListedRuns = listedRunIds.filter(id => !runById.has(id));
     const unlistedRuns = linkedRuns.filter(run => !listedRunIds.includes(run.id)).map(run => run.id);
     const parentId = branch.parentBranchId && branch.parentBranchId !== "main" ? branch.parentBranchId : null;
-    const secretFields = secretPaths({
-      configurationSnapshot: branch.configurationSnapshot,
-      workspaceSnapshot: branch.workspaceSnapshot,
-      projectSnapshot: branch.projectSnapshot,
-      contextTurns: branch.contextTurns
-    });
+    const secretFields = secretPaths(branch);
     if (parentId && !branchById.has(parentId)) {
       issues.push({ code: "missing-parent-branch", severity: "warning", id: branch.id, parentBranchId: parentId, message: "La branche parente n'est pas présente dans l'agrégat." });
     }
@@ -103,13 +98,7 @@ export function inspectLegacyExperimentState(value, { turnIds = [] } = {}) {
   });
 
   const runsReport = runs.filter(item => item && typeof item === "object").map(run => {
-    const secretFields = secretPaths({
-      trace: run.trace,
-      workflowTrace: run.workflowTrace,
-      parameters: run.parameters,
-      scoring: run.scoring,
-      scores: run.scores
-    });
+    const secretFields = secretPaths(run);
     if (secretFields.length) {
       issues.push({ code: "secret-bearing-run", severity: "blocking", id: run.id || null, paths: secretFields, message: "Des champs ressemblant à des secrets sont présents dans les données d'exécution." });
     }
