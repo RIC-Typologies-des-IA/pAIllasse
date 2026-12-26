@@ -119,12 +119,32 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   const configurationList = node("div", "experiment-list");
   configurationPanel.append(configurationHeading, configurationForm, configurationList);
 
-  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel, configurationPanel);
+  const protocolPanel = node("section", "experiment-panel");
+  const protocolHeading = node("h2", "", "Protocoles et planification");
+  const protocolForm = node("form", "experiment-form");
+  const protocolName = node("input", "chat-input");
+  protocolName.type = "text";
+  protocolName.required = true;
+  protocolName.maxLength = 120;
+  protocolName.placeholder = "Nom du protocole";
+  protocolName.setAttribute("aria-label", "Nom du protocole");
+  const protocolDataset = node("select", "chat-profile-select");
+  protocolDataset.setAttribute("aria-label", "Révision du Dataset pour le protocole");
+  const protocolConfigurations = node("div", "experiment-list");
+  const protocolCreate = node("button", "button button-primary", "Créer un protocole");
+  protocolCreate.type = "submit";
+  protocolForm.append(protocolName, protocolDataset, protocolConfigurations, protocolCreate);
+  const protocolList = node("div", "experiment-list");
+  const runHeading = node("h3", "", "Runs planifiés");
+  const runList = node("div", "experiment-list");
+  protocolPanel.append(protocolHeading, protocolForm, protocolList, runHeading, runList);
+
+  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel, configurationPanel, protocolPanel);
 
   async function run(operation) {
     if (busy) return;
     busy = true;
-    for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate, configurationName, configurationPayload, configurationCreate]) control.disabled = true;
+    for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate, configurationName, configurationPayload, configurationCreate, protocolName, protocolDataset, protocolCreate]) control.disabled = true;
     try {
       await operation();
     } catch (error) {
@@ -132,7 +152,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       status.dataset.kind = "error";
     } finally {
       busy = false;
-      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, configurationName, configurationPayload, configurationCreate]) control.disabled = false;
+      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, configurationName, configurationPayload, configurationCreate, protocolName, protocolDataset, protocolCreate]) control.disabled = false;
       sessionCreate.disabled = !selectedExperienceId;
     }
   }
@@ -152,6 +172,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     experiencePanel.hidden = !enabled;
     sessionPanel.hidden = !enabled;
     configurationPanel.hidden = !enabled;
+    protocolPanel.hidden = !enabled;
   }
 
   async function refreshProject() {
@@ -160,6 +181,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     renderExperiences();
     renderSessions();
     renderConfigurations();
+    renderProtocols();
+    renderRuns();
   }
 
   function renderExperiences() {
@@ -184,12 +207,105 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
         renderExperiences();
         renderSessions();
         renderConfigurations();
+        renderProtocols();
+        renderRuns();
       }, experience.id === selectedExperienceId ? "button button-primary button-small" : "button button-secondary button-small");
       row.append(copy, choose);
       experienceList.append(row);
     }
     const selected = formalState.experiences.find(item => item.id === selectedExperienceId);
     selectedExperienceLabel.textContent = selected ? "Expérience : " + (selected.title || selected.id) : "Sélectionnez une expérience.";
+  }
+
+  function renderProtocols() {
+    protocolDataset.replaceChildren();
+    protocolConfigurations.replaceChildren();
+    if (!selectedExperienceId) return;
+    const datasets = formalState.datasetRevisions.filter(revision => {
+      const dataset = formalState.datasets.find(item => item.id === revision.datasetId);
+      return Boolean(dataset);
+    });
+    if (!datasets.length) {
+      const option = node("option", "", "Aucun Dataset disponible");
+      option.value = "";
+      protocolDataset.append(option);
+      protocolDataset.disabled = true;
+    } else {
+      protocolDataset.disabled = false;
+      for (const revision of datasets) {
+        const dataset = formalState.datasets.find(item => item.id === revision.datasetId);
+        const option = node("option", "", (dataset.name || dataset.id) + " · " + revision.id);
+        option.value = revision.id;
+        protocolDataset.append(option);
+      }
+    }
+    const revisions = formalState.configurationRevisions.filter(revision => {
+      const configuration = formalState.configurations.find(item => item.id === revision.configurationId);
+      return configuration?.experienceId === selectedExperienceId;
+    });
+    if (!revisions.length) {
+      protocolConfigurations.append(node("p", "experiment-empty", "Créez au moins une configuration avant le protocole."));
+    } else {
+      protocolConfigurations.append(node("p", "chat-status", "Sélectionnez les variantes à comparer sur le même Dataset."));
+      for (const revision of revisions) {
+        const configuration = formalState.configurations.find(item => item.id === revision.configurationId);
+        const label = node("label", "experiment-choice");
+        const checkbox = node("input");
+        checkbox.type = "checkbox";
+        checkbox.value = revision.id;
+        checkbox.checked = true;
+        label.append(checkbox, node("span", "", (configuration.name || configuration.id) + " · " + revision.id));
+        protocolConfigurations.append(label);
+      }
+    }
+    protocolCreate.disabled = !datasets.length || !revisions.length;
+    protocolList.replaceChildren();
+    const protocols = formalState.protocols.filter(item => item.experienceId === selectedExperienceId);
+    if (!protocols.length) protocolList.append(node("p", "experiment-empty", "Aucun protocole pour cette expérience."));
+    for (const protocol of protocols) {
+      const revisionsForProtocol = formalState.protocolRevisions.filter(item => item.protocolId === protocol.id);
+      for (const revision of revisionsForProtocol) {
+        const row = node("div", "experiment-row");
+        const copy = node("div", "experiment-row-copy");
+        copy.append(node("strong", "", protocol.name || "Protocole sans nom"));
+        copy.append(node("small", "", revision.id + " · " + revision.configurationRevisionIds.length + " variante(s) · Dataset " + revision.datasetRevisionId));
+        row.append(copy, action("Planifier un batch · " + revision.id, async () => {
+          await run(async () => {
+            const batchId = localId();
+            await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+              type: "PLAN_PROTOCOL_RUNS", batchId, protocolRevisionId: revision.id,
+              runs: revision.configurationRevisionIds.map(configurationRevisionId => ({
+                runId: localId(), configurationRevisionId
+              }))
+            });
+            await refreshProject();
+            status.textContent = "Batch planifié : un Run par variante, sur le Dataset épinglé.";
+            status.dataset.kind = "success";
+          });
+        }, "button button-primary button-small"));
+        protocolList.append(row);
+      }
+    }
+  }
+
+  function renderRuns() {
+    runList.replaceChildren();
+    const runs = formalState.runs.slice().sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (!runs.length) {
+      runList.append(node("p", "experiment-empty", "Aucun Run planifié."));
+      return;
+    }
+    for (const run of runs) {
+      const protocol = formalState.protocolRevisions.find(item => item.id === run.protocolRevisionId);
+      const configuration = formalState.configurationRevisions.find(item => item.id === run.configurationRevisionId);
+      const row = node("div", "experiment-row");
+      const copy = node("div", "experiment-row-copy");
+      copy.append(node("strong", "", "Run " + run.status));
+      copy.append(node("small", "", run.id + " · configuration " + run.configurationRevisionId + " · Dataset " + run.datasetRevisionId));
+      if (run.batchId) copy.append(node("small", "", "Batch " + run.batchId + " · protocole " + (protocol?.id || run.protocolRevisionId)));
+      row.append(copy);
+      runList.append(row);
+    }
   }
 
   function renderConfigurations() {
@@ -352,6 +468,26 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     });
   });
 
+  protocolForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!selectedExperienceId || !protocolDataset.value) return;
+    const name = protocolName.value.trim();
+    const configurationRevisionIds = [...protocolConfigurations.querySelectorAll('input[type="checkbox"]:checked')].map(input => input.value);
+    if (!name || !configurationRevisionIds.length) return;
+    await run(async () => {
+      const protocolId = localId();
+      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+        type: "CREATE_PROTOCOL", experienceId: selectedExperienceId, protocolId,
+        revisionId: protocolId + ":r1", name, configurationRevisionIds,
+        datasetRevisionId: protocolDataset.value
+      });
+      protocolName.value = "";
+      await refreshProject();
+      status.textContent = "Protocole créé : ses références de configuration et de Dataset sont figées.";
+      status.dataset.kind = "success";
+    });
+  });
+
   projectSelect.addEventListener("change", async () => {
     selectedProjectId = projectSelect.value || null;
     selectedExperienceId = null;
@@ -403,5 +539,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   renderProjects();
   renderSessions();
   renderConfigurations();
+  renderProtocols();
+  renderRuns();
   root.replaceChildren(topbar, main);
 }

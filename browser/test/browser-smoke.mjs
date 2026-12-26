@@ -181,6 +181,14 @@ try {
   await page.getByText("Session clôturée", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Créer un Dataset depuis cette session" }).click();
   await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du protocole").fill("Protocole smoke");
+  await page.getByRole("button", { name: "Créer un protocole" }).click();
+  await page.getByText("Protocole smoke", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Planifier un batch/ }).click();
+  await page.getByText("Run planifié", { exact: true }).first().waitFor();
+  if (await page.getByText("Run planifié", { exact: true }).count() !== 2) {
+    throw new Error("Le protocole doit planifier un Run par révision de configuration.");
+  }
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Expériences", exact: true }).click();
   await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });

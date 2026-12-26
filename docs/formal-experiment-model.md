@@ -93,7 +93,7 @@ Une WorkSession active accepte des éléments par la transition `APPEND_WORK_SES
 
 Après clôture, `CREATE_DATASET_FROM_WORK_SESSION` fige tous les éléments ou une sélection explicite dans une nouvelle révision de Dataset. Les payloads sont copiés, les identifiants et la date de capture sont conservés, et la révision garde le lien vers la WorkSession source. Les règles de compatibilité JSON et de rejet des secrets s'appliquent avant persistance.
 
-L'interface Expérimentations permet de capturer un objet JSON dans une session active, de la clôturer puis de créer le Dataset correspondant. Cette première interface est volontairement explicite : elle ne collecte pas automatiquement les conversations ou les documents existants.
+L'interface Expérimentations permet de capturer un objet JSON dans une session active, de la clôturer puis de créer le Dataset correspondant. Elle permet aussi de créer des configurations versionnées et des variantes sœurs, en conservant le contexte produit épinglé à la création. Le constructeur de protocole lie explicitement une révision d'expérience, un Dataset et une sélection de révisions de configuration ; il planifie ensuite un batch atomique comprenant un Run par variante. Ces Runs restent planifiés : aucun appel fournisseur ni résultat fictif n'est produit à ce stade. Cette première interface est volontairement explicite : elle ne collecte pas automatiquement les conversations ou les documents existants.
 
 ## 9. Non-objectifs
 
