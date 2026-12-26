@@ -17,7 +17,7 @@ Le modèle est pur : une commande valide retourne un nouvel état ; une commande
 
 ## 2. Identité logique et révision
 
-Les objets logiques (`Configuration`, `Dataset`, `Protocol`) portent une identité durable. Une révision est un snapshot immuable, identifié indépendamment. Une modification ajoute une révision et déplace éventuellement un pointeur `headRevisionId`. Elle ne réécrit jamais une révision antérieure. Le pointeur de tête n'est qu'une commodité éditoriale ; les runs et protocoles référencent toujours des révisions explicites.
+Les objets logiques (`Configuration`, `Dataset`, `Protocol`) portent une identité durable. Une révision est un snapshot immuable, identifié indépendamment. Une modification ajoute une révision et déplace éventuellement un pointeur `headRevisionId`. Elle ne réécrit jamais une révision antérieure. Le pointeur de tête n'est qu'une commodité éditoriale ; les runs et protocoles référencent toujours des révisions explicites. Les empreintes calculées dans le noyau sont des fingerprints non cryptographiques pour comparer les snapshots : elles ne remplacent pas une empreinte SHA-256 calculée à la frontière d'archivage/export.
 
 Les variantes concurrentes sont des identités de configuration différentes. Elles ne se remplacent pas automatiquement.
 
@@ -40,7 +40,7 @@ Plusieurs replays peuvent être planifiés en parallèle, même s'ils partagent 
 
 ## 5. Invariants vérifiés par le moteur
 
-- unicité des identifiants de chaque collection ;
+- unicité des identifiants de chaque collection ;\n- absence de cycles dans les lignées de révisions et les dérivations de datasets ;
 - références valides et révisions rattachées à leur identité logique ;
 - protocole lié à des révisions existantes ;
 - run lié à des révisions existantes ;
