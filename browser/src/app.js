@@ -2,6 +2,7 @@ import { loadProductConfiguration } from "./product-config.js";
 import { initializeProductStorage } from "./storage/initialize.js";
 import { renderChatWorkspace } from "./ui/chat-workspace.js";
 import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
+import { renderExperimentsWorkspace } from "./ui/experiments-workspace.js";
 import { createPresentationWorkspaceControls } from "./collaboration/presentation-workspace.js";
 
 const root = document.querySelector("#app");
@@ -51,6 +52,7 @@ async function start() {
         currentWorkspace = await renderChatWorkspace({
           root, product, storageState,
           onOpenDocuments: () => navigateTo("/documents"),
+          onOpenExperiments: () => navigateTo("/experiments"),
           presentationControls: presentationControls.element
         });
         views.set("/chat", [...root.childNodes]);
@@ -74,8 +76,22 @@ async function start() {
       }
     };
 
+    const showExperiments = async () => {
+      try {
+        currentWorkspace = await renderExperimentsWorkspace({
+          root, product, storageState,
+          onBack: () => navigateTo("/chat")
+        });
+        views.set("/experiments", [...root.childNodes]);
+        handles.set("/experiments", currentWorkspace);
+      } catch (error) {
+        showError(error);
+      }
+    };
+
     async function navigateTo(route, { fromPresentation = false } = {}) {
-      if (route !== "/chat" && route !== "/documents") return false;
+      if (route !== "/chat" && route !== "/documents" && route !== "/experiments") return false;
+      if (route === "/experiments" && fromPresentation) return false;
       if (route === currentRoute) return true;
       if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
         return false;
@@ -88,12 +104,14 @@ async function start() {
         currentWorkspace = handles.get(route);
       } else if (route === "/documents") {
         await showDocuments();
+      } else if (route === "/experiments") {
+        await showExperiments();
       } else {
         await showChat();
       }
       currentRoute = route;
       attachPresentationControls();
-      if (!fromPresentation) presentationControls.publishNavigation(route);
+      if (!fromPresentation && route !== "/experiments") presentationControls.publishNavigation(route);
       return true;
     }
 

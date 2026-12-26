@@ -200,3 +200,50 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
   .presentation-status { text-align: left; }
   .presentation-actions { justify-content: flex-start; }
 }
+
+
+.experiments-workspace { flex: 1; padding: 1.5rem 0 3rem; }
+.experiment-panel {
+  margin: 1.2rem 0; padding: 1.25rem; border: 1px solid #d9e0e9;
+  border-radius: 14px; background: #fff; box-shadow: 0 8px 26px #172b4d0b;
+}
+.experiment-panel h2 { margin: 0 0 .8rem; color: #172b4d; font-size: 1.15rem; }
+.experiment-form { display: flex; align-items: center; gap: .65rem; margin-top: .8rem; }
+.experiment-form .chat-input {
+  flex: 1; min-width: 0; min-height: 42px; padding: .6rem .7rem;
+  border: 1px solid #d3dce8; border-radius: 8px; background: #fff;
+}
+.experiment-list { display: flex; flex-direction: column; gap: .55rem; margin-top: .9rem; }
+.experiment-row {
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem;
+  padding: .8rem; border: 1px solid #e1e7ef; border-radius: 9px; background: #f9fbfd;
+}
+.experiment-row-copy { min-width: 0; overflow-wrap: anywhere; }
+.experiment-row-copy small { display: block; margin-top: .25rem; color: #6b7b90; font-size: .76rem; }
+.experiment-comparison { margin: .9rem 0; padding: .8rem; border: 1px solid #dce4ee; border-radius: 10px; background: #fff; }
+.experiment-comparison summary { cursor: pointer; font-weight: 650; color: #263b55; }
+.experiment-comparison-table { display: block; width: 100%; margin-top: .75rem; overflow-x: auto; border-collapse: collapse; font-size: .82rem; }
+.experiment-comparison-table th, .experiment-comparison-table td { min-width: 9rem; max-width: 24rem; padding: .55rem; border: 1px solid #e1e7ef; text-align: left; vertical-align: top; white-space: pre-wrap; overflow-wrap: anywhere; }
+.experiment-comparison-table th { background: #f1f5f9; }
+.experiment-field { display: grid; gap: .3rem; font-size: .82rem; color: #53657b; }
+.experiment-error { color: #a52c35 !important; }
+
+.experiment-empty { margin: .5rem 0; color: #718096; font-size: .9rem; line-height: 1.5; }
+@media (max-width: 620px) {
+  .experiment-form { align-items: stretch; flex-direction: column; }
+  .experiment-form .button { width: 100%; }
+  .experiment-row { align-items: flex-start; }
+  .experiment-comparison { overflow: hidden; }
+}
+@media (prefers-color-scheme: dark) {
+  .experiments-workspace h1, .experiment-panel h2 { color: #f0f4fb; }
+  .experiment-panel { border-color: #35465e; background: #1b2a40; }
+  .experiment-form .chat-input, .experiment-panel select { border-color: #35465e; background: #111b2b; color: #e8edf5; }
+  .experiment-row { border-color: #35465e; background: #17253a; }
+  .experiment-row-copy small, .experiment-empty, .experiment-field { color: #aab8ca; }
+  .experiment-comparison { border-color: #35465e; background: #17253a; }
+  .experiment-comparison summary { color: #e8edf5; }
+  .experiment-comparison-table th, .experiment-comparison-table td { border-color: #35465e; }
+  .experiment-comparison-table th { background: #22344d; color: #e8edf5; }
+  .experiment-comparison-table td { color: #d3deeb; }
+}

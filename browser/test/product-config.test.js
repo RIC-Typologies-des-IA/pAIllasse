@@ -2,6 +2,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import {
+  createProductContext,
   loadProductConfiguration,
   resolveProductResourceUrl,
   validateProductConfiguration
@@ -201,4 +202,17 @@ test("uses a validated cached descriptor when the network is unavailable", async
     allowedOrigins: ["https://example.test"]
   });
   assert.equal(result.id, "org.ric.test-product");
+});
+
+test("creates a stable, non-secret product context for experiment snapshots", async () => {
+  const descriptor = validateProductConfiguration(product());
+  const first = await createProductContext(descriptor, { extensionVersions: { "org.example.evaluation": "1.0.0" } });
+  const second = await createProductContext({ ...descriptor, identity: { ...descriptor.identity } }, { extensionVersions: { "org.example.evaluation": "1.0.0" } });
+  assert.deepEqual(first, second);
+  assert.equal(first.productId, descriptor.id);
+  assert.equal(first.descriptorVersion, descriptor.version);
+  assert.match(first.descriptorFingerprint, /^sha256:[a-f0-9]{64}$/);
+  assert.deepEqual(first.extensionVersions, { "org.example.evaluation": "1.0.0" });
+  assert.equal("apiKey" in first, false);
+  await assert.rejects(() => createProductContext(descriptor, { extensionVersions: { apiKey: "not-a-version" } }), /Invalid extension identifier or semantic version/);
 });
