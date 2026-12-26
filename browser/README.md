@@ -50,6 +50,21 @@ Le module `src/inference/scoring.js` évalue un texte à partir du profil `scori
 
 Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
 
+## Présentation collaborative (banc d'essai)\n\nDepuis l'application, utiliser le bouton **Tester la présentation**, ou ouvrir directement `presentation-demo.html`. Le banc d'essai permet de tester les transitions du moteur : suivi volontaire, restauration de l'interface personnelle, transfert de la main, co-présentation et ordre commun des commandes. Il simule plusieurs participants dans une seule page ; il ne constitue pas encore une session réseau multi-appareils.
+
+Pour lancer le banc d'essai après clonage :
+
+```bash
+cd browser
+npm install
+npm run build
+python3 -m http.server 8000 --directory dist
+```
+
+Ouvrir ensuite `http://localhost:8000/presentation-demo.html`.\n\n## Présentation collaborative (banc d'essai)
+
+Depuis l'application, utiliser le bouton **Tester la présentation**, ou ouvrir directement `presentation-demo.html`. Le banc d'essai permet de tester les transitions du moteur : suivi volontaire, restauration de l'interface personnelle, transfert de la main, co-présentation et ordre commun des commandes. Il simule plusieurs participants dans une seule page ; il ne constitue pas encore une session réseau multi-appareils.
+
 ## Développement et déploiement
 
 Depuis `browser/` :
@@ -61,6 +76,6 @@ npm test
 npm run check
 ```
 
-Le build génère `app.bundle.js`, `collaboration.bundle.js` et le site statique dans `dist/`. Le workflow GitHub Actions construit et valide `dist/` avant publication. Pour le premier déploiement, un administrateur doit activer GitHub Pages dans **Settings → Pages** et choisir **GitHub Actions** comme source. Tant que ce réglage manque, la CI valide le build et signale que la publication est ignorée.
+Le build génère `app.bundle.js`, `collaboration.bundle.js`, `presentation-demo.bundle.js` et le site statique dans `dist/`. Le workflow GitHub Actions construit et valide `dist/` avant publication. Pour le premier déploiement, un administrateur doit activer GitHub Pages dans **Settings → Pages** et choisir **GitHub Actions** comme source. Tant que ce réglage manque, la CI valide le build et signale que la publication est ignorée.
 
 Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur localhost/loopback pour les services locaux.

@@ -6,6 +6,8 @@ const FILES = [
   "./styles.css",
   "./app.bundle.js",
   "./collaboration.bundle.js",
+  "./presentation-demo.html",
+  "./presentation-demo.bundle.js",
   "./src/product-config.js",
   "./src/storage/indexeddb.js",
   "./src/storage/legacy-icare-migration.js",

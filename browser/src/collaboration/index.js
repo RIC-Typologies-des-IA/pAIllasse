@@ -8,3 +8,5 @@ export { createWebRtcMesh } from "./webrtc-mesh.js";
 export { openSharedDocument, SHARED_UPDATE_TYPE, SHARED_UPDATE_VERSION } from "./shared-document.js";
 export { createLocalParticipantIdentity, loadLocalParticipantIdentity, createProjectIdentity, loadProjectIdentity, createSessionIdentityProof, verifySessionIdentityProof, canonicalJson, signCanonicalPayload, verifyCanonicalPayload, isValidPublicKeyJwk, publicKeysEqual } from "./identity-vault.js";
 export { issueAccessGrant, verifyAccessGrant, issueAccessRevocation, verifyAccessRevocation, saveAccessGrant, saveAccessRevocation, loadProjectAccessRecords, authorizeProjectPeer, createProjectAccessPolicy } from "./access-policy.js";
+
+export { createPresentationSession, createPresentationFollower } from "./presentation.js";

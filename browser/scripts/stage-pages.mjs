@@ -9,6 +9,7 @@ await mkdir(dist, { recursive: true });
 
 for (const name of [
   "index.html", "styles.css", "app.bundle.js", "collaboration.bundle.js",
+  "presentation-demo.html", "presentation-demo.bundle.js",
   "sw.js", "version.js", "manifest.webmanifest", "product.json",
   "product.schema.json", "ric-logo.png", "ric-logo.svg"
 ]) {
