@@ -2,6 +2,7 @@ import { loadProductConfiguration } from "./product-config.js";
 import { initializeProductStorage } from "./storage/initialize.js";
 import { renderChatWorkspace } from "./ui/chat-workspace.js";
 import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
+import { renderProjectsWorkspace } from "./ui/projects-workspace.js";
 
 const root = document.querySelector("#app");
 
@@ -28,10 +29,17 @@ async function start() {
     document.documentElement.lang = product.identity.locale;
     document.title = product.identity.title + " · " + (product.identity.subtitle || "Laboratoire IA du RIC");
     const storageState = await initializeProductStorage({ product });
+    const showProjects = async () => {
+      try {
+        await renderProjectsWorkspace({ root, product, storageState, onBack: showChat });
+      } catch (error) {
+        showError(error);
+      }
+    };
     const showChat = async (documentContext = null) => {
       try {
         await renderChatWorkspace({
-          root, product, storageState, onOpenDocuments: showDocuments, initialDocumentContext: documentContext
+          root, product, storageState, onOpenDocuments: showDocuments, onOpenProjects: showProjects, initialDocumentContext: documentContext
         });
       } catch (error) {
         showError(error);
