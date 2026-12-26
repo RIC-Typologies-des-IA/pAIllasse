@@ -180,7 +180,17 @@ try {
   await followerPage.locator("#local-state strong").getByText("/personnel", { exact: true }).waitFor();
   await followerPage.getByRole("button", { name: "Suivre la présentation" }).click();
   await followerPage.locator("#local-state strong").getByText("/experiments", { exact: true }).waitFor({ timeout: 5000 });
-  console.log("Presentation smoke passed: two independent tabs exchanged commands; follow, leave, local-state restore and resume were verified.");
+  await hostPage.getByRole("button", { name: "Inviter comme co-présentateur" }).click();
+  await followerPage.getByRole("button", { name: "Ouvrir le chat" }).click();
+  await hostPage.locator("#local-state strong").getByText("/chat", { exact: true }).waitFor({ timeout: 5000 });
+  await hostPage.getByRole("button", { name: "Proposer de donner la main" }).click();
+  await followerPage.getByRole("button", { name: "Accepter la main" }).click();
+  await hostPage.locator("#participants").getByText("Présentateur principal").waitFor({ timeout: 5000 });
+  await followerPage.getByRole("button", { name: "Ouvrir les documents" }).click();
+  await followerPage.locator("#local-state strong").getByText("/documents", { exact: true }).waitFor({ timeout: 5000 });
+  await hostPage.getByRole("button", { name: "Terminer la session" }).click();
+  await followerPage.getByText("Session terminée.", { exact: true }).waitFor({ timeout: 5000 });
+  console.log("Presentation smoke passed: two tabs, real command propagation, opt-out/restore/resume, co-presenter commands, handoff and session end.");
   await followerPage.close();
 
   console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
