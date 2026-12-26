@@ -162,6 +162,7 @@ export function createLegacyMigrationPanel({ database, productId, getProjectId, 
       commit.addEventListener("click", () => run(async () => {
         if (!globalThis.confirm("Confirmer l'import dans le modèle formel ? Les données historiques ne seront pas modifiées.")) return;
         const latestLegacy = await loadExperimentState(database, productId, context.projectId);
+        if (JSON.stringify(latestLegacy) !== JSON.stringify(context.legacyState)) throw new Error("La source historique a changé depuis l'inventaire ; relancez l'analyse.");
         const latestTurns = await listTurns(database, productId, context.projectId);
         if (fingerprintTurns(latestTurns) !== context.turnFingerprint) throw new Error("Les tours de conversation ont changé depuis l'inventaire ; relancez l'analyse.");
         const latestFormal = await loadFormalExperimentState(database, productId, context.projectId);
