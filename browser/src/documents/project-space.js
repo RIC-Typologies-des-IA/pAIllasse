@@ -291,13 +291,17 @@ export async function openLocalProjectRoom(database, productId, projectId, {
   if (!invite || invite.projectId !== projectId || !(invite.secret instanceof Uint8Array)) {
     throw new Error("Créez ou acceptez un lien d'invitation valide avant d'ouvrir la salle.");
   }
-  const signaling = await createNostrSignalingSession({
-    relays: invite.relays,
-    projectId,
-    inviteSecret: invite.secret,
-    onError
-  });
-  invite.secret.fill(0);
+  let signaling;
+  try {
+    signaling = await createNostrSignalingSession({
+      relays: invite.relays,
+      projectId,
+      inviteSecret: invite.secret,
+      onError
+    });
+  } finally {
+    invite.secret.fill(0);
+  }
   const identityProofProvider = context => createSessionIdentityProof({
     identity: participantIdentity,
     projectId,
