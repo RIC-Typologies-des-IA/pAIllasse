@@ -64,6 +64,7 @@ function addProvenance(state, { id, activity, used = [], generated = [], agentId
 
 export function validateFormalExperimentState(value) {
   const state = createFormalExperimentState(value);
+  assertNoSecretMaterial(state);
   for (const key of collections) uniqueById(state[key], key);
   const experiences = uniqueById(state.experiences, "experience");
   const experienceRevisions = uniqueById(state.experienceRevisions, "experience revision");
@@ -353,6 +354,7 @@ function execute(state, command) {
 
 export function applyExperimentCommand(current, command) {
   if (!command || typeof command !== "object") throw new TypeError("A command object is required.");
+  assertNoSecretMaterial(command, "$command");
   const state = createFormalExperimentState(current);
   const key = command.idempotencyKey || null;
   if (key) {
