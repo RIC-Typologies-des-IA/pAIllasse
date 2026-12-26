@@ -38,6 +38,20 @@ jobs:
       - name: Run unit tests
         working-directory: browser
         run: npm test
+      - name: Install pinned TLA+ tools
+        run: |
+          curl --fail --location --retry 3 https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar --output /tmp/tla2tools.jar
+          echo "9b36e67cd0e1200c7c9cb7cb33ee3b23ace9df55d15e90a9a939f04a5a771ea1  /tmp/tla2tools.jar" | sha256sum --check
+      - name: Parse TLA+ specification
+        run: java -cp /tmp/tla2tools.jar tla2sany.SANY specs/ExperimentLifecycle.tla
+      - name: Model-check experiment lifecycle
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config specs/ExperimentLifecycle.cfg specs/ExperimentLifecycle.tla
+      - name: Parse revision lifecycle TLA+ specification
+        run: java -cp /tmp/tla2tools.jar tla2sany.SANY specs/ExperimentRevisionLifecycle.tla
+      - name: Model-check configuration and dataset revisions
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config specs/ExperimentRevisionLifecycle.cfg specs/ExperimentRevisionLifecycle.tla
+      - name: Enforce experiment and product ownership boundaries
+        run: node browser/scripts/check-experiment-boundaries.mjs
       - name: Enforce product-independent inference core
         run: "! grep -R -n ICARE browser/src/inference"
       - name: Enforce product-independent experiment and workflow engines

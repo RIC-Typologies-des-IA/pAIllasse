@@ -1,6 +1,6 @@
 # Frontières entre pAIllasse et les produits
 
-Statut : architecture de référence validée pour la première extraction. Les contrats décrits ici guident les développements. Ils ne signifient pas que les capacités sont déjà implémentées dans pAIllasse.
+Statut : architecture de référence pour la séparation fonctionnelle. Les contrats décrits ici guident les développements. Ils ne signifient pas que toutes les capacités sont déjà implémentées dans pAIllasse. La distinction détaillée entre descripteur produit, configuration expérimentale et environnement effectif est précisée dans [la décision de propriété des responsabilités](architecture/product-core-boundary.md).
 
 ## Objectif
 
@@ -41,7 +41,7 @@ Les identifiants de critères de scoring sont fournis par le produit. Le moteur 
 
 La configuration déclare l'identité éditoriale du produit, les ressources documentaires, les profils d'inférence, les workflows, les critères de scoring et les capacités activées.
 
-Une configuration ne peut pas injecter du JavaScript arbitraire. Elle sélectionne des capacités enregistrées dans le socle ou des extensions explicitement autorisées et versionnées.
+Le descripteur de produit ne doit pas être confondu avec une configuration expérimentale. Le premier déclare l'identité, les ressources et les capacités du produit ; la seconde définit une condition méthodologique versionnée dans une expérience. Le Run enregistre enfin l'environnement réellement exécuté. Une configuration ne peut pas injecter du JavaScript arbitraire. Elle sélectionne des capacités enregistrées dans le socle ou des extensions explicitement autorisées et versionnées.
 
 ### 3. La collaboration est indépendante du domaine
 
