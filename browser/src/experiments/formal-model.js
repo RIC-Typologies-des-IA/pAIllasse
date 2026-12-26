@@ -7,7 +7,7 @@
  */
 
 const clone = value => structuredClone(value ?? null);
-const collections = ["experiences", "configurations", "configurationRevisions", "datasets", "datasetRevisions", "protocols", "protocolRevisions", "runs", "evaluations", "provenance", "idempotency"];
+const collections = ["experiences", "experienceRevisions", "configurations", "configurationRevisions", "datasets", "datasetRevisions", "protocols", "protocolRevisions", "workSessions", "runs", "evaluations", "provenance", "idempotency"];
 
 export function createFormalExperimentState(value = {}) {
   const state = { schemaVersion: 1 };
@@ -55,6 +55,8 @@ export function validateFormalExperimentState(value) {
   const state = createFormalExperimentState(value);
   for (const key of collections) uniqueById(state[key], key);
   const experiences = uniqueById(state.experiences, "experience");
+  const experienceRevisions = uniqueById(state.experienceRevisions, "experience revision");
+  const workSessions = uniqueById(state.workSessions, "work session");
   const configurations = uniqueById(state.configurations, "configuration");
   const configurationRevisions = uniqueById(state.configurationRevisions, "configuration revision");
   const datasets = uniqueById(state.datasets, "dataset");
@@ -63,6 +65,22 @@ export function validateFormalExperimentState(value) {
   const protocolRevisions = uniqueById(state.protocolRevisions, "protocol revision");
   const runs = uniqueById(state.runs, "run");
 
+  for (const experience of state.experiences) {
+    if (experience.headRevisionId) revisionFor(state, "experienceRevisions", experience.headRevisionId, experience.id, "experienceId", "Experience");
+  }
+  for (const revision of state.experienceRevisions) {
+    if (!experiences.has(revision.experienceId)) throw new Error("Orphan experience revision.");
+  }
+  for (const session of state.workSessions) {
+    if (!experiences.has(session.experienceId)) throw new Error("Work session references an unknown experience.");
+    if (!["active", "closed"].includes(session.status)) throw new Error("Invalid work session status.");
+    if (session.configurationRevisionId) {
+      const configRevision = find(state.configurationRevisions, session.configurationRevisionId, "Configuration revision");
+      if (find(state.configurations, configRevision.configurationId, "Configuration").experienceId !== session.experienceId) {
+        throw new Error("Work session configuration belongs to another experience.");
+      }
+    }
+  }
   for (const config of state.configurations) {
     if (!experiences.has(config.experienceId)) throw new Error("Configuration references an unknown experience.");
     if (config.headRevisionId) revisionFor(state, "configurationRevisions", config.headRevisionId, config.id, "configurationId", "Configuration");
@@ -76,6 +94,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.datasetRevisions) {
     if (!datasets.has(revision.datasetId)) throw new Error("Orphan dataset revision.");
+    if (revision.sourceWorkSessionId) { const session = find(state.workSessions, revision.sourceWorkSessionId, "Source work session"); if (session.status !== "closed") throw new Error("A dataset can only be frozen from a closed work session."); }
     if (revision.parentRevisionId) revisionFor(state, "datasetRevisions", revision.parentRevisionId, revision.datasetId, "datasetId", "Parent dataset");
     for (const sourceId of revision.derivedFromRevisionIds || []) {
       if (!datasetRevisions.has(sourceId)) throw new Error("Dataset derivation references an unknown revision.");
@@ -88,6 +107,9 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.protocolRevisions) {
     if (!protocols.has(revision.protocolId)) throw new Error("Orphan protocol revision.");
+    const protocolOwner = find(state.protocols, revision.protocolId, "Protocol");
+    const experienceRevision = find(state.experienceRevisions, revision.experienceRevisionId, "Experience revision");
+    if (experienceRevision.experienceId !== protocolOwner.experienceId) throw new Error("Protocol experience revision belongs to another experience.");
     revisionFor(state, "datasetRevisions", revision.datasetRevisionId, state.datasetRevisions.find(x => x.id === revision.datasetRevisionId)?.datasetId, "datasetId", "Dataset");
     for (const id of revision.configurationRevisionIds || []) {
       const configRevision = find(state.configurationRevisions, id, "Configuration revision");
@@ -139,10 +161,22 @@ function execute(state, command) {
   const agentId = command.agentId || null;
   switch (command.type) {
     case "CREATE_EXPERIENCE": {
-      const item = { id: command.experienceId, title: command.title || "", createdAt: now };
+      const item = { id: command.experienceId, title: command.title || "", headRevisionId: null, createdAt: now };
       appendUnique(state.experiences, item, "experience");
-      addProvenance(state, { id: command.provenanceId || command.experienceId + ":created", activity: "create-experience", generated: [item.id], agentId, at: now });
+      const revision = { id: command.revisionId || command.experienceId + "-r1", experienceId: item.id, content: clone(command.content || { title: item.title }), contentHash: hashContent(command.content || { title: item.title }), createdAt: now, createdBy: agentId };
+      appendUnique(state.experienceRevisions, revision, "experience revision");
+      item.headRevisionId = revision.id;
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "create-experience", generated: [item.id, revision.id], agentId, at: now });
       return item;
+    }
+    case "REVISE_EXPERIENCE": {
+      const experience = find(state.experiences, command.experienceId, "Experience");
+      const revision = { id: command.revisionId, experienceId: experience.id, parentRevisionId: command.parentRevisionId ?? experience.headRevisionId, content: clone(command.content), contentHash: hashContent(command.content), createdAt: now, createdBy: agentId };
+      if (revision.parentRevisionId) revisionFor(state, "experienceRevisions", revision.parentRevisionId, experience.id, "experienceId", "Parent experience");
+      appendUnique(state.experienceRevisions, revision, "experience revision");
+      experience.headRevisionId = revision.id;
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-experience", used: revision.parentRevisionId ? [revision.parentRevisionId] : [], generated: [revision.id], agentId, at: now });
+      return revision;
     }
     case "CREATE_CONFIGURATION": {
       find(state.experiences, command.experienceId, "Experience");
@@ -168,7 +202,9 @@ function execute(state, command) {
       const dataset = find(state.datasets, command.datasetId, "Dataset");
       const parents = [...(command.derivedFromRevisionIds || [])];
       for (const id of parents) find(state.datasetRevisions, id, "Source dataset revision");
-      const revision = { id: command.revisionId, datasetId: dataset.id, parentRevisionId: command.parentRevisionId ?? dataset.headRevisionId, derivedFromRevisionIds: parents, items: clone(command.items ?? []), contentHash: hashContent(command.items ?? []), createdAt: now, createdBy: agentId };
+      const sourceWorkSessionId = command.sourceWorkSessionId || null;
+      if (sourceWorkSessionId && find(state.workSessions, sourceWorkSessionId, "Source work session").status !== "closed") throw new Error("Close the work session before freezing it as a dataset.");
+      const revision = { id: command.revisionId, datasetId: dataset.id, parentRevisionId: command.parentRevisionId ?? dataset.headRevisionId, derivedFromRevisionIds: parents, sourceWorkSessionId, items: clone(command.items ?? []), contentHash: hashContent(command.items ?? []), createdAt: now, createdBy: agentId };
       if (revision.parentRevisionId) revisionFor(state, "datasetRevisions", revision.parentRevisionId, dataset.id, "datasetId", "Parent dataset");
       appendUnique(state.datasetRevisions, revision, "dataset revision");
       dataset.headRevisionId = revision.id;
@@ -179,7 +215,7 @@ function execute(state, command) {
       find(state.experiences, command.experienceId, "Experience");
       const protocol = { id: command.protocolId, experienceId: command.experienceId, name: command.name || "", headRevisionId: null, createdAt: now };
       appendUnique(state.protocols, protocol, "protocol");
-      return execute(state, { ...command, type: "REVISE_PROTOCOL", revisionId: command.revisionId, at: now, agentId });
+      return execute(state, { ...command, type: "REVISE_PROTOCOL", revisionId: command.revisionId, experienceRevisionId: command.experienceRevisionId || find(state.experiences, command.experienceId, "Experience").headRevisionId, at: now, agentId });
     }
     case "REVISE_PROTOCOL": {
       const protocol = find(state.protocols, command.protocolId, "Protocol");
@@ -187,12 +223,32 @@ function execute(state, command) {
       const configurationRevisionIds = [...new Set(command.configurationRevisionIds || [])];
       if (!configurationRevisionIds.length) throw new Error("A protocol must reference at least one configuration revision.");
       for (const id of configurationRevisionIds) find(state.configurationRevisions, id, "Configuration revision");
-      const revision = { id: command.revisionId, protocolId: protocol.id, parentRevisionId: command.parentRevisionId ?? protocol.headRevisionId, configurationRevisionIds, datasetRevisionId: command.datasetRevisionId, conditions: clone(command.conditions || {}), createdAt: now, createdBy: agentId };
+      const experienceRevisionId = command.experienceRevisionId || find(state.experiences, protocol.experienceId, "Experience").headRevisionId;
+      if (find(state.experienceRevisions, experienceRevisionId, "Experience revision").experienceId !== protocol.experienceId) throw new Error("Protocol experience revision belongs to another experience.");
+      const revision = { id: command.revisionId, protocolId: protocol.id, experienceRevisionId, parentRevisionId: command.parentRevisionId ?? protocol.headRevisionId, configurationRevisionIds, datasetRevisionId: command.datasetRevisionId, conditions: clone(command.conditions || {}), createdAt: now, createdBy: agentId };
       if (revision.parentRevisionId) revisionFor(state, "protocolRevisions", revision.parentRevisionId, protocol.id, "protocolId", "Parent protocol");
       appendUnique(state.protocolRevisions, revision, "protocol revision");
       protocol.headRevisionId = revision.id;
-      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-protocol", used: [...configurationRevisionIds, revision.datasetRevisionId], generated: [revision.id], agentId, at: now });
+      addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "revise-protocol", used: [revision.experienceRevisionId, ...configurationRevisionIds, revision.datasetRevisionId], generated: [revision.id], agentId, at: now });
       return revision;
+    }
+    case "CREATE_WORK_SESSION": {
+      const experience = find(state.experiences, command.experienceId, "Experience");
+      const session = { id: command.workSessionId, experienceId: experience.id, configurationRevisionId: command.configurationRevisionId || null, status: "active", startedAt: now, endedAt: null, metadata: clone(command.metadata || {}) };
+      if (session.configurationRevisionId) {
+        const revision = find(state.configurationRevisions, session.configurationRevisionId, "Configuration revision");
+        if (find(state.configurations, revision.configurationId, "Configuration").experienceId !== experience.id) throw new Error("Work session configuration belongs to another experience.");
+      }
+      appendUnique(state.workSessions, session, "work session");
+      addProvenance(state, { id: command.provenanceId || session.id + ":created", activity: "create-work-session", used: session.configurationRevisionId ? [session.configurationRevisionId] : [experience.headRevisionId], generated: [session.id], agentId, at: now });
+      return session;
+    }
+    case "CLOSE_WORK_SESSION": {
+      const session = find(state.workSessions, command.workSessionId, "Work session");
+      if (session.status !== "active") throw new Error("Only an active work session can be closed.");
+      session.status = "closed"; session.endedAt = now;
+      addProvenance(state, { id: command.provenanceId || session.id + ":closed", activity: "close-work-session", used: [session.id], generated: [], agentId, at: now });
+      return session;
     }
     case "PLAN_RUN": {
       const protocol = find(state.protocolRevisions, command.protocolRevisionId, "Protocol revision");
