@@ -50,20 +50,13 @@ Le module `src/inference/scoring.js` évalue un texte à partir du profil `scori
 
 Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
 
-## Présentation collaborative (banc d'essai)\n\nDepuis l'application, utiliser le bouton **Tester la présentation**, ou ouvrir directement `presentation-demo.html`. Le banc d'essai permet de tester les transitions du moteur : suivi volontaire, restauration de l'interface personnelle, transfert de la main, co-présentation et ordre commun des commandes. Il simule plusieurs participants dans une seule page ; il ne constitue pas encore une session réseau multi-appareils.
+## Présentation collaborative (banc d'essai)
 
-Pour lancer le banc d'essai après clonage :
+Depuis l'application, utiliser le bouton **Tester la présentation**, ou ouvrir directement `presentation-demo.html`. Le banc d'essai utilise désormais `BroadcastChannel` : chaque onglet est un participant indépendant, et les commandes de navigation du présentateur sont réellement propagées aux onglets qui ont choisi de suivre. Le suiveur peut quitter puis reprendre le suivi ; sa route personnelle est restaurée. Les participants peuvent être promus co-présentateurs et le transfert de main conserve l'état courant.
 
-```bash
-cd browser
-npm install
-npm run build
-python3 -m http.server 8000 --directory dist
-```
+Pour tester : ouvrir la page dans un premier onglet, créer une session avec un code, puis ouvrir la même page dans un second onglet avec ce code et rejoindre la session. Cliquer sur **Suivre la présentation** dans le second onglet, puis naviguer depuis le premier : la route doit changer dans le second. Le banc d'essai vérifie également le retour à l'interface personnelle et la reprise au dernier état partagé.
 
-Ouvrir ensuite `http://localhost:8000/presentation-demo.html`.\n\n## Présentation collaborative (banc d'essai)
-
-Depuis l'application, utiliser le bouton **Tester la présentation**, ou ouvrir directement `presentation-demo.html`. Le banc d'essai permet de tester les transitions du moteur : suivi volontaire, restauration de l'interface personnelle, transfert de la main, co-présentation et ordre commun des commandes. Il simule plusieurs participants dans une seule page ; il ne constitue pas encore une session réseau multi-appareils.
+**Limite importante :** ce transport est inter-onglets et limité à la même origine/navigateur. Il ne constitue pas encore le transport WebRTC entre appareils, ni une validation des grants signés d'un projet réel. Il ne transmet aucune donnée de document ou de projet.
 
 ## Développement et déploiement
 
