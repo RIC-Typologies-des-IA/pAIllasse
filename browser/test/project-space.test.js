@@ -1,0 +1,97 @@
+import "fake-indexeddb/auto";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { openPaillasseDatabase, getProject } from "../src/storage/indexeddb.js";
+import { createLocalParticipantIdentity } from "../src/collaboration/identity-vault.js";
+import {
+  createLocalProject, createProjectSharePackage, acceptProjectSharePackage,
+  listLocalProjects
+} from "../src/documents/project-space.js";
+
+if (!globalThis.crypto) globalThis.crypto = webcrypto;
+
+async function withDatabases(run) {
+  const productId = "org.ric.project-space-test";
+  const names = [crypto.randomUUID(), crypto.randomUUID()].map(id => "project-space-" + id);
+  const databases = await Promise.all(names.map(name => openPaillasseDatabase({ name })));
+  try { await run(databases, productId); }
+  finally {
+    for (let index = 0; index < databases.length; index++) {
+      databases[index].close();
+      await new Promise((resolve, reject) => {
+        const request = indexedDB.deleteDatabase(names[index]);
+        request.onsuccess = resolve;
+        request.onerror = () => reject(request.error);
+      });
+    }
+  }
+}
+
+test("creates a local project and issues a signed, identity-bound invitation package", async () => {
+  await withDatabases(async ([ownerDb, guestDb], productId) => {
+    const guestIdentity = await createLocalParticipantIdentity(guestDb, productId);
+    const project = await createLocalProject(ownerDb, productId, {
+      title: "Atelier collaboratif",
+      description: "Document de travail partagé.",
+      relays: ["wss://relay.example", "wss://relay-two.example"]
+    });
+    assert.equal(project.localRoleId, "owner");
+    assert.equal(project.documentInitialized, false);
+    const shared = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: guestIdentity.publicKey,
+      baseUrl: "https://lab.example/paillasse/",
+      roleId: "editor"
+    });
+    const parsed = JSON.parse(shared.packageText);
+    assert.equal(parsed.accessGrant.grantId, shared.grant.grantId);
+    assert.match(parsed.invitationUrl, /^https:\/\/lab\.example/);
+    assert.equal(shared.grant.roleId, "editor");
+    assert.ok(shared.grant.signature);
+    assert.equal(shared.invitation.projectId, project.id);
+    assert.equal(shared.invitation.secret.byteLength, 32);
+  });
+});
+
+test("accepts only a valid grant addressed to the local identity and never stores bearer invitation secrets", async () => {
+  await withDatabases(async ([ownerDb, guestDb], productId) => {
+    const guestIdentity = await createLocalParticipantIdentity(guestDb, productId);
+    const project = await createLocalProject(ownerDb, productId, {
+      title: "Projet privé", relays: ["wss://relay.example"]
+    });
+    const share = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: guestIdentity.publicKey,
+      baseUrl: "https://lab.example/"
+    });
+    const accepted = await acceptProjectSharePackage(guestDb, productId, share.packageText);
+    assert.equal(accepted.project.id, project.id);
+    assert.equal(accepted.project.localRoleId, "editor");
+    assert.deepEqual(accepted.invitation.secret, share.invitation.secret);
+    const stored = await getProject(guestDb, productId, project.id);
+    assert.equal(Object.hasOwn(stored, "invitationSecret"), false);
+    assert.equal(Object.hasOwn(stored, "secret"), false);
+    assert.equal(stored.accessGrant.grantId, share.grant.grantId);
+    assert.equal((await listLocalProjects(guestDb, productId)).length, 1);
+    accepted.invitation.secret.fill(0);
+  });
+});
+
+test("rejects grants for another identity, altered grants and project identity collisions", async () => {
+  await withDatabases(async ([ownerDb, guestDb], productId) => {
+    const intended = await createLocalParticipantIdentity(guestDb, productId);
+    const project = await createLocalProject(ownerDb, productId, {
+      title: "Projet sécurisé", relays: ["wss://relay.example"]
+    });
+    const share = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: intended.publicKey, baseUrl: "https://lab.example/"
+    });
+    const altered = { ...share.grant, permissions: ["read", "write", "manage_members"] };
+    const alteredPackage = JSON.stringify({ invitationUrl: share.url, accessGrant: altered });
+    await assert.rejects(() => acceptProjectSharePackage(guestDb, productId, alteredPackage), /grant d'accès est invalide/);
+    const otherDb = await openPaillasseDatabase({ name: "project-space-other-" + crypto.randomUUID() });
+    try {
+      await createLocalParticipantIdentity(otherDb, productId);
+      await assert.rejects(() => acceptProjectSharePackage(otherDb, productId, share.packageText), /autre identité participante/);
+    } finally { otherDb.close(); }
+  });
+});
