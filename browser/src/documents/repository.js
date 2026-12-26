@@ -1,7 +1,7 @@
 import { addDocument, getDocument, listDocuments } from "../storage/indexeddb.js";
 import { assertBlockDocument, createBlockDocument } from "./block-model.js";
 import {
-  assertAnnotationThread, addAnnotationReply, setAnnotationResolved
+  assertAnnotationThread, resolveAnnotationAnchor, addAnnotationReply, setAnnotationResolved
 } from "./annotations.js";
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -147,6 +147,7 @@ async function mutatePersonalDocumentAnnotations(database, productId, ownerId, i
   expectedDocumentRevision, expectedAnnotationRevision, mutate
 } = {}) {
   requireContext(database, productId, ownerId);
+  if (typeof id !== "string" || !id.trim()) throw new TypeError("Identifiant de document requis.");
   if (!Number.isSafeInteger(expectedDocumentRevision) || expectedDocumentRevision < 0 ||
       !Number.isSafeInteger(expectedAnnotationRevision) || expectedAnnotationRevision < 0 ||
       typeof mutate !== "function") {
@@ -166,7 +167,7 @@ async function mutatePersonalDocumentAnnotations(database, productId, ownerId, i
       throw new Error("Les commentaires ont changé dans un autre onglet ; rechargez-les avant de continuer.");
     }
     const annotations = (existing.annotations || []).map(thread => ({ ...thread, replies: [...thread.replies] }));
-    const nextAnnotations = mutate(annotations);
+    const nextAnnotations = mutate(annotations, existing.document);
     if (!Array.isArray(nextAnnotations)) throw new TypeError("La mutation doit retourner une liste de commentaires.");
     const seen = new Set();
     for (const thread of nextAnnotations) {
@@ -185,8 +186,11 @@ export async function addPersonalDocumentAnnotation(database, productId, ownerId
   assertAnnotationThread(thread);
   return mutatePersonalDocumentAnnotations(database, productId, ownerId, id, {
     ...revisions,
-    mutate(annotations) {
+    mutate(annotations, document) {
       if (annotations.some(item => item.id === thread.id)) throw new Error("Ce fil de commentaires existe déjà.");
+      if (resolveAnnotationAnchor(document, thread).status !== "resolved") {
+        throw new Error("L'ancre du commentaire ne correspond pas au contenu actuellement enregistré.");
+      }
       return [...annotations, thread];
     }
   });
