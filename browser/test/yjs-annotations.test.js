@@ -111,3 +111,23 @@ test("Yjs comments reject invalid selections, non-text targets and replies to re
     body: "Réponse.", authorId: "alice"
   }), /rouvert/);
 });
+
+
+test("comment observers ignore document edits and receive local and remote thread changes", () => {
+  const state = pair();
+  const leftEvents = [];
+  const rightEvents = [];
+  state.leftComments.observe((threads, info) => leftEvents.push({ threads, info }));
+  state.rightComments.observe((threads, info) => rightEvents.push({ threads, info }));
+  state.leftBlocks.setTitle("Titre sans commentaire");
+  assert.equal(leftEvents.length, 0);
+  state.leftComments.createComment({
+    blockId: "p-1", start: 3, end: 10, body: "Observer.", authorId: "alice", id: "thread-observer"
+  });
+  assert.equal(leftEvents.length, 1);
+  assert.equal(leftEvents[0].info.local, true);
+  sync(state.leftDoc, state.rightDoc);
+  assert.equal(rightEvents.length, 1);
+  assert.equal(rightEvents[0].info.local, false);
+  assert.equal(rightEvents[0].threads[0].id, "thread-observer");
+});
