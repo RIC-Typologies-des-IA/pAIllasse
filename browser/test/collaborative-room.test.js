@@ -195,7 +195,10 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
     try {
       await waitFor(() => left.peerIds.length === 1 && right.peerIds.length === 1 &&
         left.connectedPeerIds.length === 1 && right.connectedPeerIds.length === 1);
-      await waitFor(() => right.blocks.snapshot().id === "shared-room-guide");
+      await waitFor(() => {
+        try { return right.blocks.snapshot().id === "shared-room-guide"; }
+        catch { return false; }
+      });
       assert.ok(leftStates.some(state => state.state === "authorized"));
       assert.ok(rightStates.some(state => state.state === "authorized"));
       left.blocks.setTitle("Guide mis à jour en direct");
@@ -207,7 +210,7 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       assert.equal(right.comments.resolveCommentAnchor("shared-thread").quote, "Texte");
       assert.equal(right.comments.listComments()[0].body, "Commentaire synchronisé.");
       await Promise.all([left.flush(), right.flush()]);
-      assert.equal(left.closePeer(rightSignal.publicKey), true);
+      assert.equal(await left.closePeer(rightSignal.publicKey), true);
       await waitFor(() => left.peerIds.length === 0);
     } finally {
       await Promise.all([left.close(), right.close()]);
