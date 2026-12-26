@@ -1,6 +1,6 @@
 # Contrat de présentation collaborative
 
-Statut : contrat d'architecture ; moteur de session local et banc d'essai interactif implémentés dans la branche de réalisation. Le transport réseau de présentation et l'intégration complète dans les espaces de travail restent à faire. Les primitives de collaboration (identité, autorisation, signalisation Nostr, transport WebRTC et synchronisation Yjs) existent ; le moteur de présentation et son interface ne sont pas encore implémentés.
+Statut : contrat d'architecture ; moteur de session local et banc d'essai interactif implémentés dans la branche de réalisation. Le transport réseau de présentation et l'intégration complète dans les espaces de travail restent à faire. Les primitives de collaboration (identité, autorisation, signalisation Nostr, transport WebRTC et synchronisation Yjs) existent déjà et restent séparées du moteur de présentation.
 
 ## Objectifs
 
