@@ -87,7 +87,33 @@ Références :
 - MLflow Tracking : https://mlflow.org/docs/latest/ml/tracking/
 - MLflow Dataset Tracking : https://mlflow.org/docs/latest/ml/dataset/
 
-## 6. Comparaison des approches
+## 6. Formal methods et certification : ce que les cadres industriels enseignent
+
+Les référentiels de certification distinguent les méthodes formelles de la certification elle-même. DO-333 / ED-216 est un supplément aux référentiels DO-178C / ED-12C et DO-278A / ED-109A : il adapte des objectifs, activités et éléments de cycle de vie lorsque des méthodes formelles sont utilisées. Ce supplément n'est pas autonome et ne confère pas, à lui seul, une certification au logiciel.
+
+Les études de cas financées par la NASA pour DO-333 illustrent trois familles d'analyse : preuve de théorèmes, model checking et analyse abstraite. Elles montrent comment ces techniques peuvent produire des éléments de preuve pour certains objectifs de vérification ; les auteurs précisent que les études ne constituent pas une certification complète.
+
+Le NASA Systems Engineering Handbook distingue :
+- **Vérification** : démontrer la conformité du produit à ses exigences spécifiées ;
+- **Validation** : démontrer que le produit répond à l'usage attendu dans son environnement prévu.
+
+Cette distinction est essentielle ici. Le model checking peut établir que le moteur d'expérimentation ne permet pas une transition interdite dans le modèle borné. Il ne démontre pas qu'un protocole scientifique mesure correctement la qualité d'un prompt, ni que les conclusions expérimentales sont valides. Ces dernières relèvent de la conception du protocole, de la qualité des données, de la validation empirique et de l'évaluation humaine/statistique.
+
+**Application à pAIllasse** :
+1. spécifier et vérifier les invariants du moteur de données et de transitions ;
+2. vérifier la conformité de l'implémentation à ce modèle par tests de raffinement/intégration ;
+3. valider les protocoles et les méthodes expérimentales sur des jeux de données adaptés ;
+4. conserver les éléments de preuve : version du modèle formel, outil/version, configuration de vérification, résultat TLC, contre-exemples éventuels, commit et artefacts de CI ;
+5. ne pas présenter un test réussi ou un model checking borné comme une certification de l'application ou une preuve de validité scientifique.
+
+La qualification d'un outil de vérification est une question distincte. Dans les domaines soumis à des référentiels de certification, l'usage d'un outil pour remplacer une activité de vérification peut exiger une justification ou une qualification adaptée à son usage. Pour pAIllasse, l'objectif immédiat est la traçabilité et la reproductibilité de la vérification, pas une revendication de certification réglementaire.
+
+Références :
+- RTCA, *DO-333: Formal Methods Supplement to DO-178C and DO-278A* : https://my.rtca.org/productdetails?id=a1B36000001IcffEAC
+- Cofer & Miller, *Formal Methods Case Studies for DO-333*, NASA/CR-2014-218244 (2014) : https://ntrs.nasa.gov/citations/20140004055
+- NASA, *Systems Engineering Handbook*, distinction verification/validation : https://www.nasa.gov/wp-content/uploads/2018/09/nasa_systems_engineering_handbook_0.pdf
+
+## 7. Comparaison des approches
 
 | Approche | Question traitée | Atout | Limite pour pAIllasse |
 |---|---|---|---|
@@ -98,7 +124,7 @@ Références :
 | AEL / workflows | Comment relier expérience abstraite et exécution ? | Pont entre intention, workflow et exécution | Formalisme orienté workflow scientifique |
 | MLflow | Comment tracer paramètres, runs, datasets et artefacts ? | Modèle opérationnel éprouvé | Pas une preuve de correction des transitions |
 
-## 7. Modèle retenu pour pAIllasse
+## 8. Modèle retenu pour pAIllasse
 
 ### Objets logiques et révisions immuables
 
@@ -141,7 +167,7 @@ Une révision publiée ou utilisée par un run est immuable. Modifier une config
 11. Les opérations répétées avec la même clé d'idempotence ne créent pas de doublons.
 12. Une erreur de validation ne produit aucun état partiellement modifié.
 
-## 8. Limites et garanties
+## 9. Limites et garanties
 
 Le modèle vérifie la cohérence des références, l'immuabilité, les transitions et la provenance déclarée. Il ne peut pas garantir qu'un fournisseur LLM distant renverra le même résultat à chaque appel. La reproductibilité doit donc être qualifiée : mêmes entrées et mêmes paramètres déclarés, reconstitution partielle, ou rejeu avec réponses d'outils enregistrées. Les secrets ne font jamais partie des snapshots.
 
