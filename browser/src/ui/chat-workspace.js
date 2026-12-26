@@ -313,12 +313,12 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     stopButton.hidden = false;
     setStatus("Envoi au fournisseur…");
     textarea.value = "";
-    documentContext = null;
-    renderDocumentContext();
     try {
       const userAppend = await appendConversationMessage(database, productId, {
         conversationId: activeConversation.id, role: "user", content: messageContent, createdAt: now(), status: "complete"
       }, { actorId });
+      documentContext = null;
+      renderDocumentContext();
       activeConversation = userAppend.conversation;
       title.textContent = activeConversation.title || "Nouvelle conversation";
       const history = await listConversationMessages(database, productId, activeConversation.id, { actorId });
