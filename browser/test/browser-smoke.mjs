@@ -156,6 +156,7 @@ try {
   if (!contextualMessageText.includes("Notes de test") || !contextualMessageText.includes("Bloc conservé")) {
     throw new Error("Le contexte documentaire sélectionné n'a pas été joint au message utilisateur.");
   }
+  await page.waitForFunction(() => document.querySelectorAll(".chat-message.message-assistant").length >= 2);
   await page.getByRole("button", { name: "Mes documents", exact: true }).click();
   await page.getByRole("button", { name: "Notes de test", exact: true }).click();
   await page.locator(".block-textarea").waitFor();
