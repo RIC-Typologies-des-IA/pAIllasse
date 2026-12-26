@@ -124,7 +124,7 @@ export function validateFormalExperimentState(value) {
     for (const id of revision.configurationRevisionIds || []) {
       const configRevision = find(state.configurationRevisions, id, "Configuration revision");
       const configuration = find(state.configurations, configRevision.configurationId, "Configuration");
-      if (configuration.experienceId !== protocols.find(item => item.id === revision.protocolId).experienceId) {
+      if (configuration.experienceId !== find(state.protocols, revision.protocolId, "Protocol").experienceId) {
         throw new Error("Protocol and configuration must belong to the same experience.");
       }
     }
@@ -172,10 +172,17 @@ function assertAcyclicDatasetDerivations(revisions) {
   for (const revision of revisions) visit(revision.id);
 }
 
+function canonicalSerialize(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalSerialize).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalSerialize(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
 function hashContent(value) {
-  // Stable enough for identity comparison in this dependency-free domain kernel.
-  // Cryptographic artifact hashes are computed by the persistence/serialization boundary.
-  const text = JSON.stringify(value);
+  // Non-cryptographic fingerprint only. Artifact integrity must use SHA-256 at the boundary.
+  const text = canonicalSerialize(value);
   let hash = 2166136261;
   for (let i = 0; i < text.length; i++) hash = Math.imul(hash ^ text.charCodeAt(i), 16777619);
   return "fnv1a32:" + (hash >>> 0).toString(16).padStart(8, "0");
