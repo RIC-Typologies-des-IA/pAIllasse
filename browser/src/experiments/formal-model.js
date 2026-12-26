@@ -87,7 +87,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const revision of state.configurationRevisions) {
     if (!configurations.has(revision.configurationId)) throw new Error("Orphan configuration revision.");
-    if (!revision.contentHash) throw new Error("Configuration revision requires a contentHash.");
+    if (!revision.contentFingerprint) throw new Error("Configuration revision requires a content fingerprint.");
   }
   for (const dataset of state.datasets) {
     if (dataset.headRevisionId) revisionFor(state, "datasetRevisions", dataset.headRevisionId, dataset.id, "datasetId", "Dataset");
@@ -101,6 +101,9 @@ export function validateFormalExperimentState(value) {
     }
   }
   assertAcyclicDatasetDerivations(state.datasetRevisions);
+  assertAcyclicRevisionParents(state.experienceRevisions, "Experience");
+  assertAcyclicRevisionParents(state.configurationRevisions, "Configuration");
+  assertAcyclicRevisionParents(state.protocolRevisions, "Protocol");
   for (const protocol of state.protocols) {
     if (!experiences.has(protocol.experienceId)) throw new Error("Protocol references an unknown experience.");
     if (protocol.headRevisionId) revisionFor(state, "protocolRevisions", protocol.headRevisionId, protocol.id, "protocolId", "Protocol");
@@ -110,7 +113,8 @@ export function validateFormalExperimentState(value) {
     const protocolOwner = find(state.protocols, revision.protocolId, "Protocol");
     const experienceRevision = find(state.experienceRevisions, revision.experienceRevisionId, "Experience revision");
     if (experienceRevision.experienceId !== protocolOwner.experienceId) throw new Error("Protocol experience revision belongs to another experience.");
-    revisionFor(state, "datasetRevisions", revision.datasetRevisionId, state.datasetRevisions.find(x => x.id === revision.datasetRevisionId)?.datasetId, "datasetId", "Dataset");
+    const datasetRevision = find(state.datasetRevisions, revision.datasetRevisionId, "Dataset revision");
+    find(state.datasets, datasetRevision.datasetId, "Dataset");
     for (const id of revision.configurationRevisionIds || []) {
       const configRevision = find(state.configurationRevisions, id, "Configuration revision");
       const configuration = find(state.configurations, configRevision.configurationId, "Configuration");
@@ -130,6 +134,21 @@ export function validateFormalExperimentState(value) {
   }
   for (const evaluation of state.evaluations) find(state.runs, evaluation.runId, "Evaluated run");
   return true;
+}
+
+function assertAcyclicRevisionParents(revisions, label) {
+  const byId = new Map(revisions.map(item => [item.id, item]));
+  const visiting = new Set(), visited = new Set();
+  function visit(id) {
+    if (visiting.has(id)) throw new Error(label + " revision cycle detected.");
+    if (visited.has(id)) return;
+    visiting.add(id);
+    const parent = byId.get(id)?.parentRevisionId;
+    if (parent) visit(parent);
+    visiting.delete(id);
+    visited.add(id);
+  }
+  for (const revision of revisions) visit(revision.id);
 }
 
 function assertAcyclicDatasetDerivations(revisions) {
@@ -163,7 +182,7 @@ function execute(state, command) {
     case "CREATE_EXPERIENCE": {
       const item = { id: command.experienceId, title: command.title || "", headRevisionId: null, createdAt: now };
       appendUnique(state.experiences, item, "experience");
-      const revision = { id: command.revisionId || command.experienceId + "-r1", experienceId: item.id, content: clone(command.content || { title: item.title }), contentHash: hashContent(command.content || { title: item.title }), createdAt: now, createdBy: agentId };
+      const revision = { id: command.revisionId || command.experienceId + "-r1", experienceId: item.id, content: clone(command.content || { title: item.title }), contentFingerprint: hashContent(command.content || { title: item.title }), createdAt: now, createdBy: agentId };
       appendUnique(state.experienceRevisions, revision, "experience revision");
       item.headRevisionId = revision.id;
       addProvenance(state, { id: command.provenanceId || revision.id + ":created", activity: "create-experience", generated: [item.id, revision.id], agentId, at: now });
@@ -314,12 +333,12 @@ export function applyExperimentCommand(current, command) {
   if (key) {
     const existing = state.idempotency.find(entry => entry.id === key);
     if (existing) {
-      if (existing.commandHash !== hashContent(command)) throw new Error("Idempotency key was already used for a different command.");
+      if (existing.commandCanonical !== canonicalSerialize(command)) throw new Error("Idempotency key was already used for a different command.");
       return state;
     }
   }
   execute(state, command);
   validateFormalExperimentState(state);
-  if (key) state.idempotency.push({ id: key, commandHash: hashContent(command), createdAt: command.at || new Date().toISOString() });
+  if (key) state.idempotency.push({ id: key, commandCanonical: canonicalSerialize(command), createdAt: command.at || new Date().toISOString() });
   return state;
 }
