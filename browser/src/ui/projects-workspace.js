@@ -162,8 +162,18 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     }
     const invitationOutput = textarea("Le paquet d'invitation signé apparaîtra ici.", "Paquet d'invitation");
     invitationOutput.readOnly = true;
-    const generate = button("Générer le lien et ouvrir la salle", "button button-primary", async () => {
+    const openWithInvitation = button("Ouvrir la salle avec ce lien", "button button-secondary", async () => {
+      if (!invitation) return;
       try {
+        const selectedInvitation = invitation;
+        await openProject(activeProject, selectedInvitation);
+        invitation = null;
+      } catch (error) { status.textContent = error?.message || "Ouverture de la salle impossible."; }
+    });
+    openWithInvitation.disabled = !invitation;
+    const generate = button("Générer le paquet d'invitation", "button button-primary", async () => {
+      try {
+        invitation?.secret?.fill(0);
         const created = await createProjectSharePackage(database, productId, activeProject.id, {
           participantPublicKey: participantKey.value,
           roleId: role.value,
@@ -172,11 +182,12 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         invitation = created.invitation;
         sharePackageText = created.packageText;
         invitationOutput.value = created.packageText;
-        await openProject(activeProject, invitation);
-        invitation = null;
+        openWithInvitation.disabled = false;
+        status.textContent = "Paquet signé créé. Vous pouvez le transmettre même avant d'ouvrir la salle.";
       } catch (error) { status.textContent = error?.message || "Création du lien impossible."; }
     });
-    invitePanel.append(participantKey, role, generate, invitationOutput,
+    if (invitation) invitationOutput.value = sharePackageText;
+    invitePanel.append(participantKey, role, generate, openWithInvitation, invitationOutput,
       button("Copier le paquet", "button button-secondary", async () => {
         if (!invitationOutput.value) return;
         try {
