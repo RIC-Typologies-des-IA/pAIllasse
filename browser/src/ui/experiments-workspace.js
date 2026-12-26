@@ -46,11 +46,11 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   const introduction = node("p", "lead", "Les expériences sont organisées dans un projet explicite. Les conversations et documents personnels existants ne sont pas déplacés.");
   const status = node("p", "chat-status", "");
   status.setAttribute("role", "status");
-  const projectPanel = node("section", "settings-panel");
+  const projectPanel = node("section", "experiment-panel");
   const projectHeading = node("h2", "", "Projet");
   const projectSelect = node("select", "chat-profile-select");
   projectSelect.setAttribute("aria-label", "Projet des expériences");
-  const projectForm = node("form", "settings-form");
+  const projectForm = node("form", "experiment-form");
   const projectName = node("input", "chat-input");
   projectName.type = "text";
   projectName.maxLength = 120;
@@ -62,9 +62,9 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   projectForm.append(projectName, projectCreate);
   projectPanel.append(projectHeading, projectSelect, projectForm);
 
-  const experiencePanel = node("section", "settings-panel");
+  const experiencePanel = node("section", "experiment-panel");
   const experienceHeading = node("h2", "", "Expériences du projet");
-  const experienceForm = node("form", "settings-form");
+  const experienceForm = node("form", "experiment-form");
   const experienceTitle = node("input", "chat-input");
   experienceTitle.type = "text";
   experienceTitle.maxLength = 160;
@@ -77,7 +77,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   const experienceList = node("div", "experiment-list");
   experiencePanel.append(experienceHeading, experienceForm, experienceList);
 
-  const sessionPanel = node("section", "settings-panel");
+  const sessionPanel = node("section", "experiment-panel");
   const sessionHeading = node("h2", "", "Sessions de travail");
   const selectedExperienceLabel = node("p", "chat-status", "Sélectionnez une expérience.");
   const sessionCreate = action("Démarrer une session", async () => {
@@ -140,7 +140,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   function renderExperiences() {
     experienceList.replaceChildren();
     if (!formalState?.experiences.length) {
-      experienceList.append(node("p", "empty-state", "Aucune expérience dans ce projet."));
+      experienceList.append(node("p", "experiment-empty", "Aucune expérience dans ce projet."));
       selectedExperienceId = null;
       selectedExperienceLabel.textContent = "Créez ou sélectionnez une expérience pour démarrer une session.";
       return;
@@ -171,7 +171,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     if (!selectedExperienceId) return;
     const sessions = formalState.workSessions.filter(item => item.experienceId === selectedExperienceId)
       .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
-    if (!sessions.length) sessionList.append(node("p", "empty-state", "Aucune session de travail pour cette expérience."));
+    if (!sessions.length) sessionList.append(node("p", "experiment-empty", "Aucune session de travail pour cette expérience."));
     for (const session of sessions) {
       const row = node("div", "experiment-row");
       const copy = node("div", "experiment-row-copy");
