@@ -300,7 +300,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       const configuration = formalState.configurationRevisions.find(item => item.id === run.configurationRevisionId);
       const row = node("div", "experiment-row");
       const copy = node("div", "experiment-row-copy");
-      copy.append(node("strong", "", "Run " + run.status));
+      const statusLabel = ({ planned: "planifié", running: "en cours", completed: "terminé", failed: "en échec", cancelled: "annulé" })[run.status] || run.status;
+      copy.append(node("strong", "", "Run " + statusLabel));
       copy.append(node("small", "", run.id + " · configuration " + run.configurationRevisionId + " · Dataset " + run.datasetRevisionId));
       if (run.batchId) copy.append(node("small", "", "Batch " + run.batchId + " · protocole " + (protocol?.id || run.protocolRevisionId)));
       row.append(copy);
