@@ -43,16 +43,16 @@ test("concurrent text insertions and block insertions converge across replicas",
   left.initialize(fixture());
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
 
-  let leftUpdate;
-  let rightUpdate;
-  leftDoc.on("update", update => { leftUpdate = update; });
-  rightDoc.on("update", update => { rightUpdate = update; });
+  const leftStateVector = Y.encodeStateVector(leftDoc);
+  const rightStateVector = Y.encodeStateVector(rightDoc);
 
   left.updateBlockText("p-1", 7, 0, " A");
   right.updateBlockText("p-1", 7, 0, " B");
   left.insertBlock(createBlock("heading", { id: "h-left", text: "Gauche", attrs: { level: 2 } }), 1);
   right.insertBlock(createBlock("quote", { id: "q-right", text: "Droite" }), 1);
 
+  const leftUpdate = Y.encodeStateAsUpdate(leftDoc, rightStateVector);
+  const rightUpdate = Y.encodeStateAsUpdate(rightDoc, leftStateVector);
   Y.applyUpdate(leftDoc, rightUpdate);
   Y.applyUpdate(rightDoc, leftUpdate);
   const leftSnapshot = left.snapshot();
