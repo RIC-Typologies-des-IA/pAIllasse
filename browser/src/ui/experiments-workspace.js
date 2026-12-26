@@ -1,5 +1,6 @@
 import { listProjects, putProject } from "../storage/indexeddb.js";
 import { dispatchFormalExperimentCommand, loadFormalExperimentState } from "../experiments/formal-store.js";
+import { createProductContext } from "../product-config.js";
 
 function node(tag, className, text) {
   const item = document.createElement(tag);
@@ -98,12 +99,32 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   const sessionList = node("div", "experiment-list");
   sessionPanel.append(sessionHeading, selectedExperienceLabel, sessionCreate, sessionList);
 
-  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel);
+  const configurationPanel = node("section", "experiment-panel");
+  const configurationHeading = node("h2", "", "Configurations et variantes");
+  const configurationForm = node("form", "experiment-form");
+  const configurationName = node("input", "chat-input");
+  configurationName.type = "text";
+  configurationName.required = true;
+  configurationName.maxLength = 120;
+  configurationName.placeholder = "Nom de la configuration";
+  configurationName.setAttribute("aria-label", "Nom de la configuration");
+  const configurationPayload = node("textarea", "chat-input");
+  configurationPayload.rows = 4;
+  configurationPayload.required = true;
+  configurationPayload.value = "{\n  \"prompt\": \"\"\n}";
+  configurationPayload.setAttribute("aria-label", "Contenu JSON de la configuration");
+  const configurationCreate = node("button", "button button-primary", "Créer une configuration");
+  configurationCreate.type = "submit";
+  configurationForm.append(configurationName, configurationPayload, configurationCreate);
+  const configurationList = node("div", "experiment-list");
+  configurationPanel.append(configurationHeading, configurationForm, configurationList);
+
+  main.append(heading, introduction, status, projectPanel, experiencePanel, sessionPanel, configurationPanel);
 
   async function run(operation) {
     if (busy) return;
     busy = true;
-    for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate]) control.disabled = true;
+    for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate, configurationName, configurationPayload, configurationCreate]) control.disabled = true;
     try {
       await operation();
     } catch (error) {
@@ -111,7 +132,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       status.dataset.kind = "error";
     } finally {
       busy = false;
-      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate]) control.disabled = false;
+      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, configurationName, configurationPayload, configurationCreate]) control.disabled = false;
       sessionCreate.disabled = !selectedExperienceId;
     }
   }
@@ -130,6 +151,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     const enabled = Boolean(selectedProjectId);
     experiencePanel.hidden = !enabled;
     sessionPanel.hidden = !enabled;
+    configurationPanel.hidden = !enabled;
   }
 
   async function refreshProject() {
@@ -137,6 +159,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     formalState = await loadFormalExperimentState(database, productId, selectedProjectId);
     renderExperiences();
     renderSessions();
+    renderConfigurations();
   }
 
   function renderExperiences() {
@@ -160,12 +183,75 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
         selectedExperienceId = experience.id;
         renderExperiences();
         renderSessions();
+        renderConfigurations();
       }, experience.id === selectedExperienceId ? "button button-primary button-small" : "button button-secondary button-small");
       row.append(copy, choose);
       experienceList.append(row);
     }
     const selected = formalState.experiences.find(item => item.id === selectedExperienceId);
     selectedExperienceLabel.textContent = selected ? "Expérience : " + (selected.title || selected.id) : "Sélectionnez une expérience.";
+  }
+
+  function renderConfigurations() {
+    configurationList.replaceChildren();
+    if (!selectedExperienceId) {
+      configurationList.append(node("p", "experiment-empty", "Sélectionnez une expérience pour gérer ses configurations."));
+      return;
+    }
+    const configurations = formalState.configurations.filter(item => item.experienceId === selectedExperienceId);
+    if (!configurations.length) configurationList.append(node("p", "experiment-empty", "Aucune configuration pour cette expérience."));
+    for (const configuration of configurations) {
+      const row = node("article", "experiment-row");
+      const copy = node("div", "experiment-row-copy");
+      const revisions = formalState.configurationRevisions.filter(item => item.configurationId === configuration.id);
+      copy.append(node("strong", "", configuration.name || "Configuration sans nom"));
+      copy.append(node("small", "", revisions.length + " révision(s) · " + configuration.id));
+      row.append(copy);
+      const variantForm = node("form", "experiment-form");
+      const parentSelect = node("select", "chat-profile-select");
+      parentSelect.setAttribute("aria-label", "Révision parente pour " + (configuration.name || configuration.id));
+      for (const revision of revisions) {
+        const option = node("option", "", revision.id);
+        option.value = revision.id;
+        parentSelect.append(option);
+      }
+      const variantPayload = node("textarea", "chat-input");
+      variantPayload.rows = 4;
+      variantPayload.required = true;
+      variantPayload.setAttribute("aria-label", "Contenu JSON de la variante pour " + (configuration.name || configuration.id));
+      const selectedRevision = revisions.find(item => item.id === configuration.headRevisionId) || revisions[0];
+      variantPayload.value = JSON.stringify(selectedRevision?.content ?? {}, null, 2);
+      parentSelect.addEventListener("change", () => {
+        const parent = revisions.find(item => item.id === parentSelect.value);
+        variantPayload.value = JSON.stringify(parent?.content ?? {}, null, 2);
+      });
+      const variantCreate = node("button", "button button-secondary button-small", "Créer une variante");
+      variantCreate.type = "submit";
+      variantForm.append(parentSelect, variantPayload, variantCreate);
+      variantForm.addEventListener("submit", async event => {
+        event.preventDefault();
+        let content;
+        try { content = JSON.parse(variantPayload.value); }
+        catch { status.textContent = "Le contenu de la variante doit être un JSON valide."; status.dataset.kind = "error"; return; }
+        await run(async () => {
+          const revisionId = localId();
+          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+            type: "REVISE_CONFIGURATION", configurationId: configuration.id, revisionId,
+            parentRevisionId: parentSelect.value, content
+          });
+          await refreshProject();
+          status.textContent = "Variante créée sans modifier les révisions précédentes.";
+          status.dataset.kind = "success";
+        });
+      });
+      row.append(variantForm);
+      const revisionList = node("div", "experiment-revision-list");
+      for (const revision of revisions) {
+        revisionList.append(node("small", "", revision.id + (revision.parentRevisionId ? " ← " + revision.parentRevisionId : " · racine")));
+      }
+      row.append(revisionList);
+      configurationList.append(row);
+    }
   }
 
   function renderSessions() {
@@ -242,6 +328,30 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     }
   }
 
+  configurationForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (!selectedExperienceId) return;
+    const name = configurationName.value.trim();
+    if (!name) return;
+    let content;
+    try { content = JSON.parse(configurationPayload.value); }
+    catch { status.textContent = "Le contenu de la configuration doit être un JSON valide."; status.dataset.kind = "error"; return; }
+    await run(async () => {
+      const configurationId = localId();
+      const revisionId = configurationId + ":r1";
+      const productContext = await createProductContext(product);
+      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+        type: "CREATE_CONFIGURATION", experienceId: selectedExperienceId,
+        configurationId, revisionId, name, content, productContext
+      });
+      configurationName.value = "";
+      configurationPayload.value = "{\n  \"prompt\": \"\"\n}";
+      await refreshProject();
+      status.textContent = "Configuration créée avec son contexte produit épinglé.";
+      status.dataset.kind = "success";
+    });
+  });
+
   projectSelect.addEventListener("change", async () => {
     selectedProjectId = projectSelect.value || null;
     selectedExperienceId = null;
@@ -292,5 +402,6 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
 
   renderProjects();
   renderSessions();
+  renderConfigurations();
   root.replaceChildren(topbar, main);
 }

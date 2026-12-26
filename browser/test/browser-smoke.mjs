@@ -165,6 +165,13 @@ try {
   await page.getByLabel("Titre de l'expérience").fill("Expérience smoke");
   await page.getByRole("button", { name: "Créer une expérience" }).click();
   await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByLabel("Nom de la configuration").fill("Configuration smoke");
+  await page.getByLabel("Contenu JSON de la configuration").fill('{"prompt":"Version A"}');
+  await page.getByRole("button", { name: "Créer une configuration" }).click();
+  await page.getByText("Configuration smoke", { exact: true }).waitFor();
+  await page.getByLabel("Contenu JSON de la variante pour Configuration smoke").fill('{"prompt":"Version B"}');
+  await page.getByRole("button", { name: "Créer une variante" }).click();
+  await page.getByText("2 révision(s)", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Démarrer une session" }).click();
   await page.getByText("Session active", { exact: true }).waitFor();
   await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"élément de test"}');
