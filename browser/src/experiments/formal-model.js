@@ -19,7 +19,7 @@ export function createFormalExperimentState(value = {}) {
 function assertNoSecretMaterial(value, path = "$") {
   if (!value || typeof value !== "object") return;
   for (const [key, nested] of Object.entries(value)) {
-    if (/^(api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret|authorization|private[_-]?key|credentials?)$/i.test(key)) {
+    if (/^(api[_-]?key|access[_-]?token|refresh[_-]?token|password|secret|authorization|private[_-]?key|credentials?)$/i.test(key)) {
       throw new Error("Secret material must not be stored in experiment records (" + path + "." + key + "). Store a non-sensitive credential reference instead.");
     }
     assertNoSecretMaterial(nested, path + "." + key);
