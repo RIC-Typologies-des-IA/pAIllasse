@@ -15,6 +15,16 @@ export function createFormalExperimentState(value = {}) {
   return state;
 }
 
+function assertNoSecretMaterial(value, path = "$") {
+  if (!value || typeof value !== "object") return;
+  for (const [key, nested] of Object.entries(value)) {
+    if (/^(api[_-]?key|access[_-]?token|refresh[_-]?token|token|password|secret|authorization|private[_-]?key|credentials?)$/i.test(key)) {
+      throw new Error("Secret material must not be stored in experiment records (" + path + "." + key + "). Store a non-sensitive credential reference instead.");
+    }
+    assertNoSecretMaterial(nested, path + "." + key);
+  }
+}
+
 function requireId(value, label) {
   if (typeof value !== "string" || !value.trim()) throw new TypeError(label + " must be a non-empty string.");
 }
