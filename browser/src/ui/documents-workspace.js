@@ -355,6 +355,10 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
             textarea.focus();
             return;
           }
+          if (end - start > 20_000) {
+            setStatus("La sélection dépasse la limite de 20 000 caractères.", "warning");
+            return;
+          }
           onSendSelectionToChat?.({
             type: "document-selection",
             documentId: activeDocument.id,
