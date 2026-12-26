@@ -65,6 +65,7 @@ test("a planned run keeps its configuration revision when the logical configurat
 test("replay creates an independent run and preserves the source run", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "run-original", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
+  assert.throws(() => f.apply({ type: "REPLAY_RUN", sourceRunId: "run-original", runId: "run-too-early" }), /terminal run/);
   f.apply({ type: "START_RUN", runId: "run-original" });
   f.apply({ type: "FINISH_RUN", runId: "run-original", result: { answer: "original" } });
   const original = structuredClone(f.state.runs[0]);
