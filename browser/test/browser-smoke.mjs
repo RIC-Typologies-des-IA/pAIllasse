@@ -33,6 +33,7 @@ const address = server.address();
 const origin = "http://127.0.0.1:" + address.port;
 let completionBody = null;
 let sawAuthorization = false;
+let failedSecondExperimentItem = false;
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
@@ -65,6 +66,12 @@ try {
     if (request.url().endsWith("/v1/chat/completions")) {
       completionBody = request.postDataJSON();
       sawAuthorization = request.headers().authorization === "Bearer local-test-secret";
+      const messages = completionBody.messages || [];
+      if (!failedSecondExperimentItem && messages.some(message => message.content === "deuxième élément")) {
+        failedSecondExperimentItem = true;
+        await route.fulfill({ status: 503, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ error: { message: "temporary smoke failure" } }) });
+        return;
+      }
       await route.fulfill({
         status: 200, headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ choices: [{ message: { role: "assistant", content: "Bonjour depuis le modèle local." } }] })
@@ -241,6 +248,141 @@ try {
   await appFollowerPage.close();
   await observerPage.close();
   console.log("Real workspace presentation smoke passed: opt-in, leave/resume, co-presenter promotion, handoff, sequenced co-presenter navigation, and restoration of unsaved personal state.");
+
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet smoke");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByLabel("Titre de l'expérience").fill("Expérience smoke");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByLabel("Nom de la configuration").fill("Configuration smoke");
+  await page.getByLabel("Profil d'inférence de la configuration").selectOption({ index: 1 });
+  await page.getByLabel("Contenu JSON de la configuration").fill('{"systemPrompt":"Version A"}');
+  await page.getByRole("button", { name: "Créer une configuration" }).click();
+  await page.getByText("Configuration smoke", { exact: true }).waitFor();
+  await page.getByLabel("Contenu JSON de la variante pour Configuration smoke").fill('{"prompt":"Version B"}');
+  await page.getByRole("button", { name: "Créer une variante" }).click();
+  await page.getByText("2 révision(s)", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Démarrer une session" }).click();
+  await page.getByText("Session active", { exact: true }).waitFor();
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"premier élément"}');
+  await page.getByRole("button", { name: "Capturer l'élément" }).click();
+  await page.getByText("1 élément(s) capturé(s)", { exact: false }).waitFor();
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"deuxième élément"}');
+  await page.getByRole("button", { name: "Capturer l'élément" }).click();
+  await page.getByText("2 élément(s) capturé(s)", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Clôturer", exact: true }).click();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Créer un Dataset depuis cette session" }).click();
+  await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du protocole").fill("Protocole smoke");
+  await page.getByRole("button", { name: "Créer un protocole" }).click();
+  await page.getByText("Protocole smoke", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Planifier un batch/ }).click();
+  await page.getByText("Run planifié", { exact: true }).first().waitFor();
+  if (await page.getByText("Run planifié", { exact: true }).count() !== 2) {
+    throw new Error("Le protocole doit planifier un Run par révision de configuration.");
+  }
+  await page.getByRole("button", { name: "Exécuter", exact: true }).first().click();
+  await page.getByText("Run en échec", { exact: true }).waitFor();
+  await page.getByText("1/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Reprendre", exact: true }).click();
+  await page.getByText("Run terminé", { exact: true }).waitFor();
+  await page.getByText("2/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
+  if (!failedSecondExperimentItem) throw new Error("Le scénario d'échec fournisseur n'a pas été exercé.");
+  await page.locator('input[aria-label^="Note humaine sur 5 pour"]').first().fill("4.5");
+  await page.getByRole("button", { name: "Enregistrer l'évaluation", exact: true }).first().click();
+  await page.getByText("1 évaluation(s)", { exact: true }).waitFor();
+  await page.locator("details.experiment-comparison").locator("summary").waitFor();
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet isolé");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByText("Aucune expérience dans ce projet.", { exact: true }).waitFor();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  console.log("Experiment workspace smoke passed: explicit projects, experience lifecycle, session closure and project isolation.");
+
+  await page.getByLabel("Titre de l'expérience").fill("Migration cible");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Migration cible", { exact: true }).waitFor();
+  const migrationProjectId = await page.getByLabel("Projet des expériences").inputValue();
+  const migrationFixture = await page.evaluate(async projectId => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const settings = await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const productId = settings.find(item => String(item.key).startsWith("formal-experiments:"))?.productId;
+      if (!productId) throw new Error("Produit de test introuvable dans les paramètres.");
+      const fixture = {
+        schemaVersion: 1, activeBranchId: "legacy-branch",
+        branches: [{ id: "legacy-branch", name: "Historique smoke", parentBranchId: "main", turnIds: ["legacy-run"], sourceTurnId: null }],
+        runs: [{ id: "legacy-run", branchId: "legacy-branch", sourceTurnId: null, userMessage: "Question historique", assistantMessage: "Réponse historique", trace: [], parameters: {} }]
+      };
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction("settings", "readwrite");
+        transaction.objectStore("settings").put({
+          productId, key: "experiments:" + projectId, projectId, value: fixture,
+          schemaVersion: 1, updatedAt: new Date().toISOString()
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      return { productId, fixture };
+    } finally { db.close(); }
+  }, migrationProjectId);
+  await page.getByRole("button", { name: "Analyser l'historique", exact: true }).click();
+  await page.getByText(/1 branche\(s\), 1 exécution\(s\)/).waitFor();
+  await page.getByLabel("Experience cible de la migration").selectOption({ label: "Migration cible" });
+  await page.getByLabel("Statut de session pour legacy-branch").selectOption("closed");
+  await page.getByLabel("Décision pour l'exécution legacy-run").selectOption("include");
+  await page.getByRole("button", { name: "Construire et vérifier le plan", exact: true }).click();
+  await page.getByText(/Plan valide : 3 commande\(s\)/).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Confirmer l'import atomique", exact: true }).click();
+  await page.getByText("Import historique terminé. La source historique est restée intacte.", { exact: true }).waitFor();
+  const migrationVerification = await page.evaluate(async ({ productId, projectId, fixture }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const settings = await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const legacy = settings.find(item => item.productId === productId && item.key === "experiments:" + projectId);
+      const formal = settings.find(item => item.productId === productId && item.key === "formal-experiments:" + projectId);
+      return {
+        sourceUnchanged: JSON.stringify(legacy?.value) === JSON.stringify(fixture),
+        workSessionImported: formal?.value?.workSessions?.some(item => item.metadata?.migration?.legacyBranchId === "legacy-branch") || false,
+        datasetImported: formal?.value?.datasetRevisions?.some(item => item.sourceWorkSessionId && item.items?.some(entry => entry.id === "legacy-run" || entry.id === "legacy-run:legacy-run")) || false
+      };
+    } finally { db.close(); }
+  }, { productId: migrationFixture.productId, projectId: migrationProjectId, fixture: migrationFixture.fixture });
+  if (!migrationVerification.sourceUnchanged || !migrationVerification.workSessionImported || !migrationVerification.datasetImported) {
+    throw new Error("L'import historique n'a pas conservé la source ou créé les enregistrements formels attendus : " + JSON.stringify(migrationVerification));
+  }
+  console.log("Legacy migration smoke passed: explicit preview and decisions, atomic formal import, historical source unchanged.");
+
+
+
+
 
   const hostPage = page;
   const followerPage = await context.newPage();

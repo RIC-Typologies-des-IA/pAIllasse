@@ -101,3 +101,12 @@ Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni
 ## Compatibilité
 
 Le chargeur accepte uniquement les versions de schéma qu'il prend en charge. Une future version incompatible du schéma exige une nouvelle version explicite et une stratégie de compatibilité. Le socle ne réinterprète jamais silencieusement un ancien champ avec une autre signification.
+
+
+## Épinglage dans une expérience
+
+Le descripteur chargé n'est pas lui-même la configuration expérimentale. Lorsqu'une configuration expérimentale utilise un produit, l'appelant crée un contexte immuable avec `createProductContext(configuration, { extensionVersions })` depuis `browser/src/product-config.js`, puis le transmet à la commande de création ou de révision de configuration expérimentale.
+
+Ce contexte contient l'identifiant et la version du produit, la version de schéma du descripteur, son empreinte SHA-256 canonique et les versions des extensions utilisées. Il est inclus dans l'empreinte de la révision expérimentale et recopié dans chaque Run. Un changement du descripteur ou d'une extension ne réécrit donc jamais les anciens runs.
+
+Le contexte ne contient aucun secret. Les références de credentials restent des références non sensibles ; leur résolution est réservée au service d'inférence au moment de l'exécution.
