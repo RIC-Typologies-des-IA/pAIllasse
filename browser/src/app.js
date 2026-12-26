@@ -33,6 +33,7 @@ async function start() {
     let currentRoute = "/chat";
     const views = new Map();
     const handles = new Map();
+    let navigationQueue = Promise.resolve();
     const presentationControls = createPresentationWorkspaceControls({
       productId: product.id,
       getRoute: () => currentRoute,
@@ -74,7 +75,13 @@ async function start() {
       }
     };
 
-    async function navigateTo(route, { fromPresentation = false } = {}) {
+    function navigateTo(route, options = {}) {
+      const operation = navigationQueue.then(() => performNavigation(route, options));
+      navigationQueue = operation.catch(() => {});
+      return operation;
+    }
+
+    async function performNavigation(route, { fromPresentation = false } = {}) {
       if (route !== "/chat" && route !== "/documents") return false;
       if (route === currentRoute) return true;
       if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
