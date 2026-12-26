@@ -1,0 +1,46 @@
+name: Browser validation
+
+on:
+  pull_request:
+    paths:
+      - "browser/**"
+      - ".github/workflows/browser-validation.yml"
+  push:
+    branches-ignore: [main]
+    paths:
+      - "browser/**"
+      - ".github/workflows/browser-validation.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Install dependencies
+        working-directory: browser
+        run: npm install --no-package-lock --ignore-scripts --no-audit --no-fund
+      - name: Run unit tests
+        working-directory: browser
+        run: npm test
+      - name: Build PWA bundles
+        working-directory: browser
+        run: npm run build
+      - name: Validate modules and staged assets
+        working-directory: browser
+        run: |
+          npm run check
+          node scripts/check-pwa-assets.mjs
+      - name: Install Chromium
+        working-directory: browser
+        run: npx playwright install --with-deps chromium
+      - name: Run browser smoke tests
+        working-directory: browser
+        run: npm run test:browser
