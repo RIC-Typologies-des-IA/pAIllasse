@@ -185,6 +185,7 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Projets", exact: true }).click();
   await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
   await page.getByRole("textbox", { name: "Nom du projet" }).fill("Projet navigateur");
