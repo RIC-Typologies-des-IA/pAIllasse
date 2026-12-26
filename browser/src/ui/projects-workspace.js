@@ -54,7 +54,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   const brandText = el("div", "brand-text");
   brandText.append(el("div", "brand-copy", product.identity.title), el("p", "brand-subtitle", "Laboratoire IA du RIC"));
   brand.append(logo, brandText);
-  topbar.append(brand, button("Chat", "button button-secondary", () => leaveRoom().then(() => onBack?.())),
+  topbar.append(brand, button("Chat", "button button-secondary", () => leaveRoom().then(() => {
+    invitation?.secret?.fill(0);
+    invitation = null;
+    onBack?.();
+  })),
     el("span", "platform-label", "pAIllasse · Projets"));
 
   const page = el("main", "projects-workspace");
@@ -146,8 +150,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     invitePanel.append(el("p", "", "Ouvrez d'abord le document pour travailler seul ou avec des participants déjà invités."));
     invitePanel.append(button("Ouvrir le document", "button button-secondary", async () => {
       try {
-        const ownerInvitation = await createProjectRoomInvitation(database, productId, activeProject.id);
-        await openProject(activeProject, ownerInvitation);
+        if (!invitation || invitation.expiresAt <= Date.now()) {
+          invitation?.secret?.fill(0);
+          invitation = await createProjectRoomInvitation(database, productId, activeProject.id);
+        }
+        await openProject(activeProject, invitation);
       } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
     }));
     invitePanel.append(el("h3", "", "Inviter un participant"));
@@ -167,17 +174,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       try {
         const selectedInvitation = invitation;
         await openProject(activeProject, selectedInvitation);
-        invitation = null;
       } catch (error) { status.textContent = error?.message || "Ouverture de la salle impossible."; }
     });
     openWithInvitation.disabled = !invitation;
     const generate = button("Générer le paquet d'invitation", "button button-primary", async () => {
       try {
-        invitation?.secret?.fill(0);
         const created = await createProjectSharePackage(database, productId, activeProject.id, {
           participantPublicKey: participantKey.value,
           roleId: role.value,
-          baseUrl: location.href.split("#")[0]
+          baseUrl: location.href.split("#")[0],
+          invitation
         });
         invitation = created.invitation;
         sharePackageText = created.packageText;
@@ -413,6 +419,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
 
   function dispose() {
     void leaveRoom();
+    invitation?.secret?.fill(0);
+    invitation = null;
   }
 
   renderProjectList();
