@@ -14,7 +14,7 @@ if (!globalThis.crypto) globalThis.crypto = webcrypto;
 
 async function withDatabases(run) {
   const productId = "org.ric.project-space-test";
-  const names = [crypto.randomUUID(), crypto.randomUUID()].map(id => "project-space-" + id);
+  const names = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()].map(id => "project-space-" + id);
   const databases = await Promise.all(names.map(name => openPaillasseDatabase({ name })));
   try { await run(databases, productId); }
   finally {
@@ -150,5 +150,34 @@ test("lists signed project members and revokes their access idempotently", async
     });
     assert.equal(decision.allowed, false);
     assert.equal(decision.reason, "grant-revoked");
+  });
+});
+
+
+test("multiple participant grants reuse the same ephemeral room invitation", async () => {
+  await withDatabases(async ([ownerDb, firstGuestDb, secondGuestDb], productId) => {
+    const firstIdentity = await createLocalParticipantIdentity(firstGuestDb, productId);
+    const secondIdentity = await createLocalParticipantIdentity(secondGuestDb, productId);
+    const project = await createLocalProject(ownerDb, productId, {
+      title: "Salle multi-membres", relays: ["wss://relay.example"]
+    });
+    const firstPackage = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: firstIdentity.publicKey, baseUrl: "https://lab.example/"
+    });
+    const secondPackage = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: secondIdentity.publicKey,
+      baseUrl: "https://lab.example/",
+      invitation: firstPackage.invitation
+    });
+    assert.equal(secondPackage.url, firstPackage.url);
+    assert.equal(secondPackage.invitation, firstPackage.invitation);
+    assert.notEqual(secondPackage.grant.grantId, firstPackage.grant.grantId);
+    const firstAccepted = await acceptProjectSharePackage(firstGuestDb, productId, firstPackage.packageText);
+    const secondAccepted = await acceptProjectSharePackage(secondGuestDb, productId, secondPackage.packageText);
+    assert.equal(firstAccepted.project.id, project.id);
+    assert.equal(secondAccepted.project.id, project.id);
+    assert.deepEqual(firstAccepted.invitation.secret, secondAccepted.invitation.secret);
+    firstAccepted.invitation.secret.fill(0);
+    secondAccepted.invitation.secret.fill(0);
   });
 });
