@@ -60,7 +60,7 @@ Le modèle formel est un noyau de domaine séparé, persisté sous `formal-exper
 
 ## 7. Modèle TLA+
 
-`specs/ExperimentLifecycle.tla` décrit les transitions de run et les propriétés de non-altération des snapshots. Le fichier `specs/ExperimentLifecycle.cfg` fournit une instance finie de vérification. La CI télécharge TLA+ Tools 1.8.0, vérifie l'empreinte SHA-256 officielle de l'asset TLA+, exécute le parseur SANY puis TLC sur le modèle borné. Le contrôle automatique des deadlocks est désactivé pour ce modèle parce que les états où tous les runs sont terminaux sont volontairement quiescents ; les invariants de références, de bindings, de statuts et de rejeu restent vérifiés. Les tests JavaScript restent exécutables avec Node sans dépendance supplémentaire.
+`specs/ExperimentLifecycle.tla` décrit les transitions de run et les propriétés de non-altération des snapshots. Le fichier `specs/ExperimentLifecycle.cfg` fournit une instance finie de vérification. La CI télécharge TLA+ Tools 1.8.0, vérifie l'empreinte SHA-256 officielle de l'asset TLA+, exécute le parseur SANY puis TLC sur le modèle borné. Le contrôle automatique des deadlocks est désactivé parce que les états où tous les runs sont terminaux sont volontairement quiescents. Deux propriétés TLA+ explicites compensent ce réglage : tout état comportant au moins un run non terminal doit avoir une transition activable (`NoUnexpectedDeadlock`), et un état où tous les runs sont terminaux doit être quiescent (`TerminalQuiescence`). Les invariants de références, de bindings, de statuts et de rejeu restent également vérifiés. Les tests JavaScript restent exécutables avec Node sans dépendance supplémentaire.
 
 ## 8. Non-objectifs
 
