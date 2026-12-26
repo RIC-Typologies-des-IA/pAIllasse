@@ -223,6 +223,77 @@ try {
   await page.getByText("Expérience smoke", { exact: true }).waitFor();
   console.log("Experiment workspace smoke passed: explicit projects, experience lifecycle, session closure and project isolation.");
 
+  await page.getByLabel("Titre de l'expérience").fill("Migration cible");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Migration cible", { exact: true }).waitFor();
+  const migrationProjectId = await page.getByLabel("Projet des expériences").inputValue();
+  const migrationFixture = await page.evaluate(async projectId => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const settings = await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const productId = settings.find(item => String(item.key).startsWith("formal-experiments:"))?.productId;
+      if (!productId) throw new Error("Produit de test introuvable dans les paramètres.");
+      const fixture = {
+        schemaVersion: 1, activeBranchId: "legacy-branch",
+        branches: [{ id: "legacy-branch", name: "Historique smoke", parentBranchId: "main", turnIds: ["legacy-run"], sourceTurnId: null }],
+        runs: [{ id: "legacy-run", branchId: "legacy-branch", sourceTurnId: null, userMessage: "Question historique", assistantMessage: "Réponse historique", trace: [], parameters: {} }]
+      };
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction("settings", "readwrite");
+        transaction.objectStore("settings").put({
+          productId, key: "experiments:" + projectId, projectId, value: fixture,
+          schemaVersion: 1, updatedAt: new Date().toISOString()
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      return { productId, fixture };
+    } finally { db.close(); }
+  }, migrationProjectId);
+  await page.getByRole("button", { name: "Analyser l'historique", exact: true }).click();
+  await page.getByText(/1 branche\(s\), 1 exécution\(s\)/).waitFor();
+  await page.getByLabel("Experience cible de la migration").selectOption({ label: "Migration cible" });
+  await page.getByLabel("Statut de session pour legacy-branch").selectOption("closed");
+  await page.getByLabel("Décision pour l'exécution legacy-run").selectOption("include");
+  await page.getByRole("button", { name: "Construire et vérifier le plan", exact: true }).click();
+  await page.getByText(/Plan valide : 3 commande\(s\)/).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Confirmer l'import atomique", exact: true }).click();
+  await page.getByText("Import historique terminé. La source historique est restée intacte.", { exact: true }).waitFor();
+  const migrationVerification = await page.evaluate(async ({ productId, projectId, fixture }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const settings = await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const legacy = settings.find(item => item.productId === productId && item.key === "experiments:" + projectId);
+      const formal = settings.find(item => item.productId === productId && item.key === "formal-experiments:" + projectId);
+      return {
+        sourceUnchanged: JSON.stringify(legacy?.value) === JSON.stringify(fixture),
+        workSessionImported: formal?.value?.workSessions?.some(item => item.metadata?.migration?.legacyBranchId === "legacy-branch") || false,
+        datasetImported: formal?.value?.datasetRevisions?.some(item => item.sourceWorkSessionId && item.items?.some(entry => entry.id === "legacy-run" || entry.id === "legacy-run:legacy-run")) || false
+      };
+    } finally { db.close(); }
+  }, { productId: migrationFixture.productId, projectId: migrationProjectId, fixture: migrationFixture.fixture });
+  if (!migrationVerification.sourceUnchanged || !migrationVerification.workSessionImported || !migrationVerification.datasetImported) {
+    throw new Error("L'import historique n'a pas conservé la source ou créé les enregistrements formels attendus : " + JSON.stringify(migrationVerification));
+  }
+
   const hostPage = page;
   const followerPage = await context.newPage();
   const sessionCode = "smoke-" + randomUUID().slice(0, 8);
