@@ -105,14 +105,16 @@ export async function dispatchLegacyMigrationPlan(db, productId, projectId, plan
     if (alreadyApplied !== 0) {
       throw new Error("A partial migration batch is present; refusing to guess or continue it.");
     }
-    if (migrationFingerprint(state) !== plan.source.baseStateFingerprint) {
+    if (migrationFingerprint(state) !== plan.source.baseStateFingerprint
+      || canonicalCommand(state) !== plan.source.baseStateCanonical) {
       throw new Error("Formal experiment state changed after the migration preview; rebuild the plan.");
     }
 
     for (const command of plan.commands) state = applyExperimentCommand(state, command);
     validateFormalExperimentState(state);
     assertProductScope(state, productId);
-    if (migrationFingerprint(state) !== plan.validation.resultingStateFingerprint) {
+    if (migrationFingerprint(state) !== plan.validation.resultingStateFingerprint
+      || canonicalCommand(state) !== canonicalCommand(plan.validation.resultingState)) {
       throw new Error("Committed migration result differs from the validated dry-run result.");
     }
     return state;
