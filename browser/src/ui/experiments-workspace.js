@@ -321,6 +321,31 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       if (dataset) copy.append(node("small", "", (run.results?.length || 0) + "/" + dataset.items.length + " élément(s) checkpointé(s)"));
       if (run.error) copy.append(node("small", "experiment-error", run.error));
       row.append(copy);
+      if (run.status === "completed") {
+        const evaluations = formalState.evaluations.filter(item => item.runId === run.id);
+        copy.append(node("small", "", evaluations.length + " évaluation(s)"));
+        const evaluationForm = node("div", "experiment-form");
+        const scoreLabel = node("label", "experiment-field", "Note humaine / 5");
+        const scoreInput = node("input", "chat-input");
+        scoreInput.type = "number"; scoreInput.min = "0"; scoreInput.max = "5"; scoreInput.step = "0.5"; scoreInput.value = "3";
+        scoreInput.setAttribute("aria-label", "Note humaine sur 5 pour " + run.id);
+        scoreLabel.append(scoreInput);
+        const commentInput = node("textarea", "chat-input");
+        commentInput.rows = 2; commentInput.placeholder = "Commentaire facultatif";
+        commentInput.setAttribute("aria-label", "Commentaire d'évaluation pour " + run.id);
+        evaluationForm.append(scoreLabel, commentInput, action("Enregistrer l'évaluation", () => runOperation(async () => {
+          const score = Number(scoreInput.value);
+          if (!Number.isFinite(score) || score < 0 || score > 5) throw new RangeError("La note doit être comprise entre 0 et 5.");
+          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+            type: "EVALUATE_RUN", runId: run.id, evaluationId: localId(), method: "human",
+            value: { score, comment: commentInput.value.trim() }
+          });
+          await refreshProject();
+          status.textContent = "Évaluation enregistrée.";
+          status.dataset.kind = "success";
+        }), "button button-secondary button-small"));
+        row.append(evaluationForm);
+      }
       if (["planned", "failed"].includes(run.status) && configuration?.content?.inferenceProfile) {
         row.append(action(run.status === "planned" ? "Exécuter" : "Reprendre", () => runOperation(() => executeRun(run, configuration, dataset, run.status === "failed")), "button button-primary button-small"));
       } else if (run.status === "running") {
@@ -335,6 +360,40 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       } else if (run.status === "completed" && run.result?.itemCount !== undefined) row.append(node("small", "", run.result.itemCount + " élément(s) exécuté(s)"));
       else if (run.status === "cancelled" && run.results?.length) row.append(node("small", "", "Résultats partiels conservés ; créer un rejeu pour repartir."));
       runList.append(row);
+    }
+    const batches = new Map();
+    for (const run of runs) {
+      if (!run.batchId) continue;
+      if (!batches.has(run.batchId)) batches.set(run.batchId, []);
+      batches.get(run.batchId).push(run);
+    }
+    for (const [batchId, batchRuns] of batches) {
+      if (batchRuns.length < 2) continue;
+      const dataset = formalState.datasetRevisions.find(item => item.id === batchRuns[0].datasetRevisionId);
+      if (!dataset) continue;
+      const details = node("details", "experiment-comparison");
+      details.append(node("summary", "", "Comparer les variantes · " + batchId));
+      const table = node("table", "experiment-comparison-table");
+      const head = node("thead");
+      const header = node("tr");
+      for (const label of ["Configuration", "État", ...dataset.items.map(item => item.id)]) header.append(node("th", "", label));
+      head.append(header);
+      const body = node("tbody");
+      for (const run of batchRuns) {
+        const row = node("tr");
+        row.append(node("th", "", run.configurationRevisionId));
+        row.append(node("td", "", run.status));
+        for (const item of dataset.items) {
+          const result = run.results?.find(entry => entry.datasetItemId === item.id);
+          const response = result?.response;
+          const output = typeof response?.content === "string" ? response.content : response === undefined ? "—" : JSON.stringify(response);
+          row.append(node("td", "", output.length > 600 ? output.slice(0, 597) + "…" : output));
+        }
+        body.append(row);
+      }
+      table.append(head, body);
+      details.append(table);
+      runList.append(details);
     }
   }
 

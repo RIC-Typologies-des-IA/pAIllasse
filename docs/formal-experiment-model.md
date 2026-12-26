@@ -122,3 +122,8 @@ En cas d'erreur fournisseur, les résultats déjà enregistrés restent attaché
 La sémantique est « au moins une tentative » pour l'élément en vol au moment d'une interruption : si le fournisseur a répondu mais que le checkpoint n'a pas été écrit, cet élément sera rejoué. Les fournisseurs externes ne garantissent pas tous l'idempotence des requêtes ; ce cas est signalé plutôt que masqué.
 
 Les Runs historiques sans checkpoint sont normalisés en lecture avec checkpointVersion 0 ; leur résultat agrégé historique reste opaque et inchangé.
+
+
+### Évaluation et comparaison des variantes
+
+Les Runs terminés peuvent recevoir une évaluation humaine indépendante (note de 0 à 5 et commentaire). L'évaluation est un enregistrement append-only lié au Run, avec l'identité de l'évaluateur et la méthode. Les résultats d'un batch sont présentés dans un tableau comparatif : une ligne par configuration, une colonne par élément du Dataset, et les sorties réellement enregistrées. Les résultats ne sont pas normalisés ni classés automatiquement ; l'interprétation reste explicite.

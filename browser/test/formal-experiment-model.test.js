@@ -428,3 +428,15 @@ test("legacy completed Runs preserve their aggregate result without reinterpreti
   assert.deepEqual(state.runs[0].results, []);
   assert.deepEqual(state.runs[0].result.items, [{ answer: "historic" }]);
 });
+
+test("evaluations are attached only to completed Runs and preserve the evaluator value", () => {
+  const f = fixture();
+  f.apply({ type: "PLAN_RUN", runId: "evaluated-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
+  assert.throws(() => f.apply({ type: "EVALUATE_RUN", runId: "evaluated-run", evaluationId: "early-eval", value: { score: 4 } }), /Only a completed run can be evaluated/);
+  f.apply({ type: "START_RUN", runId: "evaluated-run" });
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "evaluated-run", result: { datasetItemId: "case-1", response: { content: "answer" } } });
+  f.apply({ type: "FINISH_RUN", runId: "evaluated-run", result: {} });
+  f.apply({ type: "EVALUATE_RUN", runId: "evaluated-run", evaluationId: "human-eval", method: "human", value: { score: 4.5, comment: "Bonne réponse" } });
+  assert.deepEqual(f.state.evaluations[0].value, { score: 4.5, comment: "Bonne réponse" });
+  assert.equal(validateFormalExperimentState(f.state), true);
+});

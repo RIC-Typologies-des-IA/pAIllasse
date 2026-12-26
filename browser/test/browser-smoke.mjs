@@ -206,6 +206,10 @@ try {
   await page.getByText("Run terminé", { exact: true }).waitFor();
   await page.getByText("2/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
   if (!failedSecondExperimentItem) throw new Error("Le scénario d'échec fournisseur n'a pas été exercé.");
+  await page.getByLabel("Note humaine sur 5 pour " + (await page.locator(".experiment-row").first().innerText()).split(" ·")[0].replace("Run terminé", "").trim()).fill("4.5").catch(() => {});
+  await page.getByRole("button", { name: "Enregistrer l'évaluation", exact: true }).first().click();
+  await page.getByText("1 évaluation(s)", { exact: true }).waitFor();
+  await page.locator("details.experiment-comparison").locator("summary").waitFor();
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Expériences", exact: true }).click();
   await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
