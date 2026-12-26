@@ -298,7 +298,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     const text = textarea.value.trim();
     if (!text || busy || !activeConversation) return;
     const messageContent = documentContext
-      ? "Contexte documentaire sélectionné (« " + documentContext.documentTitle + " », bloc " + documentContext.blockId + ") :\n" +
+      ? "Contexte documentaire sélectionné (« " + documentContext.documentTitle + " », document " + documentContext.documentId + ", bloc " + documentContext.blockId + ") :\n" +
         documentContext.quote + "\n\nDemande :\n" + text
       : text;
     const profile = effectiveProfile();
