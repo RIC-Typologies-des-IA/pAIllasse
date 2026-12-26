@@ -156,24 +156,31 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
-  await page.goto(origin + "/presentation-demo.html", { waitUntil: "networkidle" });
-  await page.getByText("/chat", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Ajouter un co-présentateur" }).click();
-  const commandAs = page.locator("#command-as");
-  if (await commandAs.locator("option").count() !== 2) {
-    throw new Error("Le co-présentateur n'est pas proposé comme auteur des commandes.");
-  }
-  await commandAs.selectOption("carol");
-  await page.getByRole("button", { name: "Ouvrir les documents" }).click();
-  await page.getByText("/documents", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Donner la main à Bob" }).click();
-  await page.getByText("Présentateur principal : bob", { exact: false }).waitFor();
-  await commandAs.selectOption("bob");
-  await page.getByRole("button", { name: "Ouvrir les expériences" }).click();
-  await page.getByText("/experiments", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Terminer" }).click();
-  await page.getByText("Session terminée.", { exact: true }).waitFor();
-  console.log("Presentation smoke passed: co-presenter commands, handoff, shared state and session end.");
+  const hostPage = page;
+  const followerPage = await context.newPage();
+  const sessionCode = "smoke-" + crypto.randomUUID().slice(0, 8);
+  const demoUrl = origin + "/presentation-demo.html";
+  await hostPage.goto(demoUrl, { waitUntil: "networkidle" });
+  await hostPage.locator("#participant-name").fill("Alice");
+  await hostPage.locator("#session-code").fill(sessionCode);
+  await hostPage.getByRole("button", { name: "Créer une session" }).click();
+  await hostPage.locator("#workspace").waitFor({ state: "visible" });
+  await followerPage.goto(demoUrl, { waitUntil: "networkidle" });
+  await followerPage.locator("#participant-name").fill("Bob");
+  await followerPage.locator("#session-code").fill(sessionCode);
+  await followerPage.getByRole("button", { name: "Rejoindre la session" }).click();
+  await hostPage.getByText("Bob", { exact: false }).waitFor({ timeout: 5000 });
+  await followerPage.getByRole("button", { name: "Suivre la présentation" }).click();
+  await hostPage.getByRole("button", { name: "Ouvrir les documents" }).click();
+  await followerPage.locator("#local-state strong").getByText("/documents", { exact: true }).waitFor({ timeout: 5000 });
+  await followerPage.getByRole("button", { name: "Quitter le suivi" }).click();
+  await followerPage.locator("#local-state strong").getByText("/personnel", { exact: true }).waitFor();
+  await hostPage.getByRole("button", { name: "Ouvrir les expériences" }).click();
+  await followerPage.locator("#local-state strong").getByText("/personnel", { exact: true }).waitFor();
+  await followerPage.getByRole("button", { name: "Suivre la présentation" }).click();
+  await followerPage.locator("#local-state strong").getByText("/experiments", { exact: true }).waitFor({ timeout: 5000 });
+  console.log("Presentation smoke passed: two independent tabs exchanged commands; follow, leave, local-state restore and resume were verified.");
+  await followerPage.close();
 
   console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
   await context.close();
