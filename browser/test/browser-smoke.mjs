@@ -214,7 +214,15 @@ try {
   if (!participantPublicKey) throw new Error("L'identité participante locale n'a pas été créée.");
   await page.getByRole("textbox", { name: "Clé publique du participant" }).fill(JSON.stringify(participantPublicKey));
   await page.getByRole("button", { name: "Générer le paquet d'invitation" }).click();
+  await page.waitForFunction(() => {
+    const output = document.querySelector('textarea[aria-label="Paquet d\'invitation"]');
+    const status = document.querySelector(".project-status");
+    return Boolean(output?.value) || status?.dataset.kind === "error";
+  });
   const invitationPackageText = await page.getByRole("textbox", { name: "Paquet d'invitation", exact: true }).inputValue();
+  if (!invitationPackageText) {
+    throw new Error("La création du paquet d'invitation a échoué : " + await page.locator(".project-status").textContent());
+  }
   const invitationPackage = JSON.parse(invitationPackageText);
   if (!invitationPackage.invitationUrl.includes("#paillasse-invite=") ||
       invitationPackage.accessGrant.roleId !== "editor" ||
