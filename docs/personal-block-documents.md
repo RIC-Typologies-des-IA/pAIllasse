@@ -26,7 +26,7 @@ Le parseur et le sérialiseur Markdown couvrent les structures prises en charge.
 
 L'espace « Mes documents » est séparé du chat et des documents de produit. Il propose la création, l'édition de blocs, leur déplacement et leur suppression, l'enregistrement explicite avec contrôle de révision et l'export Markdown.
 
-Les contenus restent textuels dans cette première interface. Les commentaires ciblés sont attachés à un bloc stable et à une plage de texte, avec citation et contexte pour retrouver un passage déplacé. Les fils acceptent des réponses et peuvent être résolus ou rouverts. L'interface signale les ancres ambiguës ou perdues sans les déplacer automatiquement. La mise en forme inline riche, l'insertion depuis le chat et la publication vers un projet ne sont pas encore activées.
+Les contenus restent textuels dans cette première interface. Les commentaires ciblés sont attachés à un bloc stable et à une plage de texte, avec citation et contexte pour retrouver un passage déplacé. Les fils acceptent des réponses et peuvent être résolus ou rouverts. L'interface signale les ancres ambiguës ou perdues sans les déplacer automatiquement. Une sélection peut être transmise explicitement au chat : le passage et sa provenance (document et bloc) sont affichés avant l'envoi, peuvent être retirés, puis sont intégrés au message utilisateur persistant. Aucune requête IA n'est déclenchée depuis l'éditeur. La mise en forme inline riche et la publication vers un projet ne sont pas encore activées.
 
 ## Limites
 
