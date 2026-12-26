@@ -23,14 +23,18 @@ export function assertAnnotationThread(thread) {
   if (!isRecord(thread) || typeof thread.id !== "string" || !thread.id.trim() ||
       !isRecord(thread.anchor) || thread.anchor.version !== 1 ||
       typeof thread.anchor.blockId !== "string" || !thread.anchor.blockId.trim() ||
-      thread.anchor.offsetEncoding !== "utf-16" ||
+      thread.anchor.blockId.length > 256 || thread.anchor.offsetEncoding !== "utf-16" ||
       !Number.isSafeInteger(thread.anchor.start) || !Number.isSafeInteger(thread.anchor.end) ||
       thread.anchor.start < 0 || thread.anchor.end <= thread.anchor.start ||
       typeof thread.anchor.quote !== "string" || !thread.anchor.quote ||
+      thread.anchor.quote.length !== thread.anchor.end - thread.anchor.start ||
+      typeof thread.anchor.prefix !== "string" || thread.anchor.prefix.length > 48 ||
+      typeof thread.anchor.suffix !== "string" || thread.anchor.suffix.length > 48 ||
       typeof thread.body !== "string" || !thread.body.trim() || thread.body.length > MAX_COMMENT_LENGTH ||
-      typeof thread.authorId !== "string" || !thread.authorId.trim() ||
+      typeof thread.authorId !== "string" || !thread.authorId.trim() || thread.authorId.length > 256 ||
       !["open", "resolved"].includes(thread.status) ||
-      typeof thread.createdAt !== "string" || typeof thread.updatedAt !== "string" ||
+      typeof thread.createdAt !== "string" || !thread.createdAt ||
+      typeof thread.updatedAt !== "string" || !thread.updatedAt ||
       !Array.isArray(thread.replies) || thread.replies.length > MAX_REPLIES) {
     throw new TypeError("Fil de commentaires invalide.");
   }
