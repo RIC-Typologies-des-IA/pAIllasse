@@ -26,7 +26,7 @@ Le dépôt démarre volontairement sur un socle propre. L'extraction depuis Assi
 
 Lire [le contrat de présentation collaborative](docs/collaborative-presentation-contract.md), [le moteur de scoring expérimental](docs/experiment-scoring.md), [les documents personnels à blocs](docs/personal-block-documents.md), [les frontières entre le socle et les produits](docs/architecture-boundaries.md), le [contrat de configuration produit](docs/product-configuration.md), le [contrat d'inférence générique](docs/inference-contract.md), le [contrat d'expérimentation et de workflow](docs/experiment-workflow-contract.md), le [contrat d'espace de travail, de prompts et d'annotations](docs/workspace-contract.md), le [contrat de stockage](docs/storage-contract.md) et la [stratégie de reprise des données ICARE](docs/data-migration.md).
 
-Les données historiques sont copiées vers le stockage pAIllasse sans modifier ni supprimer la base source. La reprise ICARE est déclenchée uniquement pour le produit ICARE. Les conversations de la première interface sont privées et locales ; le parcours utilisateur de collaboration et les conversations partagées restent à raccorder aux identités et permissions.
+Les données historiques sont copiées vers le stockage pAIllasse sans modifier ni supprimer la base source. La reprise ICARE est déclenchée uniquement pour le produit ICARE. Les conversations et documents personnels restent privés et locaux ; la présentation collaborative est intégrée aux espaces Chat/Documents entre onglets de même origine, sans partager les identifiants ou contenus privés. Le transport multi-appareils et l'autorisation des participants par grants signés restent à finaliser.
 
 ## Développement
 
