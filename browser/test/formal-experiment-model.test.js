@@ -72,7 +72,7 @@ test("closed work session can create a dataset from selected captured items", ()
   assert.throws(() => f.apply({ type: "CREATE_DATASET_FROM_WORK_SESSION", workSessionId: "dataset-session", datasetId: "captured-data", revisionId: "captured-data-r1" }), /Close the work session/);
   f.apply({ type: "CLOSE_WORK_SESSION", workSessionId: "dataset-session" });
   f.apply({ type: "CREATE_DATASET_FROM_WORK_SESSION", workSessionId: "dataset-session", itemIds: ["captured-2"], datasetId: "captured-data", revisionId: "captured-data-r1" });
-  const revision = f.state.datasetRevisions[0];
+  const revision = f.state.datasetRevisions.find(item => item.id === "captured-data-r1");
   assert.equal(revision.sourceWorkSessionId, "dataset-session");
   assert.deepEqual(revision.items.map(item => item.id), ["captured-2"]);
   assert.deepEqual(revision.items[0].payload, { input: "two" });
