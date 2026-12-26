@@ -111,7 +111,8 @@ export async function createProjectSharePackage(database, productId, projectId, 
   participantPublicKey,
   baseUrl,
   roleId = "editor",
-  lifetimeSeconds = 86400
+  lifetimeSeconds = 86400,
+  invitation = null
 } = {}) {
   const project = requireProject(await getProject(database, productId, projectId));
   const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
@@ -129,10 +130,16 @@ export async function createProjectSharePackage(database, productId, projectId, 
     roles: project.roles
   });
   await saveAccessGrant(database, productId, grant);
-  const invitation = createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
-  const url = buildInvitationUrl(baseUrl, invitation);
+  const roomInvitation = invitation || createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
+  if (roomInvitation.projectId !== projectId ||
+      !(roomInvitation.secret instanceof Uint8Array) || roomInvitation.secret.byteLength !== 32 ||
+      !Number.isSafeInteger(roomInvitation.expiresAt) || roomInvitation.expiresAt <= Date.now() ||
+      JSON.stringify(normalizeProjectRelays(roomInvitation.relays)) !== JSON.stringify(normalizeProjectRelays(project.relays))) {
+    throw new Error("L'invitation de salle est invalide, expirée ou appartient à un autre projet.");
+  }
+  const url = buildInvitationUrl(baseUrl, roomInvitation);
   return {
-    invitation,
+    invitation: roomInvitation,
     grant,
     url,
     packageText: JSON.stringify({ invitationUrl: url, accessGrant: grant }, null, 2)
@@ -292,15 +299,16 @@ export async function openLocalProjectRoom(database, productId, projectId, {
     throw new Error("Créez ou acceptez un lien d'invitation valide avant d'ouvrir la salle.");
   }
   let signaling;
+  const signalingSecret = invite.secret.slice();
   try {
     signaling = await createNostrSignalingSession({
       relays: invite.relays,
       projectId,
-      inviteSecret: invite.secret,
+      inviteSecret: signalingSecret,
       onError
     });
   } finally {
-    invite.secret.fill(0);
+    signalingSecret.fill(0);
   }
   const identityProofProvider = context => createSessionIdentityProof({
     identity: participantIdentity,
