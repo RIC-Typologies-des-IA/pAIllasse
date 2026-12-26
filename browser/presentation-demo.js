@@ -31,7 +31,7 @@ const send = message => {
 };
 function applyState(next) {
   if (!next || next.protocol !== PROTOCOL || next.sessionId !== state?.sessionId) return;
-  if (state && next.sequence < state.sequence) return;
+  if (state && (next.epoch < state.epoch || (next.epoch === state.epoch && next.sequence < state.sequence))) return;
   state = next;
   if (following || state.presenters.includes(participantId)) localRoute = state.route;
   persist();
@@ -96,7 +96,7 @@ function render() {
     state.presenters.includes(participantId) ? "Vous pouvez piloter la présentation." : "Votre interface reste indépendante.";
 }
 function hostCommit(actorId, route) {
-  if (!isHost || state.status !== "active" || !state.presenters.includes(actorId)) return;
+  if (!isHost || state.status !== "active" || !state.presenters.includes(actorId) ||\n      !["/chat", "/documents", "/experiments"].includes(route)) return;
   state = { ...state, route, sequence: state.sequence + 1, lastActorId: actorId };
   if (state.presenters.includes(participantId)) localRoute = route;
   publishSnapshot();
