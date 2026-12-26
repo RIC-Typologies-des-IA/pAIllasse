@@ -31,7 +31,7 @@ async function start() {
     const showChat = async (documentContext = null) => {
       try {
         await renderChatWorkspace({
-          root, product, storageState, onOpenDocuments: showDocuments, initialDocumentContext
+          root, product, storageState, onOpenDocuments: showDocuments, initialDocumentContext: documentContext
         });
       } catch (error) {
         showError(error);
