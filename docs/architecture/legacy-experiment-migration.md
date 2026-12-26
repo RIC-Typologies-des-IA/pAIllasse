@@ -104,3 +104,14 @@ Les interactions incluses sont conservées comme payloads historiques exacts dan
 Le plan est lié à une empreinte de source et à un lot déterministe par produit/projet/source. Chaque commande porte une clé d'idempotence. Le dry-run renvoie l'état formel candidat validé, les correspondances et les comptes, mais indique explicitement `persisted: false` et `sourceModified: false`. Il n'existe toujours aucune écriture IndexedDB ni aucune suppression de données historiques dans ce module.
 
 La couverture automatisée vérifie notamment les décisions obligatoires, l'existence de l'Experience cible, le refus de fermer implicitement une session active, la conservation exacte du payload, le refus des données sensibles détectées et la validation du résultat par le modèle formel.
+
+## Troisième tranche : validation transactionnelle du commit
+
+`dispatchLegacyMigrationPlan` dans `formal-store.js` est le seul chemin de commit actuellement fourni. Il :
+- vérifie que le plan vise exactement le produit et le projet du stockage ;
+- vérifie l'empreinte de l'état formel de base afin de refuser un plan devenu obsolète ;
+- rejoue toutes les commandes dans une seule transaction IndexedDB sur la clé formelle dédiée ;
+- vérifie à nouveau les invariants, la portée produit et l'empreinte du résultat avant commit ;
+- rend la répétition du même lot idempotente et refuse les lots partiellement présents ou les clés réutilisées avec une commande différente.
+
+Ce chemin ne modifie jamais la clé historique. La source historique doit être fournie à l'étape de préparation par le futur adaptateur applicatif ; le commit ne fait aucune suppression ni réécriture de cette source. Aucun consommateur UI n'appelle encore ce chemin : il constitue un service de migration testable, pas une migration automatique au démarrage.
