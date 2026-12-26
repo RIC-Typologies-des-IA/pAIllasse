@@ -16,6 +16,8 @@ ASSUME
   /\ Cardinality(BatchTargets) = Cardinality(ProtocolConfigurations)
   /\ DatasetItems # {}
 
+DatasetItemsByRevision == [d \in DatasetRevisions |-> DatasetItems]
+
 RunStates == {"absent", "planned", "running", "completed", "failed", "cancelled"}
 Terminal == {"completed", "failed", "cancelled"}
 ImmutableTerminal == {"completed", "cancelled"}
