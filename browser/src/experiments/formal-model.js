@@ -28,6 +28,8 @@ export function createFormalExperimentState(value = {}) {
     }
     state[key] = source[key] === undefined ? [] : clone(source[key]);
   }
+  // Backward-compatible normalization for WorkSessions created before item capture existed.
+  for (const session of state.workSessions) if (session.items === undefined) session.items = [];
   return state;
 }
 
@@ -429,13 +431,13 @@ function execute(state, command) {
       if (!Object.hasOwn(command, "payload")) throw new TypeError("A work session item payload is required.");
       const item = { id: command.itemId, payload: clone(command.payload), source: clone(command.source ?? null), createdAt: now, createdBy: agentId };
       appendUnique(session.items, item, "work session item");
-      addProvenance(state, { id: command.provenanceId || item.id + ":captured", activity: "capture-work-session-item", used: [session.id], generated: [item.id], agentId, at: now });
+      addProvenance(state, { id: command.provenanceId || session.id + ":" + item.id + ":captured", activity: "capture-work-session-item", used: [session.id], generated: [item.id], agentId, at: now });
       return item;
     }
     case "CREATE_DATASET_FROM_WORK_SESSION": {
       const session = find(state.workSessions, command.workSessionId, "Source work session");
       if (session.status !== "closed") throw new Error("Close the work session before freezing it as a dataset.");
-      const selectedIds = command.itemIds === undefined ? session.items.map(item => item.id) : command.itemIds;
+      const selectedIds = command.itemIds === undefined ? (session.items ?? []).map(item => item.id) : command.itemIds;
       if (!Array.isArray(selectedIds) || !selectedIds.length || new Set(selectedIds).size !== selectedIds.length) {
         throw new Error("Dataset creation requires unique selected work session item identifiers.");
       }

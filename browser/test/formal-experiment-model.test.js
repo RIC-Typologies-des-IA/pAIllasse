@@ -44,6 +44,15 @@ test("a closed work session can be frozen into a dataset revision", () => {
   assert.equal(validateFormalExperimentState(f.state), true);
 });
 
+test("older formal work sessions normalize to an empty capture collection", () => {
+  const state = createFormalExperimentState({
+    experiences: [{ id: "legacy-exp", headRevisionId: null }],
+    workSessions: [{ id: "legacy-session", experienceId: "legacy-exp", status: "closed", startedAt: "2026-01-01T00:00:00.000Z", endedAt: "2026-01-01T00:01:00.000Z" }]
+  });
+  assert.deepEqual(state.workSessions[0].items, []);
+  assert.equal(validateFormalExperimentState(state), true);
+});
+
 test("work session items are append-only and cannot be captured after closure", () => {
   const f = fixture();
   f.apply({ type: "CREATE_WORK_SESSION", workSessionId: "capture-session", experienceId: "exp-1" });
