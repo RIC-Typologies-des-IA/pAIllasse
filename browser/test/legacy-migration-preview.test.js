@@ -68,7 +68,8 @@ test("detects branch ancestry cycles and duplicate identities", () => {
     branches: [
       { id: "a", parentBranchId: "b" },
       { id: "b", parentBranchId: "a" },
-      { id: "a", parentBranchId: "main" }
+      { id: "duplicate", parentBranchId: "main" },
+      { id: "duplicate", parentBranchId: "main" }
     ],
     runs: []
   });
