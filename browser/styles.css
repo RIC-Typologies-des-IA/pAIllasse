@@ -200,3 +200,6 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
   .presentation-status { text-align: left; }
   .presentation-actions { justify-content: flex-start; }
 }
+
+.presentation-participant-select { max-width: 120px; min-width: 90px; padding: .42rem .5rem; border: 1px solid #d7e0eb; border-radius: 7px; color: #172b4d; background: #fff; font-size: .78rem; }
+.presentation-roster { max-width: 360px; color: #dce5f2; font-size: .7rem; text-align: right; overflow-wrap: anywhere; }

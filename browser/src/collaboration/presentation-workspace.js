@@ -1,4 +1,4 @@
-import { createPresentationSession, createPresentationFollower } from "./presentation.js";
+import { createPresentationSession } from "./presentation.js";
 
 const element = (tag, className = "", text) => {
   const node = document.createElement(tag);
@@ -14,11 +14,10 @@ const button = (label, action) => {
   return node;
 };
 
-/**
- * Same-origin, same-browser-tab transport for the real application workspaces.
- * It shares only the workspace kind (/chat or /documents), never private resource IDs.
- * This is deliberately not advertised as a multi-device transport.
- */
+const PROTOCOL = "paillasse.workspace-presentation.v1";
+const ROUTES = new Set(["/chat", "/documents"]);
+
+/** Same-origin tab adapter. Private resource identifiers and content are never transmitted. */
 export function createPresentationWorkspaceControls({ productId, getRoute, navigate }) {
   if (!productId || typeof getRoute !== "function" || typeof navigate !== "function") {
     throw new TypeError("Configuration de présentation incomplète.");
@@ -32,6 +31,10 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   let savedRoute = null;
   let host = false;
   let sessionCode = "";
+  let pendingPromotion = false;
+  let lastEpoch = 0;
+  let lastSequence = -1;
+  const pendingPromotions = new Map();
 
   const panel = element("div", "presentation-controls");
   const code = element("input", "presentation-session-code");
@@ -44,51 +47,154 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   const actions = element("div", "presentation-actions");
   const create = button("Présenter", createSession);
   const join = button("Rejoindre", joinSession);
-  const follow = button("Suivre", startFollowing);
-  const leave = button("Quitter le suivi", stopFollowing);
+  const followButton = button("Suivre", startFollowing);
   const resume = button("Reprendre", startFollowing);
+  const leave = button("Quitter le suivi", stopFollowing);
   const end = button("Terminer", endSession);
-  follow.hidden = true;
-  leave.hidden = true;
+  const participantSelect = element("select", "presentation-participant-select");
+  participantSelect.setAttribute("aria-label", "Participant de présentation");
+  const invite = button("Inviter co-présentateur", inviteCoPresenter);
+  const transfer = button("Donner la main", requestTransfer);
+  const acceptPromotion = button("Accepter la co-présentation", acceptCoPresentation);
+  const acceptTransfer = button("Accepter la main", acceptHandoff);
+  const roster = element("span", "presentation-roster", "");
+  followButton.hidden = true;
   resume.hidden = true;
+  leave.hidden = true;
   end.hidden = true;
-  actions.append(create, code, join, follow, resume, leave, end);
-  panel.append(actions, status);
+  participantSelect.hidden = true;
+  invite.hidden = true;
+  transfer.hidden = true;
+  acceptPromotion.hidden = true;
+  acceptTransfer.hidden = true;
+  roster.hidden = true;
+  actions.append(create, code, join, followButton, resume, leave,
+    participantSelect, invite, transfer, acceptPromotion, acceptTransfer, end);
+  panel.append(actions, roster, status);
 
   function setStatus(message) { status.textContent = message; }
+  function currentSnapshot() { return host ? session?.getSnapshot() || null : remoteSnapshot; }
+  function isPresenter() { return currentSnapshot()?.presenters?.includes(participantId) === true; }
+  function isLeadPresenter() { return currentSnapshot()?.leadPresenterId === participantId; }
+  function closeChannel() { channel?.close(); channel = null; }
 
-  function closeChannel() {
-    channel?.close();
-    channel = null;
+  function sendToCoordinator(message) {
+    if (!channel || host) return false;
+    channel.postMessage({ protocol: PROTOCOL, ...message });
+    return true;
   }
 
-  function sendSnapshot(type = "snapshot") {
+  function broadcastControl(type, detail = {}) {
+    if (host && channel) channel.postMessage({ protocol: PROTOCOL, type, ...detail });
+  }
+
+  function sendSnapshot() {
     if (!host || !channel || !session) return;
-    channel.postMessage({ protocol: "paillasse.workspace-presentation.v1", type, snapshot: session.getSnapshot() });
+    channel.postMessage({ protocol: PROTOCOL, type: "snapshot", snapshot: session.getSnapshot() });
+    updateControls();
   }
 
   function applySnapshot(snapshot) {
-    if (!snapshot || snapshot.projectId !== productId || snapshot.status !== "active") return;
+    if (!snapshot || snapshot.projectId !== productId || snapshot.sessionId !== sessionCode || snapshot.status !== "active" ||
+        !Number.isSafeInteger(snapshot.epoch) || !Number.isSafeInteger(snapshot.sequence) ||
+        snapshot.epoch < lastEpoch || (snapshot.epoch === lastEpoch && snapshot.sequence < lastSequence)) return;
+    lastEpoch = snapshot.epoch;
+    lastSequence = snapshot.sequence;
     remoteSnapshot = snapshot;
-    if (following) {
-      const route = snapshot.state?.route;
-      if (route === "/chat" || route === "/documents") {
-        Promise.resolve(navigate(route, { fromPresentation: true })).then(accepted => {
-          if (accepted === false) setStatus("Suivi suspendu : navigation locale non autorisée (modifications à préserver).");
-        });
-      }
+    if (following && ROUTES.has(snapshot.state?.route)) {
+      Promise.resolve(navigate(snapshot.state.route, { fromPresentation: true })).then(accepted => {
+        if (accepted === false) setStatus("Suivi suspendu : l’espace local ne peut pas être déplacé pour le moment.");
+      });
     }
     updateControls();
   }
 
+  function refreshParticipantSelect(snapshot) {
+    const selected = participantSelect.value;
+    participantSelect.replaceChildren();
+    for (const id of snapshot?.participants || []) {
+      if (id === participantId) continue;
+      const option = element("option", "", id.slice(0, 8));
+      option.value = id;
+      participantSelect.append(option);
+    }
+    if ([...participantSelect.options].some(option => option.value === selected)) {
+      participantSelect.value = selected;
+    }
+    participantSelect.disabled = participantSelect.options.length === 0;
+  }
+
   function updateControls() {
-    create.hidden = Boolean(channel);
-    join.hidden = Boolean(channel);
-    code.hidden = Boolean(channel);
-    follow.hidden = !channel || host || following || !remoteSnapshot || hasFollowed;
-    resume.hidden = !channel || host || following || !remoteSnapshot || !hasFollowed;
+    const snapshot = currentSnapshot();
+    const connected = Boolean(channel);
+    create.hidden = connected;
+    join.hidden = connected;
+    code.hidden = connected;
+    followButton.hidden = !connected || host || following || !remoteSnapshot || hasFollowed;
+    resume.hidden = !connected || host || following || !remoteSnapshot || !hasFollowed;
     leave.hidden = !following;
-    end.hidden = !host;
+    end.hidden = !connected || !isPresenter();
+    participantSelect.hidden = !connected || !isLeadPresenter() ||
+      !snapshot?.participants?.some(id => id !== participantId);
+    acceptPromotion.hidden = !pendingPromotion;
+    acceptTransfer.hidden = snapshot?.pendingTransfer?.to !== participantId;
+    roster.hidden = !snapshot;
+    if (snapshot) {
+      refreshParticipantSelect(snapshot);
+      roster.textContent = "Présentateurs : " + snapshot.presenters.map(id => id.slice(0, 8)).join(", ");
+    }
+    const selected = participantSelect.value;
+    invite.hidden = participantSelect.hidden || !selected || snapshot?.presenters?.includes(selected);
+    transfer.hidden = participantSelect.hidden || !selected;
+  }
+
+  function handleCoordinatorMessage(message) {
+    if (!host || !session) return;
+    const snapshot = session.getSnapshot();
+    try {
+      if (message.type === "hello") {
+        if (typeof message.participantId !== "string") return;
+        session.addParticipant(message.participantId);
+        sendSnapshot();
+      } else if (message.type === "promote-intent") {
+        if (message.epoch !== snapshot.epoch || message.actorId !== snapshot.leadPresenterId ||
+            !snapshot.participants.includes(message.participantId) ||
+            snapshot.presenters.includes(message.participantId)) return;
+        pendingPromotions.set(message.participantId, { actorId: message.actorId, epoch: snapshot.epoch });
+        broadcastControl("promote-invite", { actorId: message.actorId, participantId: message.participantId, epoch: snapshot.epoch });
+      } else if (message.type === "promote-accept") {
+        const invitation = pendingPromotions.get(message.participantId);
+        if (!invitation || invitation.actorId !== snapshot.leadPresenterId ||
+            invitation.epoch !== snapshot.epoch || message.epoch !== snapshot.epoch) return;
+        session.addCoPresenter(invitation.actorId, message.participantId, { accepted: true });
+        pendingPromotions.delete(message.participantId);
+        sendSnapshot();
+      } else if (message.type === "transfer-request") {
+        if (message.epoch !== snapshot.epoch) return;
+        session.requestTransfer(message.actorId, message.participantId);
+        sendSnapshot();
+      } else if (message.type === "transfer-accept") {
+        if (message.epoch !== snapshot.epoch) return;
+        session.acceptTransfer(message.participantId);
+        sendSnapshot();
+      } else if (message.type === "command-intent") {
+        if (message.epoch !== snapshot.epoch) return;
+        const command = session.command(message.actorId, "navigate", message.payload, message.commandId);
+        if (command) sendSnapshot();
+      } else if (message.type === "end-intent") {
+        if (message.epoch !== snapshot.epoch) return;
+        session.end(message.actorId);
+        broadcastControl("ended");
+        closeChannel();
+        session = null;
+        host = false;
+        remoteSnapshot = null;
+        setStatus("Présentation terminée.");
+        updateControls();
+      }
+    } catch (error) {
+      setStatus(error?.message || "Commande de présentation refusée.");
+    }
   }
 
   function createSession() {
@@ -98,18 +204,14 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     channel = new BroadcastChannel("paillasse-presentation:" + sessionCode);
     host = true;
     session = createPresentationSession({
-      sessionId: sessionCode,
-      projectId: productId,
-      coordinatorId: participantId,
-      leadPresenterId: participantId,
+      sessionId: sessionCode, projectId: productId,
+      coordinatorId: participantId, leadPresenterId: participantId,
       initialState: { route: getRoute() }
     });
     channel.onmessage = event => {
-      const message = event.data;
-      if (message?.protocol !== "paillasse.workspace-presentation.v1" || message.type !== "hello") return;
-      if (session.addParticipant(message.participantId)) sendSnapshot();
+      if (event.data?.protocol === PROTOCOL) handleCoordinatorMessage(event.data);
     };
-    setStatus("Session créée · code " + sessionCode + " · partage limité à cet onglet et aux onglets de cette origine.");
+    setStatus("Session créée · code " + sessionCode + " · onglets du même navigateur et de cette origine.");
     updateControls();
   }
 
@@ -125,21 +227,26 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     host = false;
     channel.onmessage = event => {
       const message = event.data;
-      if (message?.protocol !== "paillasse.workspace-presentation.v1") return;
+      if (message?.protocol !== PROTOCOL) return;
       if (message.type === "snapshot") applySnapshot(message.snapshot);
+      if (message.type === "promote-invite" &&
+          message.participantId === participantId &&
+          message.actorId === remoteSnapshot?.leadPresenterId &&
+          message.epoch === remoteSnapshot?.epoch) {
+        pendingPromotion = true;
+        setStatus("Le présentateur vous propose de devenir co-présentateur.");
+        updateControls();
+      }
       if (message.type === "ended") {
         stopFollowing();
         remoteSnapshot = null;
+        pendingPromotion = false;
         setStatus("La présentation est terminée.");
         closeChannel();
         updateControls();
       }
     };
-    channel.postMessage({
-      protocol: "paillasse.workspace-presentation.v1",
-      type: "hello",
-      participantId
-    });
+    channel.postMessage({ protocol: PROTOCOL, type: "hello", participantId });
     setStatus("Demande de connexion envoyée · en attente du présentateur.");
     updateControls();
   }
@@ -148,14 +255,14 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     if (host || !remoteSnapshot || following) return;
     savedRoute = getRoute();
     const route = remoteSnapshot.state?.route;
-    if (route !== "/chat" && route !== "/documents") {
+    if (!ROUTES.has(route)) {
       setStatus("Cette destination n'est pas disponible dans cet espace.");
       return;
     }
     Promise.resolve(navigate(route, { fromPresentation: true })).then(accepted => {
       if (accepted === false) {
         savedRoute = null;
-        setStatus("Suivi impossible : vos modifications locales ont été conservées.");
+        setStatus("Suivi impossible : votre espace personnel a été conservé.");
         return;
       }
       following = true;
@@ -170,29 +277,78 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     following = false;
     const previous = savedRoute;
     savedRoute = null;
-    if (previous === "/chat" || previous === "/documents") {
-      Promise.resolve(navigate(previous, { fromPresentation: true })).catch(() => {});
-    }
+    if (ROUTES.has(previous)) Promise.resolve(navigate(previous, { fromPresentation: true })).catch(() => {});
     setStatus("Suivi quitté · votre espace personnel est restauré.");
     updateControls();
   }
 
+  function inviteCoPresenter() {
+    const target = participantSelect.value;
+    if (!target || !isLeadPresenter()) return;
+    if (host) {
+      const leadId = session.getSnapshot().leadPresenterId;
+      const epoch = session.getSnapshot().epoch;
+      pendingPromotions.set(target, { actorId: leadId, epoch });
+      broadcastControl("promote-invite", { actorId: leadId, participantId: target, epoch });
+    } else {
+      sendToCoordinator({ type: "promote-intent", actorId: participantId, participantId: target, epoch: remoteSnapshot.epoch });
+    }
+    setStatus("Invitation de co-présentation envoyée.");
+  }
+
+  function acceptCoPresentation() {
+    if (!pendingPromotion) return;
+    sendToCoordinator({ type: "promote-accept", participantId, epoch: remoteSnapshot?.epoch });
+    pendingPromotion = false;
+    setStatus("Acceptation envoyée au présentateur.");
+    updateControls();
+  }
+
+  function requestTransfer() {
+    const target = participantSelect.value;
+    if (!target || !isLeadPresenter()) return;
+    if (host) {
+      session.requestTransfer(participantId, target);
+      sendSnapshot();
+    } else {
+      sendToCoordinator({ type: "transfer-request", actorId: participantId, participantId: target, epoch: remoteSnapshot?.epoch });
+    }
+    setStatus("Demande de transfert envoyée.");
+  }
+
+  function acceptHandoff() {
+    if (remoteSnapshot?.pendingTransfer?.to !== participantId) return;
+    sendToCoordinator({ type: "transfer-accept", participantId, epoch: remoteSnapshot?.epoch });
+    setStatus("Acceptation du transfert envoyée.");
+  }
+
   function publishNavigation(route) {
-    if (!host || !session || (route !== "/chat" && route !== "/documents")) return;
-    const command = session.command(participantId, "navigate", { route }, crypto.randomUUID());
-    if (command) sendSnapshot("snapshot");
+    if (!ROUTES.has(route)) return;
+    if (host && session && isPresenter()) {
+      const command = session.command(participantId, "navigate", { route }, crypto.randomUUID());
+      if (command) sendSnapshot();
+    } else if (!host && isPresenter()) {
+      sendToCoordinator({
+        type: "command-intent", actorId: participantId,
+        commandId: crypto.randomUUID(), epoch: remoteSnapshot?.epoch, payload: { route }
+      });
+    }
   }
 
   function endSession() {
-    if (!host || !session) return;
-    session.end(participantId);
-    channel?.postMessage({ protocol: "paillasse.workspace-presentation.v1", type: "ended" });
-    closeChannel();
-    session = null;
-    host = false;
-    remoteSnapshot = null;
-    setStatus("Présentation terminée.");
-    updateControls();
+    if (!isPresenter()) return;
+    if (host) {
+      session.end(participantId);
+      broadcastControl("ended");
+      closeChannel();
+      session = null;
+      host = false;
+      remoteSnapshot = null;
+      setStatus("Présentation terminée.");
+      updateControls();
+    } else {
+      sendToCoordinator({ type: "end-intent", actorId: participantId, epoch: remoteSnapshot?.epoch });
+    }
   }
 
   function dispose() {
@@ -204,11 +360,9 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
 
   updateControls();
   return Object.freeze({
-    element: panel,
-    publishNavigation,
-    dispose,
+    element: panel, publishNavigation, dispose,
     get following() { return following; },
-    get isPresenter() { return host; },
+    get isPresenter() { return isPresenter(); },
     get sessionCode() { return sessionCode; }
   });
 }
