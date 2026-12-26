@@ -15,12 +15,12 @@ function fixture() {
 test("a comment targets a stable block and text range, then follows shifted text", () => {
   const document = fixture();
   const thread = createAnnotationThread(document, {
-    blockId: "p-1", start: 3, end: 25, body: "Préciser cette idée.", authorId: "owner-a",
+    blockId: "p-1", start: 3, end: 22, body: "Préciser cette idée.", authorId: "owner-a",
     id: "thread-1", timestamp: "2026-12-26T10:00:00.000Z"
   });
   assert.equal(thread.anchor.quote, "passage à commenter");
   assert.deepEqual(resolveAnnotationAnchor(document, thread), {
-    status: "resolved", blockId: "p-1", start: 3, end: 25, exact: true
+    status: "resolved", blockId: "p-1", start: 3, end: 22, exact: true
   });
   const updated = applyBlockTransaction(document, {
     expectedRevision: 0,
