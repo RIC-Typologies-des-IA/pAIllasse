@@ -37,7 +37,7 @@ function normalizeState(value) {
   const options = value.options ?? {};
   if (!options || typeof options !== "object" || Array.isArray(options) ||
       (options.synchronizeScroll !== undefined && typeof options.synchronizeScroll !== "boolean") ||
-      (options.synchronizeSelection !== undefined && typeof options.synchronizeSelection !== "boolean")) {
+          typeof payload.synchronizeSelection !== "boolean") {
     throw new TypeError("Options de présentation invalides.");
   }
   return {
