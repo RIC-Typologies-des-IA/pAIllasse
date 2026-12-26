@@ -282,3 +282,12 @@ textarea.project-field { min-height: 82px; resize: vertical; }
   .project-detail, .project-room, .project-status { grid-column: 1; }
   .project-panel, .project-detail, .project-room { padding: 16px; }
 }
+
+
+.project-member {
+  display: grid;
+  gap: 5px;
+  padding: 12px 0;
+  border-top: 1px solid #e2e8f0;
+}
+.project-member small { color: #64748b; overflow-wrap: anywhere; }
