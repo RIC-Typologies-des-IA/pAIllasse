@@ -82,7 +82,7 @@ LifecycleNext ==
   \E r \in Runs : Start(r) \/ Complete(r) \/ Fail(r) \/ Cancel(r)
 
 Next ==
-  PlanAny \/ ReplayAny \/ LifecycleNext
+  (PlanAny \/ ReplayAny \/ LifecycleNext)\n  /\\ NoTerminalRegression
 
 RunReferencesExist ==
   \A r \in Runs :
