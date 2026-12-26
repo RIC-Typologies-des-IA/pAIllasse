@@ -155,6 +155,7 @@ export function createYjsBlockDocumentAdapter(doc) {
   }
 
   function requireSharedBlock(blockId, expectedType = null) {
+    assertReady();
     requireBlockId(blockId);
     const record = blocks.get(blockId);
     if (!(record instanceof Y.Map)) throw new Error("Bloc collaboratif introuvable : " + blockId);
@@ -199,6 +200,7 @@ export function createYjsBlockDocumentAdapter(doc) {
   }
 
   function insertBlock(block, index = uniqueBlockIds().length) {
+    assertReady();
     const ids = uniqueBlockIds();
     if (!Number.isInteger(index) || index < 0 || index > ids.length) {
       throw new RangeError("Position d'insertion collaborative invalide.");
@@ -220,6 +222,7 @@ export function createYjsBlockDocumentAdapter(doc) {
   }
 
   function deleteBlock(blockId) {
+    assertReady();
     requireBlockId(blockId);
     if (!blocks.has(blockId)) throw new Error("Bloc collaboratif introuvable : " + blockId);
     return transact(() => {
@@ -233,6 +236,7 @@ export function createYjsBlockDocumentAdapter(doc) {
   }
 
   function moveBlock(blockId, index) {
+    assertReady();
     requireBlockId(blockId);
     const ids = uniqueBlockIds();
     const from = ids.indexOf(blockId);
@@ -322,8 +326,7 @@ export function createYjsBlockDocumentAdapter(doc) {
   function observe(listener) {
     if (typeof listener !== "function") throw new TypeError("Un observateur est requis.");
     const handler = (_update, origin) => {
-      if (origin === ORIGIN) return;
-      listener(snapshot());
+      listener(snapshot(), { local: origin === ORIGIN });
     };
     doc.on("update", handler);
     return () => doc.off("update", handler);
