@@ -42,3 +42,18 @@ La révision du snapshot est la somme des compteurs de transactions par client Y
 Les tests créent deux `Y.Doc` indépendants, échangent leurs mises à jour et vérifient la convergence des insertions de blocs, des modifications textuelles concurrentes, des attributs, des cellules de tableau, des déplacements et des suppressions. Les tests de commentaires vérifient également le suivi des ancres relatives, la convergence des réponses, la résolution et la conservation des fils orphelins.
 
 Cette tranche est un socle testable ; elle n'active pas encore la coédition dans l'interface utilisateur.
+
+
+## Session collaborative
+
+`openCollaborativeBlockDocumentSession()` compose désormais les frontières existantes :
+
+1. ouvre le document Yjs et restaure son journal append-only IndexedDB, isolé par produit/projet/ressource ;
+2. construit les adaptateurs de blocs et de commentaires sur le même `Y.Doc` ;
+3. crée le hub de synchronisation WebRTC avec refus par défaut ;
+4. expose une surface d'écriture ou de lecture seule selon le résultat d'autorisation locale fourni par l'appelant ;
+5. exige une fonction `authorizePeer` pour chaque canal distant.
+
+Le résultat `verifiedLocalAccess` doit provenir de la vérification locale de l'identité et du grant signé. `authorizePeer` doit vérifier la preuve d'identité de session, le grant signé, le sujet, les permissions et les révocations avec la politique de projet. La session ne prend jamais les permissions depuis un contrôle d'interface.
+
+La fermeture vide le journal avant de détruire le document Yjs et ferme les canaux du hub. Cette composition est testée avec IndexedDB, mais elle n'est pas encore appelée par une interface de projet ; le parcours d'invitation et de négociation des pairs reste à connecter.
