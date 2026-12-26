@@ -2,7 +2,7 @@
 EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Runs, ConfigRevisions, DatasetRevisions, ProtocolRevisions, ProductContexts,
-          ProtocolConfigurations, BatchTargets, DatasetItems, DatasetItemsByRevision
+          ProtocolConfigurations, BatchTargets, DatasetItems
 
 ASSUME
   /\ Runs # {}
@@ -15,7 +15,6 @@ ASSUME
   /\ BatchTargets \subseteq Runs
   /\ Cardinality(BatchTargets) = Cardinality(ProtocolConfigurations)
   /\ DatasetItems # {}
-  /\ DatasetItemsByRevision \in [DatasetRevisions -> SUBSET DatasetItems]
 
 RunStates == {"absent", "planned", "running", "completed", "failed", "cancelled"}
 Terminal == {"completed", "failed", "cancelled"}
