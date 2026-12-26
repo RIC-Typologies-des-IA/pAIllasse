@@ -1,8 +1,11 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import { createBlock, applyBlockTransaction, assertBlockDocument, serializeBlockDocument } from "../documents/block-model.js";
+import { createAnnotationThread, resolveAnnotationAnchor } from "../documents/annotations.js";
 import {
   createPersonalBlockDocument, listPersonalBlockDocuments, loadPersonalBlockDocument,
-  savePersonalBlockDocument, deletePersonalBlockDocument
+  savePersonalBlockDocument, deletePersonalBlockDocument,
+  addPersonalDocumentAnnotation, replyToPersonalDocumentAnnotation,
+  setPersonalDocumentAnnotationResolved
 } from "../documents/repository.js";
 
 const element = (tag, className = "", text) => {
@@ -32,6 +35,8 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   let activeDocument = null;
   let documentState = null;
   let persistedRevision = 0;
+  let annotations = [];
+  let annotationRevision = 0;
   let dirty = false;
   let saving = false;
 
@@ -159,6 +164,109 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     }
   }
 
+  function annotationRevisions() {
+    return { expectedDocumentRevision: persistedRevision, expectedAnnotationRevision: annotationRevision };
+  }
+
+  async function addComment(block, textarea) {
+    if (!documentState || dirty || saving) {
+      setStatus("Enregistrez le document avant de commenter une sélection.", "warning");
+      return;
+    }
+    const start = textarea.selectionStart;
+    const end = textarea.selectionEnd;
+    if (start === end) {
+      setStatus("Sélectionnez d'abord le passage à commenter.", "warning");
+      textarea.focus();
+      return;
+    }
+    const body = globalThis.prompt("Votre commentaire sur le passage sélectionné :");
+    if (body === null || !body.trim()) return;
+    try {
+      const thread = createAnnotationThread(documentState, {
+        blockId: block.id, start, end, body, authorId: ownerId
+      });
+      const result = await addPersonalDocumentAnnotation(
+        database, productId, ownerId, activeDocument.id, thread, annotationRevisions()
+      );
+      annotations = result.annotations;
+      annotationRevision = result.annotationRevision;
+      setStatus("Commentaire ajouté.", "success");
+      renderEditor();
+    } catch (error) {
+      setStatus(error?.message || "Ajout du commentaire impossible.", "error");
+    }
+  }
+
+  async function replyToAnnotation(thread) {
+    const body = globalThis.prompt("Votre réponse :");
+    if (body === null || !body.trim()) return;
+    try {
+      const result = await replyToPersonalDocumentAnnotation(
+        database, productId, ownerId, activeDocument.id, thread.id,
+        { body, authorId: ownerId }, annotationRevisions()
+      );
+      annotations = result.annotations;
+      annotationRevision = result.annotationRevision;
+      setStatus("Réponse ajoutée.", "success");
+      renderEditor();
+    } catch (error) {
+      setStatus(error?.message || "Réponse impossible.", "error");
+    }
+  }
+
+  async function toggleAnnotationResolution(thread) {
+    try {
+      const resolved = thread.status !== "resolved";
+      const result = await setPersonalDocumentAnnotationResolved(
+        database, productId, ownerId, activeDocument.id, thread.id, resolved, annotationRevisions()
+      );
+      annotations = result.annotations;
+      annotationRevision = result.annotationRevision;
+      setStatus(resolved ? "Discussion résolue." : "Discussion rouverte.", "success");
+      renderEditor();
+    } catch (error) {
+      setStatus(error?.message || "Mise à jour du commentaire impossible.", "error");
+    }
+  }
+
+  function renderAnnotationThread(thread, resolution) {
+    const item = element("section", "annotation-thread" + (thread.status === "resolved" ? " is-resolved" : ""));
+    const quote = element("blockquote", "annotation-quote", "« " + thread.anchor.quote + " »");
+    const body = element("p", "annotation-body", thread.body);
+    const meta = element("p", "annotation-meta",
+      (thread.status === "resolved" ? "Résolu" : "Ouvert") +
+      (resolution.status === "resolved" && !resolution.exact ? " · passage retrouvé" : "") +
+      (resolution.status === "orphaned" ? " · ancre perdue" : "") +
+      (resolution.status === "ambiguous" ? " · ancre ambiguë" : "")
+    );
+    item.append(quote, body, meta);
+    for (const reply of thread.replies) {
+      item.append(element("p", "annotation-reply", reply.body));
+    }
+    const actions = element("div", "annotation-actions");
+    if (thread.status === "open") actions.append(button("Répondre", "button button-secondary button-small", () => replyToAnnotation(thread)));
+    actions.append(button(thread.status === "resolved" ? "Rouvrir" : "Résoudre", "button button-secondary button-small", () => toggleAnnotationResolution(thread)));
+    item.append(actions);
+    return item;
+  }
+
+  function renderOrphanedAnnotations() {
+    if (!documentState) return;
+    const orphaned = annotations.filter(thread => {
+      const result = resolveAnnotationAnchor(documentState, thread);
+      return result.status !== "resolved";
+    });
+    if (!orphaned.length) return;
+    const section = element("section", "annotation-orphans");
+    section.append(element("h3", "", "Commentaires à réassocier"));
+    section.append(element("p", "", "Le passage cité n'a pas pu être retrouvé sans ambiguïté. Les commentaires sont conservés ; aucune ancre n'est déplacée automatiquement."));
+    for (const thread of orphaned) {
+      section.append(renderAnnotationThread(thread, resolveAnnotationAnchor(documentState, thread)));
+    }
+    editor.append(section);
+  }
+
   function renderEditor() {
     editor.replaceChildren();
     titleInput.disabled = !documentState;
@@ -171,6 +279,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     renderToolbar();
     if (!documentState.blocks.length) {
       editor.append(element("p", "block-editor-empty", "Ce document est vide. Ajoutez un bloc pour commencer."));
+      renderOrphanedAnnotations();
       return;
     }
     documentState.blocks.forEach((block, index) => {
@@ -234,6 +343,14 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
           setDirty(true);
         });
         card.append(textarea);
+        const commentButton = button("Commenter la sélection", "button button-secondary button-small", () => addComment(block, textarea));
+        commentButton.disabled = dirty || saving;
+        commentButton.title = dirty ? "Enregistrez le document avant de commenter." : "Ajouter un commentaire au passage sélectionné.";
+        card.append(commentButton);
+        const blockAnnotations = annotations.filter(thread => thread.anchor.blockId === block.id);
+        for (const thread of blockAnnotations) {
+          card.append(renderAnnotationThread(thread, resolveAnnotationAnchor(documentState, thread)));
+        }
         if (block.type === "heading") {
           const level = element("select", "block-attribute");
           for (let value = 1; value <= 6; value++) {
@@ -269,6 +386,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
       }
       editor.append(card);
     });
+    renderOrphanedAnnotations();
   }
 
   async function openDocument(id, { confirmLeave = true } = {}) {
@@ -279,6 +397,8 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
       activeDocument = { id };
       documentState = loaded.document;
       persistedRevision = loaded.revision;
+      annotations = loaded.annotations || [];
+      annotationRevision = loaded.annotationRevision || 0;
       dirty = false;
       titleInput.value = documentState.title;
       saveButton.disabled = true;
@@ -343,6 +463,8 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
       activeDocument = null;
       documentState = null;
       persistedRevision = 0;
+      annotations = [];
+      annotationRevision = 0;
       dirty = false;
       titleInput.value = "";
       saveButton.disabled = true;
