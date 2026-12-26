@@ -60,7 +60,7 @@ Le socle n'interprète pas les champs contenus dans `payload` ou `value`. Le pro
 
 `browser/src/storage/indexeddb.js` ouvre la base et fournit les opérations de lecture/écriture des projets, tours, paramètres, opérations, conversations, messages et documents. Les transactions d'écriture sont regroupées par magasin ; les suppressions de projet opèrent dans le périmètre du produit et du projet.
 
-Les espaces expérimentaux et de travail historiques sont encore stockés dans des paramètres (`experiments:<projectId>`, `laboratory:workspace:<projectId>`). Le nouveau modèle formel expérimental est actuellement un noyau de domaine pur ; il n'a pas encore son propre schéma de persistance IndexedDB. Son intégration devra définir explicitement les magasins/enveloppes et une migration réversible ou non destructive avant de remplacer les formats historiques.
+Les espaces expérimentaux et de travail historiques sont stockés dans des paramètres (`experiments:<projectId>`, `laboratory:workspace:<projectId>`). Le modèle formel est persisté séparément sous `formal-experiments:<projectId>` via `browser/src/experiments/formal-store.js`. Il réutilise le magasin `settings` sans migration ni réécriture des anciens payloads. `updateSetting` effectue lecture, réduction pure et écriture dans une seule transaction IndexedDB `readwrite`, ce qui sérialise les commandes concurrentes entre onglets et évite les mises à jour perdues. La migration des branches historiques vers les nouveaux objets reste à concevoir explicitement et ne se fait pas automatiquement.
 
 ## Reprise ICARE
 
