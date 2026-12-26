@@ -188,8 +188,12 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         sharePackageText = created.packageText;
         invitationOutput.value = created.packageText;
         openWithInvitation.disabled = false;
+        status.dataset.kind = "success";
         status.textContent = "Paquet signé créé. Vous pouvez le transmettre même avant d'ouvrir la salle.";
-      } catch (error) { status.textContent = error?.message || "Création du lien impossible."; }
+      } catch (error) {
+        status.dataset.kind = "error";
+        status.textContent = error?.message || "Création du lien impossible.";
+      }
     });
     if (invitation) invitationOutput.value = sharePackageText;
     invitePanel.append(participantKey, role, generate, openWithInvitation, invitationOutput,
