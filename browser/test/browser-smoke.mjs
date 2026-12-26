@@ -191,7 +191,7 @@ try {
     throw new Error("Le protocole doit planifier un Run par révision de configuration.");
   }
   await page.getByRole("button", { name: "Exécuter", exact: true }).first().click();
-  await page.getByText("Run terminé", { exact: false }).waitFor();
+  await page.getByText("Run terminé", { exact: true }).waitFor();
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Expériences", exact: true }).click();
   await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
