@@ -55,13 +55,25 @@ RunReferencesExist ==
   /\ \A r \in Runs : runDataset[r] \in DatasetRevisions
   /\ \A r \in Runs : runProtocol[r] \in ProtocolRevisions
 
+RunConfigurationDeclared ==
+  \A r \in Runs : runConfig[r] \in protocolConfig[runProtocol[r]]
+
+RunDatasetMatchesProtocol ==
+  \A r \in Runs : runDataset[r] = protocolDataset[runProtocol[r]]
+
+RunStatusType ==
+  \A r \in Runs : status[r] \in RunStates
+
 RunSnapshotStable ==
-  /\ UNCHANGED runConfig
-  /\ UNCHANGED runDataset
-  /\ UNCHANGED runProtocol
+  UNCHANGED <<runConfig, runDataset, runProtocol>>
 
 NoTerminalRegression ==
   \A r \in Runs : status[r] \in Terminal => status'[r] = status[r]
+
+Next ==
+  (\E r \in Runs : Start(r) \/ Complete(r) \/ Fail(r) \/ Cancel(r))
+  /\ RunSnapshotStable
+  /\ NoTerminalRegression
 
 Spec == Init /\ [][Next]_vars
 
