@@ -33,6 +33,7 @@ const address = server.address();
 const origin = "http://127.0.0.1:" + address.port;
 let completionBody = null;
 let sawAuthorization = false;
+let failedSecondExperimentItem = false;
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
@@ -65,6 +66,12 @@ try {
     if (request.url().endsWith("/v1/chat/completions")) {
       completionBody = request.postDataJSON();
       sawAuthorization = request.headers().authorization === "Bearer local-test-secret";
+      const messages = completionBody.messages || [];
+      if (!failedSecondExperimentItem && messages.some(message => message.content === "deuxième élément")) {
+        failedSecondExperimentItem = true;
+        await route.fulfill({ status: 503, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ error: { message: "temporary smoke failure" } }) });
+        return;
+      }
       await route.fulfill({
         status: 200, headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ choices: [{ message: { role: "assistant", content: "Bonjour depuis le modèle local." } }] })
@@ -174,9 +181,12 @@ try {
   await page.getByText("2 révision(s)", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Démarrer une session" }).click();
   await page.getByText("Session active", { exact: true }).waitFor();
-  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"élément de test"}');
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"premier élément"}');
   await page.getByRole("button", { name: "Capturer l'élément" }).click();
   await page.getByText("1 élément(s) capturé(s)", { exact: false }).waitFor();
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"deuxième élément"}');
+  await page.getByRole("button", { name: "Capturer l'élément" }).click();
+  await page.getByText("2 élément(s) capturé(s)", { exact: false }).waitFor();
   await page.getByRole("button", { name: "Clôturer", exact: true }).click();
   await page.getByText("Session clôturée", { exact: true }).waitFor();
   await page.getByRole("button", { name: "Créer un Dataset depuis cette session" }).click();
@@ -190,7 +200,12 @@ try {
     throw new Error("Le protocole doit planifier un Run par révision de configuration.");
   }
   await page.getByRole("button", { name: "Exécuter", exact: true }).first().click();
+  await page.getByText("Run en échec", { exact: true }).waitFor();
+  await page.getByText("1/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Reprendre", exact: true }).click();
   await page.getByText("Run terminé", { exact: true }).waitFor();
+  await page.getByText("2/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
+  if (!failedSecondExperimentItem) throw new Error("Le scénario d'échec fournisseur n'a pas été exercé.");
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Expériences", exact: true }).click();
   await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
