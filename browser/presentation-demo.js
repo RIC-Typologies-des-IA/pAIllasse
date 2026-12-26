@@ -49,6 +49,17 @@ function render() {
     " · Présentateurs : " + snapshot.presenters.join(", ");
   state.append(heading, detail, leader);
   $("#shared-state").append(state);
+  const actorSelect = $("#command-as");
+  const selectedActor = actorSelect.value;
+  actorSelect.replaceChildren();
+  for (const id of snapshot.presenters) {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = id;
+    actorSelect.append(option);
+  }
+  actorSelect.value = snapshot.presenters.includes(selectedActor) ? selectedActor : snapshot.leadPresenterId;
+  actorSelect.disabled = ended || snapshot.presenters.length < 2;
   $("#participants").replaceChildren();
   for (const participant of participants) {
     const row = document.createElement("div");
@@ -98,13 +109,11 @@ function navigate(actorId, route) {
     route, resourceId: route === "/chat" ? "conversation-demo" : route.slice(1) + "-demo"
   }, "demo-command-" + (++commandCounter));
   log(actorId + " commande " + route + " · séquence " + command.sequence);
-  updateFollowers(room.getSnapshot());
 }
 
 for (const button of document.querySelectorAll("[data-nav]")) {
   button.addEventListener("click", () => {
-    const actor = room.getSnapshot().leadPresenterId;
-    navigate(actor, button.dataset.nav);
+    navigate($("#command-as").value || room.getSnapshot().leadPresenterId, button.dataset.nav);
   });
 }
 $("#transfer").addEventListener("click", () => {
