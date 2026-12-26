@@ -131,7 +131,7 @@ export function validateFormalExperimentState(value) {
   }
   for (const run of state.runs) {
     const protocolRevision = find(state.protocolRevisions, run.protocolRevisionId, "Protocol revision");
-    if (!protocols.some(protocol => protocol.id === protocolRevision.protocolId)) throw new Error("Run references invalid protocol.");
+    if (!state.protocols.some(protocol => protocol.id === protocolRevision.protocolId)) throw new Error("Run references invalid protocol.");
     const configRevision = find(state.configurationRevisions, run.configurationRevisionId, "Configuration revision");
     if (!protocolRevision.configurationRevisionIds.includes(configRevision.id)) throw new Error("Run configuration is not declared by its protocol.");
     if (run.datasetRevisionId !== protocolRevision.datasetRevisionId) throw new Error("Run dataset differs from its protocol snapshot.");
