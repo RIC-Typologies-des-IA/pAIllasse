@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { randomUUID } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -158,7 +159,7 @@ try {
 
   const hostPage = page;
   const followerPage = await context.newPage();
-  const sessionCode = "smoke-" + crypto.randomUUID().slice(0, 8);
+  const sessionCode = "smoke-" + randomUUID().slice(0, 8);
   const demoUrl = origin + "/presentation-demo.html";
   await hostPage.goto(demoUrl, { waitUntil: "networkidle" });
   await hostPage.locator("#participant-name").fill("Alice");
