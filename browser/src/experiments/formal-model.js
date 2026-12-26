@@ -31,8 +31,9 @@ export function createFormalExperimentState(value = {}) {
   // Backward-compatible normalization for WorkSessions created before item capture existed.
   for (const session of state.workSessions) if (session.items === undefined) session.items = [];
   for (const run of state.runs) {
-    if (run.results === undefined) run.results = Array.isArray(run.result?.items) ? clone(run.result.items) : [];
     if (run.checkpointVersion === undefined) run.checkpointVersion = run.status === "completed" ? 0 : 1;
+    // Keep legacy aggregate results opaque; only checkpointVersion 1 uses the item-level contract.
+    if (run.results === undefined) run.results = [];
   }
   return state;
 }

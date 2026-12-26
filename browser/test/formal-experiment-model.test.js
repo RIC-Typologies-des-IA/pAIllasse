@@ -419,3 +419,12 @@ test("failed Runs resume from checkpoints and interrupted Runs require explicit 
   assert.equal(f.state.runs[0].results.length, 1);
   assert.equal(validateFormalExperimentState(f.state), true);
 });
+
+test("legacy completed Runs preserve their aggregate result without reinterpreting it as checkpoints", () => {
+  const state = createFormalExperimentState({
+    runs: [{ id: "legacy-run", status: "completed", result: { itemCount: 1, items: [{ answer: "historic" }] } }]
+  });
+  assert.equal(state.runs[0].checkpointVersion, 0);
+  assert.deepEqual(state.runs[0].results, []);
+  assert.deepEqual(state.runs[0].result.items, [{ answer: "historic" }]);
+});

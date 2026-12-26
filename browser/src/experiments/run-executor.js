@@ -33,7 +33,7 @@ function requestParameters(value) {
   return structuredClone(value);
 }
 /** Executes one immutable configuration revision against every item of one immutable Dataset revision. */
-export async function executeExperimentDataset({ configurationRevision, datasetRevision, effectiveParameters, completedItems = [], onItemResult = async () => {}, registry, resolveCredential = async () => "", signal } = {}) {
+export async function executeExperimentDataset({ configurationRevision, datasetRevision, effectiveParameters, registry, resolveCredential = async () => "", signal } = {}) {
   if (!configurationRevision?.content || typeof configurationRevision.content !== "object" || Array.isArray(configurationRevision.content)) {
     throw new TypeError("Configuration revision content must be an object.");
   }
@@ -48,15 +48,8 @@ export async function executeExperimentDataset({ configurationRevision, datasetR
   if (typeof systemPrompt !== "string") throw new TypeError("Configuration systemPrompt must be a string.");
   const parameters = requestParameters(effectiveParameters ?? configurationRevision.content.parameters);
   const credential = await resolveCredential(profile);
-  if (!Array.isArray(completedItems)) throw new TypeError("Completed Run items must be an array.");
-  if (typeof onItemResult !== "function") throw new TypeError("An item result checkpoint callback is required.");
-  const items = structuredClone(completedItems);
-  const completedIds = new Set(items.map(item => item.datasetItemId));
-  if (completedIds.size !== items.length || items.some(result => !datasetRevision.items.some(item => item.id === result.datasetItemId))) {
-    throw new Error("Existing Run checkpoints do not match the frozen dataset.");
-  }
+  const items = [];
   for (const item of datasetRevision.items) {
-    if (completedIds.has(item.id)) continue;
     if (signal?.aborted) throw new DOMException("Experiment Run aborted.", "AbortError");
     const response = await registry.execute({
       providerId: profile.provider, task: "llm", profile,
@@ -64,10 +57,7 @@ export async function executeExperimentDataset({ configurationRevision, datasetR
       credential, signal
     });
     if (signal?.aborted) throw new DOMException("Experiment Run aborted.", "AbortError");
-    const itemResult = { datasetItemId: item.id, response: structuredClone(response) };
-    await onItemResult(itemResult);
-    items.push(itemResult);
-    completedIds.add(item.id);
+    items.push({ datasetItemId: item.id, response: structuredClone(response) });
   }
   return { itemCount: items.length, items, completedAt: new Date().toISOString() };
 }
