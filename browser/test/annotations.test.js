@@ -68,3 +68,28 @@ test("invalid empty selections, table targets and malformed threads are rejected
     blockId: "t-1", start: 0, end: 1, body: "Commentaire", authorId: "owner-a"
   }), /bloc textuel/);
 });
+
+
+test("ambiguous repeated quotes are never attached to an arbitrary occurrence", () => {
+  const document = createBlockDocument({
+    id: "doc-ambiguous",
+    blocks: [createBlock("paragraph", { id: "p-1", text: "passage unique" })]
+  });
+  const thread = createAnnotationThread(document, {
+    blockId: "p-1", start: 0, end: 7, body: "À discuter", authorId: "owner-a", id: "thread-ambiguous"
+  });
+  const repeated = createBlockDocument({
+    id: "doc-ambiguous",
+    blocks: [createBlock("paragraph", { id: "p-1", text: "passage puis passage" })]
+  });
+  const ambiguousThread = {
+    ...thread,
+    anchor: { ...thread.anchor, start: 0, end: 7, prefix: "", suffix: "" }
+  };
+  assert.deepEqual(resolveAnnotationAnchor(repeated, ambiguousThread), { status: "ambiguous" });
+  const removed = createBlockDocument({
+    id: "doc-ambiguous",
+    blocks: [createBlock("paragraph", { id: "p-1", text: "contenu entièrement différent" })]
+  });
+  assert.equal(resolveAnnotationAnchor(removed, thread).status, "orphaned");
+});
