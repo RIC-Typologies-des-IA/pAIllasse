@@ -188,3 +188,15 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
 @media (max-width: 760px) {
   .chat-prompt-select { flex: 1; min-width: 120px; max-width: none; }
 }
+
+
+.annotation-thread, .annotation-orphans { display: flex; flex-direction: column; gap: .45rem; margin-top: .75rem; padding: .8rem; border: 1px solid #d9e2ee; border-left: 3px solid #6b8eb8; border-radius: 8px; background: #f8fafc; }
+.annotation-thread.is-resolved { border-left-color: #5b9b77; opacity: .82; }
+.annotation-quote { margin: 0; padding: .35rem .65rem; border-left: 2px solid #a9b9cc; color: #52647a; background: #fff; font-size: .84rem; }
+.annotation-body, .annotation-reply { margin: 0; color: #24364b; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.annotation-reply { margin-left: .75rem; padding: .45rem .65rem; border-left: 2px solid #d5deea; color: #52647a; font-size: .88rem; }
+.annotation-meta { margin: 0; color: #718096; font-size: .75rem; }
+.annotation-actions { display: flex; gap: .4rem; flex-wrap: wrap; }
+.annotation-orphans { margin: 1rem 0 2rem; border-color: #e4c78e; border-left-color: #b9852d; background: #fffaf0; }
+.annotation-orphans h3 { margin: 0; color: #7a5418; font-size: .95rem; }
+.annotation-orphans > p { margin: 0; color: #806b46; font-size: .82rem; line-height: 1.5; }
