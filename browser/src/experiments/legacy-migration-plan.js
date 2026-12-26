@@ -166,6 +166,7 @@ export function buildLegacyMigrationPlan({
       experienceId,
       fingerprint: sourceFingerprint,
       baseStateFingerprint: fingerprint(state),
+      baseStateCanonical: canonical(state),
       branchCount: sourceBranches.length,
       runCount: sourceRuns.length
     },
