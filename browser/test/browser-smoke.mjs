@@ -153,7 +153,7 @@ try {
   const contextualMessage = page.locator(".chat-message.message-user").filter({ hasText: "Explique ce passage." }).last();
   await contextualMessage.waitFor({ timeout: 5000 });
   const contextualMessageText = await contextualMessage.locator(".message-content").textContent();
-  if (!contextualMessageText.includes("Notes de test") || !contextualMessageText.includes("Bloc conservé")) {
+  if (!contextualMessageText.includes("Notes de test") || !contextualMessageText.includes("\\nBloc\\n\\nDemande :")) {
     throw new Error("Le contexte documentaire sélectionné n'a pas été joint au message utilisateur.");
   }
   await page.waitForFunction(() => document.querySelectorAll(".chat-message.message-assistant").length >= 2);
