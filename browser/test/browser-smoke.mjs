@@ -224,6 +224,9 @@ try {
   await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
   await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
   await page.getByText("Éditeur · active", { exact: true }).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Révoquer l'accès" }).click();
+  await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
   const projectStorage = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
