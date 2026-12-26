@@ -2,7 +2,7 @@ import { putProject, getProject } from "../storage/indexeddb.js";
 import {
   createProjectIdentity, loadProjectIdentity,
   createLocalParticipantIdentity, loadLocalParticipantIdentity,
-  createSessionIdentityProof, publicKeysEqual
+  createSessionIdentityProof, publicKeysEqual, isValidPublicKeyJwk
 } from "../collaboration/identity-vault.js";
 import {
   createInvitation, buildInvitationUrl, parseInvitationUrl
@@ -122,7 +122,7 @@ export async function acceptProjectSharePackage(database, productId, packageText
   const invitation = parseInvitationUrl(payload?.invitationUrl);
   const grant = payload?.accessGrant;
   if (!grant || grant.projectId !== invitation.projectId ||
-      !publicKeysEqual(grant.issuerPublicKey, grant.issuerPublicKey)) {
+      !isValidPublicKeyJwk(grant.issuerPublicKey)) {
     throw new Error("Le grant ne correspond pas au projet invité.");
   }
   const roles = copyRoles();
@@ -152,14 +152,11 @@ export async function acceptProjectSharePackage(database, productId, packageText
     documentInitialized: true,
     localRoleId: checked.roleId,
     accessGrant: grant,
-    invitationSecret: Array.from(invitation.secret),
-    invitationExpiresAt: invitation.expiresAt,
     createdAt: existing?.createdAt || new Date().toISOString(),
     updatedAt: new Date().toISOString()
   };
   await putProject(database, productId, project);
-  invitation.secret.fill(0);
-  return project;
+  return { project, invitation };
 }
 
 export async function openLocalProjectRoom(database, productId, projectId, {
@@ -188,12 +185,7 @@ export async function openLocalProjectRoom(database, productId, projectId, {
     }
     permissions = checked.permissions;
   }
-  const invite = invitation || (project.invitationSecret
-    ? {
-      projectId, relays: project.relays,
-      secret: new Uint8Array(project.invitationSecret),
-      expiresAt: project.invitationExpiresAt
-    } : null);
+  const invite = invitation;
   if (!invite || invite.projectId !== projectId || !(invite.secret instanceof Uint8Array)) {
     throw new Error("Créez ou acceptez un lien d'invitation valide avant d'ouvrir la salle.");
   }
