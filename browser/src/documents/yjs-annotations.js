@@ -76,6 +76,11 @@ function readThread(record) {
       !Array.isArray(thread.replies)) {
     throw new Error("Fil de commentaires Yjs invalide.");
   }
+  const replyIds = new Set();
+  for (const reply of thread.replies) {
+    if (replyIds.has(reply.id)) throw new Error("Identifiant de réponse Yjs dupliqué.");
+    replyIds.add(reply.id);
+  }
   return thread;
 }
 
@@ -197,9 +202,11 @@ export function createYjsAnnotationAdapter(doc, blockAdapter) {
 
   function observe(listener) {
     if (typeof listener !== "function") throw new TypeError("Un observateur est requis.");
-    const handler = (_update, origin) => listener(listComments(), { local: origin === ORIGIN });
-    doc.on("update", handler);
-    return () => doc.off("update", handler);
+    const handler = events => listener(listComments(), {
+      local: events[0]?.transaction?.local === true
+    });
+    threads.observeDeep(handler);
+    return () => threads.unobserveDeep(handler);
   }
 
   return Object.freeze({
