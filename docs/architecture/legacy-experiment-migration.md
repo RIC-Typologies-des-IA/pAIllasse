@@ -76,3 +76,15 @@ Une migration est considérée valide seulement si le rapport explique chaque é
 ## Conséquence
 
 Le modèle formel devient l'autorité pour les nouvelles expériences. Le moteur historique reste un adaptateur de sessions conversationnelles jusqu'à la migration explicite de ses consommateurs. Cette coexistence est temporaire, mais préférable à une fusion prématurée des concepts ou à une perte de données.
+
+## Première tranche implémentée : prévisualisation en lecture seule
+
+Le module `browser/src/experiments/legacy-migration-preview.js` fournit désormais `inspectLegacyExperimentState`. Il :
+- inventorie les branches et exécutions historiques sans modifier l'agrégat ;
+- propose une branche comme candidate `WorkSession`, jamais comme `Experience` ;
+- classe une exécution historique comme candidate d'élément de dataset, jamais comme `Run` formel ;
+- exige explicitement l'expérience cible, l'identité de session, son statut actif/clos, le dataset et le schéma des éléments ;
+- signale les branches parentes absentes, les index incohérents, les références de tours manquantes, les exécutions orphelines, les doublons et les cycles ;
+- détecte les noms de champs sensibles dans les snapshots/traces sans recopier les valeurs dans le rapport.
+
+Cette première tranche ne génère volontairement aucune commande formelle et ne permet aucune écriture. Elle établit un inventaire vérifiable avant de construire le plan d'import approuvé. Les décisions métier et les règles de conservation restent à la charge de l'étape suivante.
