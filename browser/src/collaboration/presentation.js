@@ -37,7 +37,7 @@ function normalizeState(value) {
   const options = value.options ?? {};
   if (!options || typeof options !== "object" || Array.isArray(options) ||
       (options.synchronizeScroll !== undefined && typeof options.synchronizeScroll !== "boolean") ||
-          typeof payload.synchronizeSelection !== "boolean") {
+      (options.synchronizeSelection !== undefined && typeof options.synchronizeSelection !== "boolean")) {
     throw new TypeError("Options de présentation invalides.");
   }
   return {
@@ -141,7 +141,7 @@ export function createPresentationSession({
       next.scroll = { x: payload.x, y: payload.y };
     } else {
       if (!payload || typeof payload.synchronizeScroll !== "boolean" ||
-          typeof payload.synchronizeSelection !== "boolean') {
+          typeof payload.synchronizeSelection !== "boolean") {
         throw new TypeError("Options de présentation invalides.");
       }
       next.options = {
@@ -193,7 +193,7 @@ export function createPresentationSession({
       return true;
     },
     addCoPresenter(actorId, participantId, { accepted = false } = {}) {
-      assertActive();
+      if (actorId !== leadPresenterId) throw new Error("Seul le présentateur principal peut ajouter un co-présentateur.");
       if (actorId !== leadPresenterId && !speakers.has(actorId)) throw new Error("Seul un présentateur peut ajouter un co-présentateur.");
       identifier(participantId, "participantId");
       if (!members.has(participantId)) throw new Error("Ce participant n'appartient pas à la session.");
