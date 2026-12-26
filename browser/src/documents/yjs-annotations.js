@@ -103,9 +103,11 @@ export function createYjsAnnotationAdapter(doc, blockAdapter) {
     requireId(blockId, "Identifiant de bloc");
     const text = requireBody(body, "Le commentaire");
     const author = requireId(authorId, "Identifiant d'auteur");
+    if (typeof createdAt !== "string" || !createdAt) throw new TypeError("Date de commentaire invalide.");
     const document = blockAdapter.snapshot();
     const block = document.blocks.find(item => item.id === blockId);
-    if (!block || typeof block.text !== "string") {
+    if (!block) throw new Error("Bloc collaboratif introuvable.");
+    if (typeof block.text !== "string") {
       throw new Error("Les commentaires Yjs ciblent uniquement les blocs textuels.");
     }
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
