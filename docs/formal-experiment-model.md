@@ -93,7 +93,15 @@ Une WorkSession active accepte des éléments par la transition `APPEND_WORK_SES
 
 Après clôture, `CREATE_DATASET_FROM_WORK_SESSION` fige tous les éléments ou une sélection explicite dans une nouvelle révision de Dataset. Les payloads sont copiés, les identifiants et la date de capture sont conservés, et la révision garde le lien vers la WorkSession source. Les règles de compatibilité JSON et de rejet des secrets s'appliquent avant persistance.
 
-L'interface Expérimentations permet de capturer un objet JSON dans une session active, de la clôturer puis de créer le Dataset correspondant. Elle permet aussi de créer des configurations versionnées et des variantes sœurs, en conservant le contexte produit épinglé à la création. Le constructeur de protocole lie explicitement une révision d'expérience, un Dataset et une sélection de révisions de configuration ; il planifie ensuite un batch atomique comprenant un Run par variante. Ces Runs restent planifiés : aucun appel fournisseur ni résultat fictif n'est produit à ce stade. Cette première interface est volontairement explicite : elle ne collecte pas automatiquement les conversations ou les documents existants.
+L'interface Expérimentations permet de capturer un objet JSON dans une session active, de la clôturer puis de créer le Dataset correspondant. Elle permet aussi de créer des configurations versionnées et des variantes sœurs, en conservant le contexte produit épinglé à la création. Le constructeur de protocole lie explicitement une révision d'expérience, un Dataset et une sélection de révisions de configuration ; il planifie ensuite un batch atomique comprenant un Run par variante. Cette première interface est volontairement explicite : elle ne collecte pas automatiquement les conversations ou les documents existants.
+
+### Exécution d'un Run
+
+Une révision de configuration peut embarquer un snapshot non secret du profil d'inférence (inferenceProfile), un prompt système et des paramètres. Le profil contient notamment le fournisseur, le modèle, l'endpoint et une référence de credential ; le secret lui-même reste dans le coffre chiffré IndexedDB et n'entre jamais dans le modèle formel. Au moment de planifier le batch, les paramètres effectifs sont copiés dans chaque Run.
+
+executeExperimentDataset consomme la révision de configuration, la révision de Dataset et les paramètres effectifs épinglés dans le Run. Chaque élément doit contenir messages, input ou content. Pour chaque élément, l'adaptateur construit le contexte de messages, résout le credential à la frontière, puis appelle le registre générique d'inférence. Les réponses sont conservées dans le résultat du Run avec l'identifiant de l'élément source. Les exécutions sont séquentielles et limitées à la tâche LLM dans cette première tranche.
+
+Le cycle de statut est explicite : START_RUN, appels fournisseur, puis FINISH_RUN ; toute erreur fournisseur ou de validation déclenche FAIL_RUN. Aucun résultat n'est simulé. La capture incrémentale des sorties, la reprise après interruption du navigateur et l'annulation utilisateur ne sont pas encore implémentées : un Run interrompu peut rester à l'état running et doit être traité explicitement avant rejeu.
 
 ## 9. Non-objectifs
 
