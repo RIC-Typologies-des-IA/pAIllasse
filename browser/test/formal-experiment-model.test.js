@@ -109,6 +109,7 @@ test("replay creates an independent run and preserves the source run", () => {
   f.apply({ type: "PLAN_RUN", runId: "run-original", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
   assert.throws(() => f.apply({ type: "REPLAY_RUN", sourceRunId: "run-original", runId: "run-too-early" }), /terminal run/);
   f.apply({ type: "START_RUN", runId: "run-original" });
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "run-original", result: { datasetItemId: "case-1", response: { answer: "original" } } });
   f.apply({ type: "FINISH_RUN", runId: "run-original", result: { answer: "original" } });
   const original = structuredClone(f.state.runs[0]);
   f.apply({ type: "REPLAY_RUN", sourceRunId: "run-original", runId: "run-replay" });
@@ -131,6 +132,7 @@ test("run lifecycle rejects illegal transitions and terminal regression", () => 
   f.apply({ type: "PLAN_RUN", runId: "run-1", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
   assert.throws(() => f.apply({ type: "FINISH_RUN", runId: "run-1", result: {} }), /Only a running run can finish/);
   f.apply({ type: "START_RUN", runId: "run-1" });
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "run-1", result: { datasetItemId: "case-1", response: { ok: true } } });
   f.apply({ type: "FINISH_RUN", runId: "run-1", result: { ok: true } });
   assert.throws(() => f.apply({ type: "START_RUN", runId: "run-1" }), /Only a planned run can start/);
   assert.equal(f.state.runs[0].status, "completed");
@@ -354,6 +356,7 @@ test("replays a complete protocol batch in parallel with explicit source-run lin
   });
   for (const runId of ["original-A", "original-B"]) {
     f.apply({ type: "START_RUN", runId });
+    f.apply({ type: "APPEND_RUN_RESULT", runId, result: { datasetItemId: "case-1", response: { ok: true } } });
     f.apply({ type: "FINISH_RUN", runId, result: { ok: true } });
   }
   f.apply({
@@ -387,4 +390,32 @@ test("rejects a parallel batch replay while any source run is still active", () 
     ]
    }), /batch replay must be terminal/);
   assert.equal(f.state.runs.length, 2);
+});
+
+test("run checkpoints are unique and restricted to the frozen dataset", () => {
+  const f = fixture();
+  f.apply({ type: "PLAN_RUN", runId: "checkpoint-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
+  f.apply({ type: "START_RUN", runId: "checkpoint-run" });
+  const result = { datasetItemId: "case-1", response: { content: "ok" } };
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", result });
+  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", result }), /same dataset item twice/);
+  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", result: { datasetItemId: "other", response: {} } }), /outside its frozen dataset/);
+  f.apply({ type: "FINISH_RUN", runId: "checkpoint-run", result: { completedAt: "now" } });
+  assert.equal(f.state.runs[0].result.itemCount, 1);
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
+
+test("failed Runs resume from checkpoints and interrupted Runs require explicit recovery", () => {
+  const f = fixture();
+  f.apply({ type: "PLAN_RUN", runId: "resume-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
+  f.apply({ type: "START_RUN", runId: "resume-run" });
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "resume-run", result: { datasetItemId: "case-1", response: { content: "saved" } } });
+  f.apply({ type: "FAIL_RUN", runId: "resume-run", error: "temporary provider error" });
+  f.apply({ type: "RESUME_RUN", runId: "resume-run" });
+  assert.equal(f.state.runs[0].status, "running");
+  assert.equal(f.state.runs[0].results.length, 1);
+  f.apply({ type: "RECOVER_RUN", runId: "resume-run", reason: "browser closed" });
+  assert.equal(f.state.runs[0].status, "failed");
+  assert.equal(f.state.runs[0].results.length, 1);
+  assert.equal(validateFormalExperimentState(f.state), true);
 });

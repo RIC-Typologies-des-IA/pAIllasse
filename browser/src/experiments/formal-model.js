@@ -30,6 +30,10 @@ export function createFormalExperimentState(value = {}) {
   }
   // Backward-compatible normalization for WorkSessions created before item capture existed.
   for (const session of state.workSessions) if (session.items === undefined) session.items = [];
+  for (const run of state.runs) {
+    if (run.results === undefined) run.results = Array.isArray(run.result?.items) ? clone(run.result.items) : [];
+    if (run.checkpointVersion === undefined) run.checkpointVersion = run.status === "completed" ? 0 : 1;
+  }
   return state;
 }
 
@@ -246,6 +250,15 @@ export function validateFormalExperimentState(value) {
     validateProductContext(run.productContext, "Run product context");
     if (run.batchId !== null && run.batchId !== undefined) requireId(run.batchId, "run batch id");
     if (!["planned", "running", "completed", "failed", "cancelled"].includes(run.status)) throw new Error("Invalid run status.");
+    if (!Array.isArray(run.results) || ![0, 1].includes(run.checkpointVersion)) throw new Error("Invalid Run checkpoint data.");
+    const runDataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
+    const recordedItems = new Set();
+    for (const result of run.results) {
+      if (run.checkpointVersion === 1 && !runDataset.items.some(item => item.id === result.datasetItemId)) throw new Error("Run result references an item outside its frozen dataset.");
+      if (recordedItems.has(result.datasetItemId)) throw new Error("A Run cannot record the same dataset item twice.");
+      recordedItems.add(result.datasetItemId);
+    }
+    if (run.status === "completed" && run.checkpointVersion === 1 && recordedItems.size !== runDataset.items.length) throw new Error("A completed Run must contain one result for every dataset item.");
     if (run.status === "planned" && (run.startedAt || run.endedAt)) throw new Error("A planned run cannot have start or end timestamps.");
     if (run.status === "running" && (!run.startedAt || run.endedAt)) throw new Error("A running run requires a start timestamp and no end timestamp.");
     if (["completed", "failed"].includes(run.status) && (!run.startedAt || !run.endedAt)) throw new Error("A completed or failed run requires start and end timestamps.");
@@ -518,7 +531,7 @@ function execute(state, command) {
       const datasetRevisionId = command.datasetRevisionId || protocol.datasetRevisionId;
       if (datasetRevisionId !== protocol.datasetRevisionId) throw new Error("Dataset revision differs from the protocol's frozen dataset.");
       const configuration = find(state.configurationRevisions, configurationRevisionId, "Configuration revision");
-      const run = { id: command.runId, batchId: command.batchId || null, protocolRevisionId: protocol.id, configurationRevisionId, datasetRevisionId, productContext: clone(configuration.productContext ?? null), status: "planned", replayOfRunId: command.replayOfRunId || null, createdAt: now, startedAt: null, endedAt: null, result: null, effectiveParameters: clone(command.effectiveParameters || {}), environment: clone(command.environment || {}) };
+      const run = { id: command.runId, batchId: command.batchId || null, protocolRevisionId: protocol.id, configurationRevisionId, datasetRevisionId, productContext: clone(configuration.productContext ?? null), status: "planned", replayOfRunId: command.replayOfRunId || null, createdAt: now, startedAt: null, endedAt: null, result: null, results: [], checkpointVersion: 1, effectiveParameters: clone(command.effectiveParameters || {}), environment: clone(command.environment || {}) };
       if (run.replayOfRunId) {
         const source = find(state.runs, run.replayOfRunId, "Source run");
         if (source.id === run.id) throw new Error("A run cannot replay itself.");
@@ -544,11 +557,42 @@ function execute(state, command) {
       addProvenance(state, { id: command.provenanceId || run.id + ":started", activity: "start-run", used: [run.id], generated: [], agentId, at: now });
       return run;
     }
+    case "APPEND_RUN_RESULT": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "running") throw new Error("Only a running run can record an item result.");
+      const dataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
+      if (!dataset.items.some(item => item.id === command.result?.datasetItemId)) throw new Error("Run result references an item outside its frozen dataset.");
+      if (run.results.some(item => item.datasetItemId === command.result.datasetItemId)) throw new Error("A Run cannot record the same dataset item twice.");
+      run.results.push(clone(command.result));
+      addProvenance(state, { id: command.provenanceId || run.id + ":item:" + command.result.datasetItemId, activity: "record-run-item", used: [run.id, dataset.id], generated: [], agentId, at: now });
+      return run;
+    }
     case "FINISH_RUN": {
       const run = find(state.runs, command.runId, "Run");
       if (run.status !== "running") throw new Error("Only a running run can finish.");
-      run.status = "completed"; run.endedAt = now; run.result = clone(command.result);
+      const dataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
+      if (run.checkpointVersion === 1 && (run.results.length !== dataset.items.length || dataset.items.some(item => !run.results.some(result => result.datasetItemId === item.id)))) {
+        throw new Error("A Run cannot finish until every frozen dataset item has a recorded result.");
+      }
+      run.status = "completed"; run.endedAt = now; run.checkpointVersion = 1;
+      run.result = { ...clone(command.result || {}), itemCount: run.results.length, items: clone(run.results) };
       addProvenance(state, { id: command.provenanceId || run.id + ":completed", activity: "finish-run", used: [run.id], generated: command.resultArtifactIds || [], agentId, at: now });
+      return run;
+    }
+    case "RESUME_RUN": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "failed") throw new Error("Only a failed run can be resumed.");
+      if (state.runs.some(candidate => candidate.replayOfRunId === run.id)) throw new Error("A Run referenced by a replay cannot be resumed; create a new replay instead.");
+      run.status = "running"; run.endedAt = null; run.error = null; run.checkpointVersion = 1;
+      addProvenance(state, { id: command.provenanceId || run.id + ":resumed:" + now, activity: "resume-run", used: [run.id], generated: [], agentId, at: now });
+      return run;
+    }
+    case "RECOVER_RUN": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "running") throw new Error("Only a running run can be recovered.");
+      run.status = "failed"; run.endedAt = now;
+      run.error = String(command.reason || "Execution interrupted; review partial results before resuming.");
+      addProvenance(state, { id: command.provenanceId || run.id + ":recovered:" + now, activity: "recover-run", used: [run.id], generated: [], agentId, at: now });
       return run;
     }
     case "FAIL_RUN":
