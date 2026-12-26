@@ -155,6 +155,26 @@ try {
   const download = await downloadPromise;
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
+
+  await page.goto(origin + "/presentation-demo.html", { waitUntil: "networkidle" });
+  await page.getByText("/chat", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Ajouter un co-présentateur" }).click();
+  const commandAs = page.locator("#command-as");
+  if (await commandAs.locator("option").count() !== 2) {
+    throw new Error("Le co-présentateur n'est pas proposé comme auteur des commandes.");
+  }
+  await commandAs.selectOption("carol");
+  await page.getByRole("button", { name: "Ouvrir les documents" }).click();
+  await page.getByText("/documents", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Donner la main à Bob" }).click();
+  await page.getByText("Présentateur principal : bob", { exact: false }).waitFor();
+  await commandAs.selectOption("bob");
+  await page.getByRole("button", { name: "Ouvrir les expériences" }).click();
+  await page.getByText("/experiments", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Terminer" }).click();
+  await page.getByText("Session terminée.", { exact: true }).waitFor();
+  console.log("Presentation smoke passed: co-presenter commands, handoff, shared state and session end.");
+
   console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
   await context.close();
 } finally {
