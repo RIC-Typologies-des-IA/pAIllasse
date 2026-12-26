@@ -44,6 +44,39 @@ test("a closed work session can be frozen into a dataset revision", () => {
   assert.equal(validateFormalExperimentState(f.state), true);
 });
 
+test("work session items are append-only and cannot be captured after closure", () => {
+  const f = fixture();
+  f.apply({ type: "CREATE_WORK_SESSION", workSessionId: "capture-session", experienceId: "exp-1" });
+  f.apply({ type: "APPEND_WORK_SESSION_ITEM", workSessionId: "capture-session", itemId: "item-1", payload: { role: "user", content: "Question de recherche" }, source: { conversationId: "chat-1", messageId: "message-1" } });
+  assert.equal(f.state.workSessions[0].items.length, 1);
+  assert.throws(() => f.apply({ type: "APPEND_WORK_SESSION_ITEM", workSessionId: "capture-session", itemId: "item-1", payload: {} }), /Duplicate work session item id/);
+  f.apply({ type: "CLOSE_WORK_SESSION", workSessionId: "capture-session" });
+  assert.throws(() => f.apply({ type: "APPEND_WORK_SESSION_ITEM", workSessionId: "capture-session", itemId: "item-2", payload: {} }), /Only an active work session/);
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
+
+test("closed work session can create a dataset from selected captured items", () => {
+  const f = fixture();
+  f.apply({ type: "CREATE_WORK_SESSION", workSessionId: "dataset-session", experienceId: "exp-1" });
+  f.apply({ type: "APPEND_WORK_SESSION_ITEM", workSessionId: "dataset-session", itemId: "captured-1", payload: { input: "one" } });
+  f.apply({ type: "APPEND_WORK_SESSION_ITEM", workSessionId: "dataset-session", itemId: "captured-2", payload: { input: "two" } });
+  assert.throws(() => f.apply({ type: "CREATE_DATASET_FROM_WORK_SESSION", workSessionId: "dataset-session", datasetId: "captured-data", revisionId: "captured-data-r1" }), /Close the work session/);
+  f.apply({ type: "CLOSE_WORK_SESSION", workSessionId: "dataset-session" });
+  f.apply({ type: "CREATE_DATASET_FROM_WORK_SESSION", workSessionId: "dataset-session", itemIds: ["captured-2"], datasetId: "captured-data", revisionId: "captured-data-r1" });
+  const revision = f.state.datasetRevisions[0];
+  assert.equal(revision.sourceWorkSessionId, "dataset-session");
+  assert.deepEqual(revision.items.map(item => item.id), ["captured-2"]);
+  assert.deepEqual(revision.items[0].payload, { input: "two" });
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
+
+test("captured work session items reject secret material", () => {
+  const f = fixture();
+  f.apply({ type: "CREATE_WORK_SESSION", workSessionId: "safe-session", experienceId: "exp-1" });
+  assert.throws(() => f.apply({ type: "APPEND_WORK_SESSION_ITEM", workSessionId: "safe-session", itemId: "secret-item", payload: { provider: { apiKey: "never" } } }), /Secret material/);
+  assert.equal(f.state.workSessions[0].items.length, 0);
+});
+
 test("same dataset can be run concurrently with two competing configurations", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "run-A", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });

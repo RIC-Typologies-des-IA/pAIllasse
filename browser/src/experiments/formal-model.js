@@ -158,6 +158,13 @@ export function validateFormalExperimentState(value) {
   for (const session of state.workSessions) {
     if (!experiences.has(session.experienceId)) throw new Error("Work session references an unknown experience.");
     if (!["active", "closed"].includes(session.status)) throw new Error("Invalid work session status.");
+    if (!Array.isArray(session.items ?? [])) throw new Error("Work session items must be an array.");
+    uniqueById(session.items ?? [], "work session item");
+    for (const item of session.items ?? []) {
+      if (!Object.hasOwn(item, "payload")) throw new Error("A work session item must preserve its payload.");
+      assertJsonValue(item.payload, "workSession.items[" + item.id + "].payload");
+      assertNoSecretMaterial(item.payload, "workSession.items[" + item.id + "].payload");
+    }
     if (session.configurationRevisionId) {
       const configRevision = find(state.configurationRevisions, session.configurationRevisionId, "Configuration revision");
       if (find(state.configurations, configRevision.configurationId, "Configuration").experienceId !== session.experienceId) {
@@ -369,7 +376,7 @@ function execute(state, command) {
     case "CREATE_DATASET": {
       const dataset = { id: command.datasetId, name: command.name || "", headRevisionId: null, createdAt: now };
       appendUnique(state.datasets, dataset, "dataset");
-      return execute(state, { ...command, type: "REVISE_DATASET", revisionId: command.revisionId, items: command.items || [], at: now, agentId });
+      return execute(state, { ...command, type: "REVISE_DATASET", revisionId: command.revisionId, items: command.items || [], sourceWorkSessionId: command.sourceWorkSessionId || null, at: now, agentId });
     }
     case "REVISE_DATASET": {
       const dataset = find(state.datasets, command.datasetId, "Dataset");
@@ -407,7 +414,7 @@ function execute(state, command) {
     }
     case "CREATE_WORK_SESSION": {
       const experience = find(state.experiences, command.experienceId, "Experience");
-      const session = { id: command.workSessionId, experienceId: experience.id, configurationRevisionId: command.configurationRevisionId || null, status: "active", startedAt: now, endedAt: null, metadata: clone(command.metadata || {}) };
+      const session = { id: command.workSessionId, experienceId: experience.id, configurationRevisionId: command.configurationRevisionId || null, status: "active", startedAt: now, endedAt: null, items: [], metadata: clone(command.metadata || {}) };
       if (session.configurationRevisionId) {
         const revision = find(state.configurationRevisions, session.configurationRevisionId, "Configuration revision");
         if (find(state.configurations, revision.configurationId, "Configuration").experienceId !== experience.id) throw new Error("Work session configuration belongs to another experience.");
@@ -415,6 +422,32 @@ function execute(state, command) {
       appendUnique(state.workSessions, session, "work session");
       addProvenance(state, { id: command.provenanceId || session.id + ":created", activity: "create-work-session", used: session.configurationRevisionId ? [session.configurationRevisionId] : [experience.headRevisionId], generated: [session.id], agentId, at: now });
       return session;
+    }
+    case "APPEND_WORK_SESSION_ITEM": {
+      const session = find(state.workSessions, command.workSessionId, "Work session");
+      if (session.status !== "active") throw new Error("Only an active work session can receive new items.");
+      if (!Object.hasOwn(command, "payload")) throw new TypeError("A work session item payload is required.");
+      const item = { id: command.itemId, payload: clone(command.payload), source: clone(command.source ?? null), createdAt: now, createdBy: agentId };
+      appendUnique(session.items, item, "work session item");
+      addProvenance(state, { id: command.provenanceId || item.id + ":captured", activity: "capture-work-session-item", used: [session.id], generated: [item.id], agentId, at: now });
+      return item;
+    }
+    case "CREATE_DATASET_FROM_WORK_SESSION": {
+      const session = find(state.workSessions, command.workSessionId, "Source work session");
+      if (session.status !== "closed") throw new Error("Close the work session before freezing it as a dataset.");
+      const selectedIds = command.itemIds === undefined ? session.items.map(item => item.id) : command.itemIds;
+      if (!Array.isArray(selectedIds) || !selectedIds.length || new Set(selectedIds).size !== selectedIds.length) {
+        throw new Error("Dataset creation requires unique selected work session item identifiers.");
+      }
+      const items = selectedIds.map(id => {
+        const captured = find(session.items, id, "Work session item");
+        return { id: captured.id, payload: clone(captured.payload), source: clone(captured.source), capturedAt: captured.createdAt };
+      });
+      return execute(state, {
+        type: "CREATE_DATASET", datasetId: command.datasetId, revisionId: command.revisionId,
+        name: command.name || "Dataset — " + session.id, items, sourceWorkSessionId: session.id,
+        at: now, agentId, provenanceId: command.provenanceId
+      });
     }
     case "CLOSE_WORK_SESSION": {
       const session = find(state.workSessions, command.workSessionId, "Work session");

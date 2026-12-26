@@ -182,22 +182,63 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       const row = node("div", "experiment-row");
       const copy = node("div", "experiment-row-copy");
       copy.append(node("strong", "", session.status === "active" ? "Session active" : "Session clôturée"));
-      copy.append(node("small", "", session.startedAt + " · " + session.id));
+      copy.append(node("small", "", session.startedAt + " · " + session.id + " · " + (session.items?.length || 0) + " élément(s) capturé(s)"));
       row.append(copy);
+      sessionList.append(row);
       if (session.status === "active") {
-        row.append(action("Clôturer", async () => {
+        const captureForm = node("form", "experiment-form");
+        const payloadInput = node("textarea", "chat-input");
+        payloadInput.rows = 3;
+        payloadInput.required = true;
+        payloadInput.placeholder = '{ "role": "user", "content": "..." }';
+        payloadInput.setAttribute("aria-label", "Élément JSON à capturer dans la session");
+        const captureButton = node("button", "button button-secondary button-small", "Capturer l'élément");
+        captureButton.type = "submit";
+        captureForm.append(payloadInput, captureButton);
+        captureForm.addEventListener("submit", async event => {
+          event.preventDefault();
+          let payload;
+          try { payload = JSON.parse(payloadInput.value); }
+          catch { status.textContent = "Le contenu doit être un JSON valide."; status.dataset.kind = "error"; return; }
           await run(async () => {
             await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
-              type: "CLOSE_WORK_SESSION",
-              workSessionId: session.id
+              type: "APPEND_WORK_SESSION_ITEM", workSessionId: session.id,
+              itemId: localId(), payload, source: { origin: "experiments-workspace" }
             });
+            await refreshProject();
+            status.textContent = "Élément capturé dans la session.";
+            status.dataset.kind = "success";
+          });
+        });
+        sessionList.append(captureForm);
+        sessionList.append(action("Clôturer", async () => {
+          await run(async () => {
+            await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "CLOSE_WORK_SESSION", workSessionId: session.id });
             await refreshProject();
             status.textContent = "Session clôturée.";
             status.dataset.kind = "success";
           });
         }, "button button-secondary button-small"));
+      } else {
+        const existingDataset = formalState.datasetRevisions.find(revision => revision.sourceWorkSessionId === session.id);
+        if (session.items?.length && !existingDataset) {
+          sessionList.append(action("Créer un Dataset depuis cette session", async () => {
+            await run(async () => {
+              const datasetId = localId();
+              await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+                type: "CREATE_DATASET_FROM_WORK_SESSION", workSessionId: session.id,
+                datasetId, revisionId: datasetId + ":r1",
+                name: "Dataset — " + (formalState.experiences.find(item => item.id === session.experienceId)?.title || session.id)
+              });
+              await refreshProject();
+              status.textContent = "Dataset créé à partir des éléments capturés.";
+              status.dataset.kind = "success";
+            });
+          }, "button button-primary button-small"));
+        } else if (existingDataset) {
+          sessionList.append(node("p", "experiment-empty", "Dataset créé : " + existingDataset.id));
+        }
       }
-      sessionList.append(row);
     }
   }
 

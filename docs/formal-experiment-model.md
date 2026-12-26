@@ -87,6 +87,14 @@ Le modèle formel est un noyau de domaine séparé, persisté sous `formal-exper
 
 `specs/ExperimentLifecycle.tla` décrit les transitions de run, la conservation du contexte de produit/extension associé à la révision de configuration, la planification atomique d'un lot de runs parallèles, le rejeu individuel de runs terminaux et les propriétés de non-altération des bindings. Le rejeu complet d'un batch (`REPLAY_PROTOCOL_RUNS`) est vérifié par les tests de transition JavaScript ; l'abstraction TLC conserve le lot de planification et le rejeu unitaire pour borner l'espace d'états. `specs/ExperimentRevisionLifecycle.tla` vérifie séparément la création des révisions de configuration et de dataset, les pointeurs de tête, l'immuabilité, les liens de parenté, les dérivations et l'absence de cycles. Le fichier `specs/ExperimentLifecycle.cfg` fournit une instance finie de vérification. La CI télécharge TLA+ Tools 1.8.0, vérifie l'empreinte SHA-256 officielle de l'asset TLA+, exécute SANY puis TLC sur les deux modèles bornés (cycle des runs et cycle des révisions/datasets). Le contrôle automatique des deadlocks est désactivé parce que les états où tous les runs sont terminaux sont volontairement quiescents. Deux propriétés TLA+ explicites compensent ce réglage : tout état comportant au moins un run non terminal doit avoir une transition activable (`NoUnexpectedDeadlock`), et un état où tous les runs sont terminaux doit être quiescent (`TerminalQuiescence`). Les invariants de références, de bindings, de statuts et de rejeu restent également vérifiés. Les tests JavaScript restent exécutables avec Node sans dépendance supplémentaire.
 
+## Capture d'éléments et constitution d'un Dataset
+
+Une WorkSession active accepte des éléments par la transition `APPEND_WORK_SESSION_ITEM`. Chaque élément reçoit un identifiant unique, un payload JSON, une provenance de source facultative et des métadonnées de capture. Les éléments sont append-only : aucun mécanisme de modification ou de suppression n'est exposé par le modèle. La clôture interdit toute nouvelle capture.
+
+Après clôture, `CREATE_DATASET_FROM_WORK_SESSION` fige tous les éléments ou une sélection explicite dans une nouvelle révision de Dataset. Les payloads sont copiés, les identifiants et la date de capture sont conservés, et la révision garde le lien vers la WorkSession source. Les règles de compatibilité JSON et de rejet des secrets s'appliquent avant persistance.
+
+L'interface Expérimentations permet de capturer un objet JSON dans une session active, de la clôturer puis de créer le Dataset correspondant. Cette première interface est volontairement explicite : elle ne collecte pas automatiquement les conversations ou les documents existants.
+
 ## 9. Non-objectifs
 
 - promettre une reproductibilité bit-à-bit des fournisseurs distants ;
