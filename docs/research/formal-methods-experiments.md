@@ -50,7 +50,7 @@ TLA+ décrit un système par :
 
 Le model checker TLC explore les états atteignables d'une instance finie et peut trouver des contre-exemples à un invariant ou une propriété temporelle. Le model checking n'est pas une preuve universelle sur des domaines infinis : il vérifie l'instance bornée décrite, ce qui en fait un outil puissant pour découvrir les erreurs d'enchaînement et de concurrence.
 
-**Apport retenu** : exprimer l'immuabilité des révisions et des runs, la validité des références, la séparation entre modifications de configuration et exécutions existantes, les transitions de cycle de vie d'un run et l'indépendance des replays parallèles. Une spécification TLA+ sera conservée près du code ; une instance bornée devra être exécutée avec TLC dans la CI lorsque l'outil sera disponible dans le runner.
+**Apport retenu** : exprimer l'immuabilité des révisions et des runs, la validité des références, la séparation entre modifications de configuration et exécutions existantes, les transitions de cycle de vie d'un run et l'indépendance des replays parallèles. Une spécification TLA+ est conservée près du code ; la CI télécharge les outils TLA+ 1.8.0 depuis la distribution officielle, vérifie l'empreinte publiée, exécute SANY puis TLC sur une instance bornée.
 
 Références :
 - Leslie Lamport, *Specifying Systems* (2002) : https://lamport.org/tla/book.html
