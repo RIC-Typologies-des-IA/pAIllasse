@@ -118,3 +118,13 @@ test("failed commands are atomic: the caller's prior state is untouched", () => 
   assert.throws(() => f.apply({ type: "REVISE_CONFIGURATION", configurationId: "missing", revisionId: "r1", content: {} }), /not found/);
   assert.deepEqual(f.state, before);
 });
+
+test("rejects raw credentials in experiment snapshots", () => {
+  const state = createFormalExperimentState();
+  assert.throws(() => applyExperimentCommand(state, {
+    type: "CREATE_EXPERIENCE",
+    experienceId: "exp-secret",
+    content: { provider: { apiKey: "must-not-be-persisted" } }
+  }), /Secret material must not be stored/);
+  assert.deepEqual(state.experiences, []);
+});
