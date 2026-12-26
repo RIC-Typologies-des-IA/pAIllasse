@@ -1,12 +1,12 @@
 # Intégration du modèle formel dans les parcours utilisateur
 
-Statut : décision d'architecture pour la tranche UI suivante. Le modèle formel, son store et le service de migration sont implémentés ; aucun écran de gestion des expériences ne les appelle encore.
+Statut : première tranche UI implémentée (sélection explicite de projet, création d'Experience, démarrage et clôture de WorkSession). Les interfaces de configuration, dataset, protocole, Runs et migration guidée restent à construire.
 
 ## État constaté dans le code
 
-- `app.js` expose actuellement le chat et l'espace de documents personnels.
+- `app.js` expose le chat, l'espace de documents personnels et l'espace d'expériences.
 - `chat-workspace.js` est le principal écran métier et gère des conversations personnelles locales.
-- `experiments/engine.js` conserve le modèle historique branches/runs, mais aucune importation du module n'a été trouvée dans les écrans actuels.
+- `experiments/engine.js` conserve le modèle historique branches/runs, et aucun écran actuel ne l'utilise directement.
 - Le stockage possède déjà des opérations de projets, mais l'application ne propose pas encore de sélecteur ni de gestionnaire de projets.
 - Le descripteur produit déclare déjà `capabilities.experiments`. Cette capacité doit contrôler l'exposition des parcours, pas injecter de logique métier.
 - Le store formel exige un couple `productId` / `projectId`. Il ne faut pas inventer silencieusement un projet global pour contourner l'absence de sélecteur.
@@ -60,7 +60,7 @@ La première intégration UI peut planifier un lot de Runs et afficher leurs lia
 
 - `app.js` : navigation et injection du contexte projet.
 - `ui/projects-workspace.js` (à créer) : sélection et création de projets ; aucun invariant expérimental.
-- `ui/experiments-workspace.js` (à créer) : rendu et interactions utilisateur.
+- `ui/experiments-workspace.js` : sélection de projet, liste/création d'expériences et sessions de travail ; il appelle uniquement les services formels.
 - `experiments/formal-store.js` : persistance atomique par produit/projet.
 - `experiments/formal-model.js` : transitions et invariants purs.
 - `experiments/legacy-migration-preview.js` et `legacy-migration-plan.js` : import historique explicite, jamais exécuté au démarrage.
@@ -70,12 +70,12 @@ L'UI ne doit pas construire elle-même des objets internes ni dupliquer les règ
 
 ## Stratégie de livraison
 
-1. Ajouter le contexte projet et les tests de sélection/création sans toucher aux données existantes.
-2. Ajouter un écran d'expériences minimal : liste, création, révisions et sessions de travail.
-3. Ajouter le parcours explicite de fermeture de session et de création de dataset.
-4. Ajouter le constructeur de protocole pour comparer plusieurs configurations sur le même dataset.
-5. Ajouter le planning et l'affichage des Runs, puis seulement l'adaptateur d'exécution par fournisseur.
-6. Ajouter une action de migration dans l'interface d'administration/projet, avec prévisualisation, décisions et confirmation ; aucune migration au chargement.
+1. [x] Ajouter le contexte projet explicite et les tests de sélection/création sans toucher aux données existantes.
+2. [x] Ajouter l'écran initial d'expériences : liste/création et sessions de travail.
+3. [ ] Ajouter le parcours de fermeture de session et de création de DatasetRevision avec sélection des interactions source.
+4. [ ] Ajouter le constructeur de protocole pour comparer plusieurs configurations sur le même dataset.
+5. [ ] Ajouter le planning et l'affichage des Runs, puis seulement l'adaptateur d'exécution par fournisseur.
+6. [ ] Ajouter une action de migration dans l'interface projet, avec prévisualisation, décisions et confirmation ; aucune migration au chargement.
 
 Chaque étape doit conserver la coexistence avec le moteur historique. Le retrait de celui-ci est différé jusqu'à ce que tous ses consommateurs soient identifiés, migrés et testés.
 
