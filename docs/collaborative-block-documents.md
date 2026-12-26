@@ -87,7 +87,7 @@ La branche `feat/project-space-mvp` ajoute une première expérience de projet a
 - ouverture d'une salle documentaire WebRTC avec le contrôle d'accès projet existant ;
 - édition partagée du document principal et commentaires ancrés, réponses et résolution.
 
-Le paquet de partage contient un lien d'invitation et le grant signé. Le propriétaire doit obtenir la clé publique du participant par un canal qu'il contrôle. Ce choix évite de confondre possession du lien de signalisation et appartenance au projet.
+Le paquet de partage contient un lien d'invitation et le grant signé. Le propriétaire doit obtenir la clé publique du participant par un canal qu'il contrôle. Plusieurs grants individuels peuvent réutiliser le même secret de salle éphémère : les membres autorisés rejoignent ainsi le même rendez-vous WebRTC, sans transformer le lien de signalisation en droit d'accès. Le secret reste uniquement en mémoire et dans les fragments des paquets transmis.
 
 ### Limites assumées de cette première tranche
 
