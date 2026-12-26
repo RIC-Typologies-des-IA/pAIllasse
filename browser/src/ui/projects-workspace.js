@@ -249,6 +249,12 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const comments = el("section", "project-document-comments");
     comments.append(el("h3", "", "Commentaires partagés"));
     const footer = el("div", "project-room-footer");
+    if (activeProject.localRoleId === "owner") {
+      footer.append(button("Inviter un participant", "button button-secondary", async () => {
+        await leaveRoom();
+        await selectProject(activeProject.id);
+      }));
+    }
     footer.append(button("Fermer la salle", "button button-secondary", () => leaveRoom()));
     editor.append(title, blocks, addBlock, comments, footer);
     panel.append(editor);
