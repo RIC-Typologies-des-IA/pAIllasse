@@ -1,4 +1,4 @@
-const SECRET_KEY = /(?:api.?key|access.?token|refresh.?token|secret|password|credential|private.?key)/i;
+const SECRET_KEY = /(?:api.?key|auth.?token|bearer.?token|access.?token|refresh.?token|secret|password|credential|private.?key)/i;
 
 function requireLegacyState(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
