@@ -1,0 +1,44 @@
+# Adaptateur Yjs pour les documents à blocs
+
+Cette tranche fournit un adaptateur de données entre le modèle canonique `paillasse/blocks` et un `Y.Doc`. Elle ne change ni le format des documents personnels, ni le stockage IndexedDB, ni les grants de projet.
+
+## Modèle partagé
+
+Le document Yjs utilise des espaces de noms dédiés :
+
+- `paillasse.block-document.meta.v1` : identité, schéma et titre ;
+- `paillasse.block-document.order.v1` : ordre des identifiants de blocs ;
+- `paillasse.block-document.blocks.v1` : blocs par identifiant stable ;
+- `paillasse.block-document.versions.v1` : compteur par client Yjs.
+
+Chaque bloc est une `Y.Map` avec un type et une map d'attributs. Les textes de blocs et les cellules de tableaux sont des `Y.Text`. Les lignes et l'ordre du tableau sont des `Y.Array`.
+
+## API
+
+`createYjsBlockDocumentAdapter(doc)` expose :
+
+- `initialize(document)` : initialisation non destructive et idempotente ;
+- `snapshot()` : reconstruction et validation d'un document canonique ;
+- `setTitle()`, `insertBlock()`, `moveBlock()`, `deleteBlock()` ;
+- `updateBlockText()` et `replaceBlockText()` ;
+- `setBlockAttribute()` et `updateTableCell()` ;
+- `observe(listener)` : observation des changements locaux et distants, avec fonction de désabonnement.
+
+Les commandes sont granulaires. L'adaptateur n'accepte volontairement pas une réécriture complète du document après chaque frappe : les opérations textuelles sont appliquées aux `Y.Text` pour laisser Yjs fusionner les modifications concurrentes.
+
+La révision du snapshot est la somme des compteurs de transactions par client Yjs. Elle sert à exposer une progression collaborative, pas à remplacer un contrôle d'accès ou une comparaison optimiste de stockage.
+
+## Concurrence et limites
+
+- Des insertions concurrentes à la même position convergent grâce à `Y.Array`. Le snapshot élimine les identifiants de bloc dupliqués éventuels dans l'ordre partagé.
+- Les modifications textuelles sont fusionnées au niveau caractère par `Y.Text`. Les conflits sur le même segment suivent les règles de résolution Yjs.
+- Les attributs de même clé sont des valeurs `Y.Map` ; deux écritures concurrentes sur la même clé suivent la résolution Yjs de la map.
+- Les cellules de tableaux sont des `Y.Text`, mais l'insertion/suppression concurrente de lignes ou de colonnes n'a pas encore d'API dédiée.
+- Les fils de commentaires de PR #34 ne sont pas encore stockés dans Yjs. Leur migration nécessitera des positions relatives Yjs, et pas la simple persistance de décalages UTF-16.
+- L'adaptateur ne crée pas de connexion réseau, n'autorise aucun pair et ne persiste aucune mise à jour lui-même. Il doit être utilisé avec les frontières de collaboration pAIllasse existantes : grants signés, politique d'accès et transport partagé.
+
+## Validation
+
+Les tests créent deux `Y.Doc` indépendants, échangent leurs mises à jour et vérifient la convergence des insertions de blocs, des modifications textuelles concurrentes, des attributs, des cellules de tableau, des déplacements et des suppressions.
+
+Cette tranche est un socle testable ; elle n'active pas encore la coédition dans l'interface utilisateur.
