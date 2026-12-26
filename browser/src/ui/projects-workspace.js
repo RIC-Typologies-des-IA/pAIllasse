@@ -101,7 +101,6 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       renderProjectList();
       invitation = accepted.invitation;
       await openProject(accepted.project, invitation);
-      invitation = null;
     } catch (error) {
       status.textContent = error?.message || "Impossible de rejoindre ce projet.";
     }
