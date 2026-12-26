@@ -372,5 +372,5 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   renderToolbar();
   renderEditor();
   await refreshList();
-  return { database, identity, openDocument, canLeave: leaveCurrent };
+  return { database, identity, openDocument, canLeave: leaveCurrent, canSuspend: () => !saving };
 }
