@@ -97,8 +97,10 @@ test("minimal text replacements preserve concurrent insertions at different posi
   rightDoc.on("update", update => { rightUpdate = update; });
   left.replaceBlockText("p-1", "Alpha A Beta");
   right.replaceBlockText("p-1", "Alpha Beta B");
-  Y.applyUpdate(leftDoc, rightUpdate);
-  Y.applyUpdate(rightDoc, leftUpdate);
+  const leftLocalUpdate = leftUpdate;
+  const rightLocalUpdate = rightUpdate;
+  Y.applyUpdate(leftDoc, rightLocalUpdate);
+  Y.applyUpdate(rightDoc, leftLocalUpdate);
   const leftText = left.snapshot().blocks[0].text;
   assert.equal(leftText, right.snapshot().blocks[0].text);
   assert.match(leftText, /A/);
