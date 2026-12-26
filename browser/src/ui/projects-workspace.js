@@ -2,7 +2,8 @@ import { createLocalParticipantIdentity } from "../collaboration/identity-vault.
 import { createBlock } from "../documents/block-model.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
-  createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom
+  createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
+  listProjectMembers, revokeProjectMember
 } from "../documents/project-space.js";
 
 const el = (tag, className = "", text) => {
@@ -184,6 +185,31 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         } catch { status.textContent = "Copie impossible : sélectionnez et copiez le texte manuellement."; }
       }));
     detail.append(invitePanel);
+
+    const membersPanel = el("section", "project-invite-panel");
+    membersPanel.append(el("h3", "", "Membres et accès"));
+    const members = await listProjectMembers(database, productId, activeProject.id);
+    if (!members.length) membersPanel.append(el("p", "", "Aucun accès externe n'a encore été accordé."));
+    for (const member of members) {
+      const row = el("article", "project-member");
+      const roleName = activeProject.roles.find(item => item.id === member.roleId)?.label || member.roleId;
+      const key = JSON.stringify(member.subjectPublicKey);
+      row.append(el("strong", "", roleName + " · " + member.status),
+        el("small", "", "Clé participante : " + key.slice(0, 42) + "…"),
+        el("small", "", "Grant : " + member.grantId.slice(0, 12)));
+      if (member.status === "active") {
+        row.append(button("Révoquer l'accès", "button button-danger button-small", async () => {
+          if (!globalThis.confirm("Révoquer cet accès ? Le participant ne pourra plus se reconnecter à ce projet.")) return;
+          try {
+            await revokeProjectMember(database, productId, activeProject.id, member.grantId);
+            status.textContent = "Accès révoqué. La révocation est signée et sera vérifiée à chaque nouvelle connexion.";
+            await selectProject(activeProject.id);
+          } catch (error) { status.textContent = error?.message || "Révocation impossible."; }
+        }));
+      }
+      membersPanel.append(row);
+    }
+    detail.append(membersPanel);
   }
 
   async function openProject(project, invite) {
