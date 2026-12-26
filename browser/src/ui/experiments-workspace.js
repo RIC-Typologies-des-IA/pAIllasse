@@ -1,6 +1,9 @@
 import { listProjects, putProject } from "../storage/indexeddb.js";
 import { dispatchFormalExperimentCommand, loadFormalExperimentState } from "../experiments/formal-store.js";
 import { createProductContext } from "../product-config.js";
+import { createDefaultInferenceRegistry } from "../inference/providers/index.js";
+import { loadInferenceProfiles, credentialForProfile } from "../inference/profile-store.js";
+import { executeExperimentDataset } from "../experiments/run-executor.js";
 
 function node(tag, className, text) {
   const item = document.createElement(tag);
@@ -27,6 +30,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
 
   const database = storageState.db;
   const productId = product.id;
+  const registry = createDefaultInferenceRegistry();
+  const inferenceProfiles = await loadInferenceProfiles(database, product);
   let projects = await listProjects(database, productId);
   let selectedProjectId = null;
   let selectedExperienceId = null;
@@ -108,6 +113,16 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   configurationName.maxLength = 120;
   configurationName.placeholder = "Nom de la configuration";
   configurationName.setAttribute("aria-label", "Nom de la configuration");
+  const configurationProfile = node("select", "chat-profile-select");
+  configurationProfile.setAttribute("aria-label", "Profil d'inférence de la configuration");
+  const noProfile = node("option", "", "Sans profil d'inférence");
+  noProfile.value = "";
+  configurationProfile.append(noProfile);
+  for (const profile of inferenceProfiles) {
+    const option = node("option", "", (profile.label || profile.id) + " · " + profile.model);
+    option.value = profile.id;
+    configurationProfile.append(option);
+  }
   const configurationPayload = node("textarea", "chat-input");
   configurationPayload.rows = 4;
   configurationPayload.required = true;
@@ -115,7 +130,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   configurationPayload.setAttribute("aria-label", "Contenu JSON de la configuration");
   const configurationCreate = node("button", "button button-primary", "Créer une configuration");
   configurationCreate.type = "submit";
-  configurationForm.append(configurationName, configurationPayload, configurationCreate);
+  configurationForm.append(configurationName, configurationProfile, configurationPayload, configurationCreate);
   const configurationList = node("div", "experiment-list");
   configurationPanel.append(configurationHeading, configurationForm, configurationList);
 
@@ -275,7 +290,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
             await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
               type: "PLAN_PROTOCOL_RUNS", batchId, protocolRevisionId: revision.id,
               runs: revision.configurationRevisionIds.map(configurationRevisionId => ({
-                runId: localId(), configurationRevisionId
+                runId: localId(), configurationRevisionId,
+                effectiveParameters: formalState.configurationRevisions.find(item => item.id === configurationRevisionId)?.content?.parameters || {}
               }))
             });
             await refreshProject();
@@ -302,6 +318,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     for (const run of runs) {
       const protocol = formalState.protocolRevisions.find(item => item.id === run.protocolRevisionId);
       const configuration = formalState.configurationRevisions.find(item => item.id === run.configurationRevisionId);
+      const dataset = formalState.datasetRevisions.find(item => item.id === run.datasetRevisionId);
       const row = node("div", "experiment-row");
       const copy = node("div", "experiment-row-copy");
       const statusLabel = ({ planned: "planifié", running: "en cours", completed: "terminé", failed: "en échec", cancelled: "annulé" })[run.status] || run.status;
@@ -309,8 +326,45 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       copy.append(node("small", "", run.id + " · configuration " + run.configurationRevisionId + " · Dataset " + run.datasetRevisionId));
       if (run.batchId) copy.append(node("small", "", "Batch " + run.batchId + " · protocole " + (protocol?.id || run.protocolRevisionId)));
       row.append(copy);
+      if (run.status === "planned") {
+        if (configuration?.content?.inferenceProfile) {
+          row.append(action("Exécuter", async () => {
+            await runOperation(async () => {
+              await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "START_RUN", runId: run.id });
+              try {
+                const result = await executeExperimentDataset({
+                  configurationRevision: configuration, datasetRevision: dataset, registry,
+                  resolveCredential: profile => credentialForProfile(database, productId, profile)
+                });
+                await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "FINISH_RUN", runId: run.id, result });
+                await refreshProject();
+                status.textContent = "Run terminé : " + result.itemCount + " élément(s) exécuté(s).";
+                status.dataset.kind = "success";
+              } catch (error) {
+                const latest = await loadFormalExperimentState(database, productId, selectedProjectId);
+                const current = latest.runs.find(item => item.id === run.id);
+                if (current?.status === "running") await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+                  type: "FAIL_RUN", runId: run.id, error: error?.message || String(error)
+                });
+                await refreshProject();
+                throw error;
+              }
+            });
+          }, "button button-primary button-small"));
+        } else row.append(node("small", "", "Profil d'inférence absent de cette révision."));
+      } else if (run.status === "completed" && run.result?.itemCount !== undefined) {
+        row.append(node("small", "", run.result.itemCount + " élément(s) exécuté(s)"));
+      }
       runList.append(row);
     }
+  }
+
+  async function runOperation(operation) {
+    if (busy) return;
+    busy = true;
+    try { await operation(); }
+    catch (error) { status.textContent = error?.message || String(error); status.dataset.kind = "error"; }
+    finally { busy = false; }
   }
 
   function renderConfigurations() {
@@ -356,6 +410,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
         catch { status.textContent = "Le contenu de la variante doit être un JSON valide."; status.dataset.kind = "error"; return; }
         await run(async () => {
           const revisionId = localId();
+          const parent = revisions.find(item => item.id === parentSelect.value);
+          if (!content.inferenceProfile && parent?.content?.inferenceProfile) content.inferenceProfile = structuredClone(parent.content.inferenceProfile);
           await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
             type: "REVISE_CONFIGURATION", configurationId: configuration.id, revisionId,
             parentRevisionId: parentSelect.value, content
@@ -460,12 +516,16 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     await run(async () => {
       const configurationId = localId();
       const revisionId = configurationId + ":r1";
+      if (!content || typeof content !== "object" || Array.isArray(content)) throw new TypeError("Le contenu de configuration doit être un objet JSON.");
+      const selectedProfile = inferenceProfiles.find(profile => profile.id === configurationProfile.value);
+      if (selectedProfile) content.inferenceProfile = structuredClone(selectedProfile);
       const productContext = await createProductContext(product);
       await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
         type: "CREATE_CONFIGURATION", experienceId: selectedExperienceId,
         configurationId, revisionId, name, content, productContext
       });
       configurationName.value = "";
+      configurationProfile.value = "";
       configurationPayload.value = "{\n  \"prompt\": \"\"\n}";
       await refreshProject();
       status.textContent = "Configuration créée avec son contexte produit épinglé.";

@@ -166,7 +166,8 @@ try {
   await page.getByRole("button", { name: "Créer une expérience" }).click();
   await page.getByText("Expérience smoke", { exact: true }).waitFor();
   await page.getByLabel("Nom de la configuration").fill("Configuration smoke");
-  await page.getByLabel("Contenu JSON de la configuration").fill('{"prompt":"Version A"}');
+  await page.getByLabel("Profil d'inférence de la configuration").selectOption({ index: 1 });
+  await page.getByLabel("Contenu JSON de la configuration").fill('{"systemPrompt":"Version A"}');
   await page.getByRole("button", { name: "Créer une configuration" }).click();
   await page.getByText("Configuration smoke", { exact: true }).waitFor();
   await page.getByLabel("Contenu JSON de la variante pour Configuration smoke").fill('{"prompt":"Version B"}');
@@ -189,6 +190,8 @@ try {
   if (await page.getByText("Run planifié", { exact: true }).count() !== 2) {
     throw new Error("Le protocole doit planifier un Run par révision de configuration.");
   }
+  await page.getByRole("button", { name: "Exécuter", exact: true }).first().click();
+  await page.getByText("Run terminé", { exact: false }).waitFor();
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Expériences", exact: true }).click();
   await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
