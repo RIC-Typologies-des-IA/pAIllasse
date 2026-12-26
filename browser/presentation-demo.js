@@ -128,6 +128,7 @@ function startSession({ code, name, host }) {
         if (!state.participants.some(person => person.id === message.from)) {
           state.participants.push({ id: message.from, name: String(message.name || "Participant").slice(0, 40), following: false });
           publishSnapshot();
+          render();
           log(String(message.name || "Un participant") + " a rejoint la session.");
         } else publishSnapshot();
       } else if (message.type === "follow" || message.type === "leave") {
@@ -135,6 +136,7 @@ function startSession({ code, name, host }) {
         if (!person || state.presenters.includes(message.from)) return;
         person.following = message.type === "follow";
         publishSnapshot();
+        render();
       } else if (message.type === "command-intent") {
         hostCommit(message.from, message.route);
       } else if (message.type === "promote-request" && message.from === state.leadPresenterId) {
@@ -142,6 +144,7 @@ function startSession({ code, name, host }) {
         if (target && !state.presenters.includes(target.id)) {
           state.presenters.push(target.id);
           publishSnapshot();
+          render();
         }
       } else if (message.type === "handoff-request" && message.from === state.leadPresenterId &&
           state.presenters.includes(message.targetId) && message.targetId !== state.leadPresenterId) {
@@ -154,6 +157,7 @@ function startSession({ code, name, host }) {
         publishSnapshot();
         send({ type: "transfer-accepted", previous, current: message.from, snapshot: state });
         log("Transfert accepté : " + message.name + " reprend la présentation.");
+        render();
       }
     }
     if (message.type === "snapshot" || message.type === "command-committed" || message.type === "transfer-accepted") {
