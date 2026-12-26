@@ -92,6 +92,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       });
       await refreshProject();
       status.textContent = "Session de travail démarrée.";
+      status.dataset.kind = "success";
     });
   });
   const sessionList = node("div", "experiment-list");
@@ -192,6 +193,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
             });
             await refreshProject();
             status.textContent = "Session clôturée.";
+            status.dataset.kind = "success";
           });
         }, "button button-secondary button-small"));
       }
@@ -203,6 +205,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
     selectedProjectId = projectSelect.value || null;
     selectedExperienceId = null;
     status.textContent = "";
+    status.dataset.kind = "";
     renderProjects();
     if (selectedProjectId) await run(refreshProject);
   });
@@ -221,6 +224,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       renderProjects();
       await refreshProject();
       status.textContent = "Projet créé.";
+      status.dataset.kind = "success";
     });
   });
 
@@ -241,6 +245,7 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       experienceTitle.value = "";
       await refreshProject();
       status.textContent = "Expérience créée.";
+      status.dataset.kind = "success";
     });
   });
 
