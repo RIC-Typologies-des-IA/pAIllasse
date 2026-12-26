@@ -157,6 +157,53 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet smoke");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByLabel("Titre de l'expérience").fill("Expérience smoke");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByLabel("Nom de la configuration").fill("Configuration smoke");
+  await page.getByLabel("Profil d'inférence de la configuration").selectOption({ index: 1 });
+  await page.getByLabel("Contenu JSON de la configuration").fill('{"systemPrompt":"Version A"}');
+  await page.getByRole("button", { name: "Créer une configuration" }).click();
+  await page.getByText("Configuration smoke", { exact: true }).waitFor();
+  await page.getByLabel("Contenu JSON de la variante pour Configuration smoke").fill('{"prompt":"Version B"}');
+  await page.getByRole("button", { name: "Créer une variante" }).click();
+  await page.getByText("2 révision(s)", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Démarrer une session" }).click();
+  await page.getByText("Session active", { exact: true }).waitFor();
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"élément de test"}');
+  await page.getByRole("button", { name: "Capturer l'élément" }).click();
+  await page.getByText("1 élément(s) capturé(s)", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Clôturer", exact: true }).click();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Créer un Dataset depuis cette session" }).click();
+  await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du protocole").fill("Protocole smoke");
+  await page.getByRole("button", { name: "Créer un protocole" }).click();
+  await page.getByText("Protocole smoke", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Planifier un batch/ }).click();
+  await page.getByText("Run planifié", { exact: true }).first().waitFor();
+  if (await page.getByText("Run planifié", { exact: true }).count() !== 2) {
+    throw new Error("Le protocole doit planifier un Run par révision de configuration.");
+  }
+  await page.getByRole("button", { name: "Exécuter", exact: true }).first().click();
+  await page.getByText("Run terminé", { exact: true }).waitFor();
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet isolé");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByText("Aucune expérience dans ce projet.", { exact: true }).waitFor();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  console.log("Experiment workspace smoke passed: explicit projects, experience lifecycle, session closure and project isolation.");
+
   const hostPage = page;
   const followerPage = await context.newPage();
   const sessionCode = "smoke-" + randomUUID().slice(0, 8);

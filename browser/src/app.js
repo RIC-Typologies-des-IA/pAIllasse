@@ -2,6 +2,7 @@ import { loadProductConfiguration } from "./product-config.js";
 import { initializeProductStorage } from "./storage/initialize.js";
 import { renderChatWorkspace } from "./ui/chat-workspace.js";
 import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
+import { renderExperimentsWorkspace } from "./ui/experiments-workspace.js";
 
 const root = document.querySelector("#app");
 
@@ -30,7 +31,7 @@ async function start() {
     const storageState = await initializeProductStorage({ product });
     const showChat = async () => {
       try {
-        await renderChatWorkspace({ root, product, storageState, onOpenDocuments: showDocuments });
+        await renderChatWorkspace({ root, product, storageState, onOpenDocuments: showDocuments, onOpenExperiments: showExperiments });
       } catch (error) {
         showError(error);
       }
@@ -38,6 +39,13 @@ async function start() {
     const showDocuments = async () => {
       try {
         await renderPersonalDocumentsWorkspace({ root, product, storageState, onBack: showChat });
+      } catch (error) {
+        showError(error);
+      }
+    };
+    const showExperiments = async () => {
+      try {
+        await renderExperimentsWorkspace({ root, product, storageState, onBack: showChat });
       } catch (error) {
         showError(error);
       }
