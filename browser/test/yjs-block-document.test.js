@@ -15,13 +15,6 @@ function fixture() {
   });
 }
 
-function sync(left, right) {
-  const leftUpdate = Y.encodeStateAsUpdate(left);
-  const rightUpdate = Y.encodeStateAsUpdate(right);
-  Y.applyUpdate(left, rightUpdate);
-  Y.applyUpdate(right, leftUpdate);
-}
-
 test("Yjs adapter initializes and restores the pAIllasse block model", () => {
   const doc = new Y.Doc();
   const adapter = createYjsBlockDocumentAdapter(doc);
@@ -120,7 +113,11 @@ test("remote changes notify observers with a validated block snapshot", () => {
   left.initialize(fixture());
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
   const observed = [];
+  const localObserved = [];
   right.observe(snapshot => observed.push(snapshot));
+  left.observe((snapshot, info) => localObserved.push({ snapshot, info }));
+  left.setTitle("Modification locale");
+  assert.equal(localObserved.at(-1).info.local, true);
   left.setTitle("Mis à jour à distance");
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
   assert.equal(observed.at(-1).title, "Mis à jour à distance");
