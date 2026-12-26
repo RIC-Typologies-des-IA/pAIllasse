@@ -95,3 +95,18 @@ test("rejects grants for another identity, altered grants and project identity c
     } finally { otherDb.close(); }
   });
 });
+
+
+test("rejects insecure, duplicate and excessive project relay configurations", async () => {
+  await withDatabases(async ([ownerDb], productId) => {
+    await assert.rejects(() => createLocalProject(ownerDb, productId, {
+      title: "Relais invalide", relays: ["ws://relay.example"]
+    }), /WSS/);
+    await assert.rejects(() => createLocalProject(ownerDb, productId, {
+      title: "Relais dupliqués", relays: ["wss://relay.example", "wss://relay.example/"]
+    }), /uniques/);
+    await assert.rejects(() => createLocalProject(ownerDb, productId, {
+      title: "Trop de relais", relays: Array.from({ length: 9 }, (_, index) => "wss://relay-" + index + ".example")
+    }), /huit relais/);
+  });
+});
