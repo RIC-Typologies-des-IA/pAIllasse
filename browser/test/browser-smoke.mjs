@@ -293,6 +293,7 @@ try {
   if (!migrationVerification.sourceUnchanged || !migrationVerification.workSessionImported || !migrationVerification.datasetImported) {
     throw new Error("L'import historique n'a pas conservé la source ou créé les enregistrements formels attendus : " + JSON.stringify(migrationVerification));
   }
+  console.log("Legacy migration smoke passed: explicit preview and decisions, atomic formal import, historical source unchanged.");
 
   const hostPage = page;
   const followerPage = await context.newPage();
