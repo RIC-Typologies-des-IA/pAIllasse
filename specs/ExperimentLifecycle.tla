@@ -14,11 +14,11 @@ vars == <<status, runConfig, runDataset, runProtocol, protocolConfig, protocolDa
 
 Init ==
   /\ status = [r \in Runs |-> "absent"]
-  /\ runConfig \in [Runs -> ConfigRevisions]
-  /\ runDataset \in [Runs -> DatasetRevisions]
-  /\ runProtocol \in [Runs -> ProtocolRevisions]
-  /\ protocolConfig \in [ProtocolRevisions -> SUBSET ConfigRevisions]
-  /\ protocolDataset \in [ProtocolRevisions -> DatasetRevisions]
+  /\ runConfig = [r \in Runs |-> CHOOSE c \in ConfigRevisions : TRUE]
+  /\ runDataset = [r \in Runs |-> CHOOSE d \in DatasetRevisions : TRUE]
+  /\ runProtocol = [r \in Runs |-> CHOOSE p \in ProtocolRevisions : TRUE]
+  /\ protocolConfig = [p \in ProtocolRevisions |-> ConfigRevisions]
+  /\ protocolDataset = [p \in ProtocolRevisions |-> CHOOSE d \in DatasetRevisions : TRUE]
   /\ replayOf = [r \in Runs |-> {}]
 
 PlanRun(r, p, c, d) ==
