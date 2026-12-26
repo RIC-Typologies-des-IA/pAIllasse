@@ -35,7 +35,6 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   const pendingPromotions = new Map();
 
   const panel = element("div", "presentation-controls");
-  panel.dataset.participantId = participantId;
   const code = element("input", "presentation-session-code");
   code.type = "text";
   code.maxLength = 8;
