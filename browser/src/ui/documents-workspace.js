@@ -255,7 +255,7 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     if (!documentState) return;
     const orphaned = annotations.filter(thread => {
       const result = resolveAnnotationAnchor(documentState, thread);
-      return result.status !== "resolved";
+      return result.status !== "resolved" && !documentState.blocks.some(block => block.id === thread.anchor.blockId);
     });
     if (!orphaned.length) return;
     const section = element("section", "annotation-orphans");
