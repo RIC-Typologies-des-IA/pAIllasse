@@ -110,7 +110,8 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
       status.dataset.kind = "error";
     } finally {
       busy = false;
-      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate, sessionCreate]) control.disabled = false;
+      for (const control of [projectSelect, projectName, projectCreate, experienceTitle, experienceCreate]) control.disabled = false;
+      sessionCreate.disabled = !selectedExperienceId;
     }
   }
 
@@ -168,7 +169,11 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
 
   function renderSessions() {
     sessionList.replaceChildren();
-    if (!selectedExperienceId) return;
+    sessionCreate.disabled = !selectedExperienceId || busy;
+    if (!selectedExperienceId) {
+      sessionList.append(node("p", "experiment-empty", "Sélectionnez une expérience pour démarrer une session."));
+      return;
+    }
     const sessions = formalState.workSessions.filter(item => item.experienceId === selectedExperienceId)
       .sort((a, b) => String(b.startedAt).localeCompare(String(a.startedAt)));
     if (!sessions.length) sessionList.append(node("p", "experiment-empty", "Aucune session de travail pour cette expérience."));
@@ -240,5 +245,6 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
   });
 
   renderProjects();
+  renderSessions();
   root.replaceChildren(topbar, main);
 }
