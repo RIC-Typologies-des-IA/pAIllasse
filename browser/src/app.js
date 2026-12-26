@@ -28,16 +28,21 @@ async function start() {
     document.documentElement.lang = product.identity.locale;
     document.title = product.identity.title + " · " + (product.identity.subtitle || "Laboratoire IA du RIC");
     const storageState = await initializeProductStorage({ product });
-    const showChat = async () => {
+    const showChat = async (documentContext = null) => {
       try {
-        await renderChatWorkspace({ root, product, storageState, onOpenDocuments: showDocuments });
+        await renderChatWorkspace({
+          root, product, storageState, onOpenDocuments: showDocuments, initialDocumentContext
+        });
       } catch (error) {
         showError(error);
       }
     };
     const showDocuments = async () => {
       try {
-        await renderPersonalDocumentsWorkspace({ root, product, storageState, onBack: showChat });
+        await renderPersonalDocumentsWorkspace({
+          root, product, storageState, onBack: showChat,
+          onSendSelectionToChat: showChat
+        });
       } catch (error) {
         showError(error);
       }
