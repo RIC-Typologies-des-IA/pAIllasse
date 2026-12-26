@@ -57,3 +57,18 @@ Cette tranche est un socle testable ; elle n'active pas encore la coédition dan
 Le résultat `verifiedLocalAccess` doit provenir de la vérification locale de l'identité et du grant signé. `authorizePeer` doit vérifier la preuve d'identité de session, le grant signé, le sujet, les permissions et les révocations avec la politique de projet. La session ne prend jamais les permissions depuis un contrôle d'interface.
 
 La fermeture vide le journal avant de détruire le document Yjs et ferme les canaux du hub. Cette composition est testée avec IndexedDB, mais elle n'est pas encore appelée par une interface de projet ; le parcours d'invitation et de négociation des pairs reste à connecter.
+
+
+## Salle documentaire WebRTC
+
+`openCollaborativeBlockDocumentRoom()` relie maintenant la session précédente au maillage WebRTC existant :
+
+- la session Nostr chiffrée est fournie par l'appelant à partir d'une invitation validée ;
+- chaque pair distant est autorisé par la politique fournie au maillage, avec sa preuve d'identité de session et son grant signé ;
+- seul le callback `onDataChannel` du maillage, après autorisation, peut attacher le canal au hub Yjs ;
+- le résultat d'autorisation vérifié est transmis à la frontière interne du hub, sans exposer de méthode publique d'attachement de canal ;
+- la fermeture du maillage détache les pairs, puis vide le journal local et ferme la session documentaire.
+
+Le test de salle utilise deux bases IndexedDB, deux sessions de signalisation simulées et des canaux de données simulés. Il vérifie la découverte/négociation, la synchronisation du document initial, la propagation d'un changement de titre et d'un commentaire, puis la fermeture d'un pair.
+
+Le parcours d'invitation reste sous la responsabilité de l'appelant : il doit parser/valider le lien, créer la session Nostr et fournir les paramètres ICE, les preuves et les grants. Aucun écran de projet n'est encore activé.
