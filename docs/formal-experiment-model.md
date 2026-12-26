@@ -60,7 +60,7 @@ Le modèle formel est un noyau de domaine séparé, persisté sous `formal-exper
 
 ## 7. Modèle TLA+
 
-`specs/ExperimentLifecycle.tla` décrit les transitions de run et les propriétés de non-altération des snapshots. Le fichier `specs/ExperimentLifecycle.cfg` fournit une instance finie de vérification. La CI télécharge TLA+ Tools 1.8.0, vérifie l'empreinte SHA-1 publiée par le projet TLA+, exécute le parseur SANY puis TLC sur le modèle borné. Les tests JavaScript restent exécutables avec Node sans dépendance supplémentaire.
+`specs/ExperimentLifecycle.tla` décrit les transitions de run et les propriétés de non-altération des snapshots. Le fichier `specs/ExperimentLifecycle.cfg` fournit une instance finie de vérification. La CI télécharge TLA+ Tools 1.8.0, vérifie l'empreinte SHA-256 officielle de l'asset TLA+, exécute le parseur SANY puis TLC sur le modèle borné. Les tests JavaScript restent exécutables avec Node sans dépendance supplémentaire.
 
 ## 8. Non-objectifs
 
