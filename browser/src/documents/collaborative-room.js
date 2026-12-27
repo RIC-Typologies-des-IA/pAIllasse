@@ -110,6 +110,7 @@ export async function openCollaborativeBlockDocumentRoom({
     async close() {
       if (closed) return;
       mesh.close();
+      try { signaling.close?.(); } catch {}
       verifiedPeers.clear();
       await session.close();
       closed = true;
