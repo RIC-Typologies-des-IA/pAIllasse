@@ -1,9 +1,9 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
-import { createBlock } from "../documents/block-model.js";
+import { createBlock, createBlockDocument } from "../documents/block-model.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
   createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
-  listProjectMembers, revokeProjectMember
+  listProjectMembers, revokeProjectMember, PROJECT_CATALOG_RESOURCE_ID
 } from "../documents/project-space.js";
 
 const el = (tag, className = "", text) => {
@@ -39,6 +39,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let projects = await listLocalProjects(database, productId);
   let room = null;
   let activeProject = null;
+  let activeResourceId = PROJECT_CATALOG_RESOURCE_ID;
+  const peerStates = new Map();
   let unsubscribeBlocks = null;
   let unsubscribeComments = null;
   let invitation = null;
@@ -232,18 +234,44 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       membersPanel.append(row);
     }
     detail.append(membersPanel);
+    if (activeProject.localRoleId === "owner" && (!invitation || invitation.expiresAt <= Date.now())) {
+      invitation?.secret?.fill(0);
+      invitation = await createProjectRoomInvitation(database, productId, activeProject.id);
+    }
+    await openProject(activeProject, invitation);
   }
 
   async function openProject(project, invite) {
+    await openResource(project, invite, PROJECT_CATALOG_RESOURCE_ID);
+  }
+
+  async function openDocument(resourceId, title, create = false) {
+    if (!activeProject || !invitation) throw new Error("Une invitation de salle valide est requise.");
+    const initialDocument = create ? createBlockDocument({
+      id: activeProject.id + ":" + resourceId,
+      title,
+      blocks: [createBlock("paragraph", { text: "" })]
+    }) : null;
+    await openResource(activeProject, invitation, resourceId, initialDocument);
+  }
+
+  async function openResource(project, invite, resourceId, initialDocument = null) {
     if (room) await leaveRoom();
     activeProject = project;
+    activeResourceId = resourceId;
+    peerStates.clear();
     const connecting = el("section", "project-room");
     connecting.append(el("h2", "", project.title), el("p", "", "Connexion à la salle documentaire sécurisée…"));
     detail.replaceChildren(connecting);
     room = await openLocalProjectRoom(database, productId, project.id, {
       invitation: invite,
+      resourceId,
+      initialDocument,
       onPeerState: state => {
-        if (room && activeProject?.id === project.id) renderRoomStatus(state);
+        if (!room || activeProject?.id !== project.id) return;
+        if (state.state === "closed" || state.state === "denied" || state.state === "datachannel-closed") peerStates.delete(state.peerId);
+        else peerStates.set(state.peerId, state.state);
+        renderRoomStatus(state);
       },
       onError: error => { status.textContent = error?.message || "Erreur de collaboration."; },
       onPersistenceError: error => {
@@ -251,20 +279,32 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       }
     });
     renderRoom();
-    unsubscribeBlocks = room.blocks.observe(() => renderDocument());
+    unsubscribeBlocks = room.blocks.observe(() => {
+      if (activeResourceId === PROJECT_CATALOG_RESOURCE_ID) renderCatalog();
+      else renderDocument();
+    });
     unsubscribeComments = room.comments.observe(() => renderComments());
     status.textContent = "Salle ouverte. Les droits proviennent de l'identité et du grant vérifiés.";
   }
 
   function renderRoomStatus(state) {
     const peerStatus = detail.querySelector(".project-peer-status");
-    if (peerStatus) peerStatus.textContent = "Participants connectés : " + room.connectedPeerIds.length +
-      (state?.state ? " · " + state.state : "");
+    if (peerStatus) {
+      const connected = room.connectedPeerIds;
+      peerStatus.replaceChildren(el("strong", "", "Présence en direct · " + connected.length + " participant(s) connecté(s)"));
+      const names = el("ul", "project-presence-list");
+      for (const peerId of connected) {
+        const item = el("li", "", "Participant · " + String(peerId).slice(0, 12) + "…");
+        names.append(item);
+      }
+      if (!connected.length) names.append(el("li", "", "Vous êtes seul dans cette salle."));
+      peerStatus.append(names);
+    }
   }
 
   function renderRoom() {
     const panel = el("section", "project-room");
-    panel.append(el("h2", "", activeProject.title));
+    panel.append(el("h2", "", activeResourceId === PROJECT_CATALOG_RESOURCE_ID ? activeProject.title : "Document · " + activeProject.title));
     if (sharePackageText) {
       const share = el("section", "project-invite-panel");
       share.append(el("h3", "", "Lien et autorisation à transmettre"));
@@ -279,8 +319,15 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       }));
       panel.append(share);
     }
-    const peerStatus = el("p", "project-peer-status", "Participants connectés : " + room.connectedPeerIds.length);
+    const peerStatus = el("div", "project-peer-status");
     panel.append(peerStatus);
+    renderRoomStatus();
+    if (activeResourceId === PROJECT_CATALOG_RESOURCE_ID) {
+      renderCatalogRoom(panel);
+      detail.replaceChildren(panel);
+      return;
+    }
+
     const editor = el("div", "project-document-editor");
     editor.dataset.role = room.permissions.includes("write") ? "write" : "read";
     const title = el("input", "project-document-title");
@@ -290,8 +337,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     };
     title.addEventListener("change", saveTitle);
     const blocks = el("div", "project-document-blocks");
-    const addBlock = button("+ Ajouter un paragraphe", "button button-secondary", () => {
-      if (room.permissions.includes("write")) room.blocks.insertBlock(createBlock("paragraph", { text: "" }));
+    const blockType = el("select", "project-field");
+    blockType.setAttribute("aria-label", "Type de bloc à ajouter");
+    for (const [value, label] of [["paragraph","Paragraphe"],["heading","Titre"],["quote","Citation"],["code","Code"],["list-item","Élément de liste"],["divider","Séparateur"],["table","Tableau"]]) {
+      const option = el("option", "", label); option.value = value; blockType.append(option);
+    }
+    const addBlock = button("+ Ajouter un bloc", "button button-secondary", () => {
+      if (!room.permissions.includes("write")) return;
+      const type = blockType.value;
+      const attrs = type === "heading" ? { level: 2 } : type === "list-item" ? { ordered: false } : type === "code" ? { language: "text" } : {};
+      room.blocks.insertBlock(createBlock(type, { attrs }));
     });
     addBlock.hidden = !room.permissions.includes("write");
     const comments = el("section", "project-document-comments");
@@ -304,7 +359,10 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       }));
     }
     footer.append(button("Fermer la salle", "button button-secondary", () => leaveRoom()));
-    editor.append(title, blocks, addBlock, comments, footer);
+    footer.append(button("Retour à la bibliothèque", "button button-secondary", async () => {
+      await openProject(activeProject, invitation);
+    }));
+    editor.append(title, blockType, blocks, addBlock, comments, footer);
     panel.append(editor);
     detail.replaceChildren(panel);
     renderDocument();
@@ -324,29 +382,73 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (title && document.activeElement !== title) title.value = snapshot.title;
     const container = detail.querySelector(".project-document-blocks");
     if (!container) return;
-    const focusedBlock = document.activeElement?.dataset?.blockId;
-    const selection = document.activeElement instanceof HTMLTextAreaElement
-      ? [document.activeElement.selectionStart, document.activeElement.selectionEnd] : null;
+    const focusedElement = document.activeElement;
+    const focusedBlock = focusedElement?.dataset?.blockId || focusedElement?.dataset?.cellBlockId;
+    const focusedCell = focusedElement?.dataset?.cellBlockId ? [Number(focusedElement.dataset.rowIndex), Number(focusedElement.dataset.cellIndex)] : null;
+    const selection = focusedElement instanceof HTMLTextAreaElement || focusedElement instanceof HTMLInputElement
+      ? [focusedElement.selectionStart, focusedElement.selectionEnd] : null;
     container.replaceChildren();
     for (const block of snapshot.blocks) {
+      const article = el("article", "project-rich-block project-block-" + block.type);
+      article.dataset.blockId = block.id;
+      const toolbar = el("div", "project-block-toolbar");
+      toolbar.append(el("span", "project-block-kind", ({paragraph:"Paragraphe",heading:"Titre",quote:"Citation",code:"Code","list-item":"Liste",divider:"Séparateur",table:"Tableau"})[block.type] || block.type));
+      if (room.permissions.includes("write")) {
+        const index = snapshot.blocks.findIndex(item => item.id === block.id);
+        toolbar.append(button("↑", "button button-small button-secondary", () => { if (index > 0) room.blocks.moveBlock(block.id, index - 1); }),
+          button("↓", "button button-small button-secondary", () => { if (index < snapshot.blocks.length - 1) room.blocks.moveBlock(block.id, index + 1); }),
+          button("Supprimer", "button button-small button-secondary", () => room.blocks.deleteBlock(block.id)));
+      }
+      article.append(toolbar);
       if (block.type === "divider") {
-        container.append(el("hr"));
+        article.append(el("hr"));
+        container.append(article);
         continue;
       }
-      if (typeof block.text !== "string") {
-        container.append(el("p", "", "Bloc " + block.type + " (édition spécialisée à venir)."));
+      if (block.type === "table") {
+        const table = el("table", "project-editable-table");
+        block.rows.forEach((row, rowIndex) => {
+          const tr = el("tr");
+          row.forEach((value, cellIndex) => {
+            const td = el("td");
+            const cell = el("input", "project-table-cell");
+            cell.value = value;
+            cell.dataset.cellBlockId = block.id;
+            cell.dataset.rowIndex = String(rowIndex);
+            cell.dataset.cellIndex = String(cellIndex);
+            cell.setAttribute("aria-label", "Cellule " + (rowIndex + 1) + ", " + (cellIndex + 1));
+            cell.readOnly = !room.permissions.includes("write");
+            cell.addEventListener("input", () => { if (room?.permissions.includes("write")) room.blocks.updateTableCell(block.id, rowIndex, cellIndex, cell.value); });
+            td.append(cell); tr.append(td);
+          });
+          table.append(tr);
+        });
+        article.append(table);
+        if (room.permissions.includes("write")) {
+          article.append(button("+ Ligne", "button button-small button-secondary", () => room.blocks.insertTableRow(block.id, block.rows.length)),
+            button("+ Colonne", "button button-small button-secondary", () => room.blocks.insertTableColumn(block.id, block.rows[0].length)),
+            button("− Ligne", "button button-small button-secondary", () => { if (block.rows.length > 2) room.blocks.deleteTableRow(block.id, block.rows.length - 1); }),
+            button("− Colonne", "button button-small button-secondary", () => { if (block.rows[0].length > 1) room.blocks.deleteTableColumn(block.id, block.rows[0].length - 1); }));
+        }
+        container.append(article);
         continue;
       }
+      const wrapper = block.type === "quote" ? el("blockquote", "project-rich-quote") :
+        block.type === "code" ? el("pre", "project-rich-code") :
+        block.type === "heading" ? el("div", "project-rich-heading") :
+        block.type === "list-item" ? el("div", "project-rich-list-item") : el("div", "project-rich-paragraph");
       const textarea = el("textarea", "project-document-text");
       textarea.value = block.text;
       textarea.dataset.blockId = block.id;
-      textarea.setAttribute("aria-label", "Bloc documentaire");
+      textarea.setAttribute("aria-label", block.type === "heading" ? "Texte du titre" : "Bloc documentaire");
       textarea.readOnly = !room.permissions.includes("write");
       textarea.rows = Math.max(2, Math.min(12, block.text.split("\n").length + 1));
-      textarea.addEventListener("change", () => {
+      if (block.type === "heading") textarea.placeholder = "Titre de section";
+      if (block.type === "code") textarea.spellcheck = false;
+      textarea.addEventListener("input", () => {
         if (room?.permissions.includes("write")) room.blocks.replaceBlockText(block.id, textarea.value);
       });
-      container.append(textarea);
+      wrapper.append(textarea); article.append(wrapper); container.append(article);
       if (room.permissions.includes("write")) {
         const comment = button("Commenter la sélection", "button button-secondary button-small", () => {
           const start = textarea.selectionStart;
@@ -403,6 +505,58 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         item.append(actions);
       }
       section.append(item);
+    }
+  }
+
+  function renderCatalogRoom(panel) {
+    const intro = el("p", "", "Bibliothèque collaborative : les entrées sont synchronisées dans le document de catalogue du projet.");
+    const createPanel = el("section", "project-library-create");
+    const titleInput = input("Nom du nouveau document", "Nom du nouveau document");
+    const create = button("Créer un document", "button button-primary", async () => {
+      if (!room?.permissions.includes("write")) return;
+      const title = titleInput.value.trim();
+      if (!title) { status.textContent = "Donnez un titre au document."; return; }
+      const resourceId = "doc-" + crypto.randomUUID();
+      const entry = createBlock("paragraph", {
+        id: "catalog-entry-" + resourceId, text: title,
+        attrs: { catalogEntry: true, resourceId, documentStatus: "active" }
+      });
+      room.blocks.insertBlock(entry);
+      await openDocument(resourceId, title, true);
+    });
+    create.disabled = !room.permissions.includes("write");
+    createPanel.append(titleInput, create);
+    panel.append(intro, createPanel, el("h3", "", "Documents du projet"));
+    const listing = el("div", "project-library-list");
+    panel.append(listing);
+    const footer = el("div", "project-room-footer");
+    footer.append(button("Fermer la salle", "button button-secondary", () => leaveRoom()));
+    panel.append(footer);
+    renderCatalog();
+    function renderCatalog() {
+      if (!room || activeResourceId !== PROJECT_CATALOG_RESOURCE_ID) return;
+      const snapshot = room.blocks.snapshot();
+      const entries = snapshot.blocks.filter(block => block.attrs?.catalogEntry === true && block.attrs.documentStatus !== "deleted");
+      listing.replaceChildren();
+      if (!entries.length) listing.append(el("p", "project-empty", "Aucun document dans ce projet."));
+      for (const entry of entries) {
+        const row = el("article", "project-library-item");
+        const title = el("strong", "", entry.text || "Document sans titre");
+        row.append(title, button("Ouvrir", "button button-secondary", async () => {
+          try { await openDocument(entry.attrs.resourceId, entry.text || "Document"); }
+          catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
+        }));
+        if (room.permissions.includes("write")) {
+          row.append(button("Renommer", "button button-small button-secondary", () => {
+            const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.text);
+            if (nextTitle === null || !nextTitle.trim()) return;
+            room.blocks.replaceBlockText(entry.id, nextTitle.trim());
+          }), button("Archiver", "button button-small button-secondary", () => {
+            room.blocks.setBlockAttribute(entry.id, "documentStatus", "deleted");
+          }));
+        }
+        listing.append(row);
+      }
     }
   }
 
