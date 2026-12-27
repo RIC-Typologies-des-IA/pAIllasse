@@ -274,7 +274,14 @@ try {
     throw new Error("Le paquet d'invitation signé n'a pas été généré correctement.");
   }
   await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
-  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  await page.waitForFunction(() => {
+    const heading = [...document.querySelectorAll("h3")].some(node => node.textContent === "Documents du projet");
+    const status = document.querySelector(".project-status")?.textContent || "";
+    return heading || /impossible|erreur|n'ont pas confirmé|aucun relais/i.test(status);
+  }, { timeout: 15000 });
+  if (!(await page.getByRole("heading", { name: "Documents du projet", exact: true }).count())) {
+    throw new Error("Ouverture de la bibliothèque collaborative impossible : " + await page.locator(".project-status").textContent());
+  }
   await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Plan de travail");
   await page.getByRole("button", { name: "Créer un document" }).click();
   await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
