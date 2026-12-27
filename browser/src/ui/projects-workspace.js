@@ -239,7 +239,10 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       invitation?.secret?.fill(0);
       invitation = await createProjectRoomInvitation(database, productId, activeProject.id);
     }
-    await openProject(activeProject, invitation);
+    invitePanel.append(button("Ouvrir la bibliothèque documentaire", "button button-primary", async () => {
+      try { await openProject(activeProject, invitation); }
+      catch (error) { status.textContent = error?.message || "Ouverture de la bibliothèque impossible."; }
+    }));
   }
 
   async function openProject(project, invite) {
@@ -291,14 +294,15 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   function renderRoomStatus(state) {
     const peerStatus = detail.querySelector(".project-peer-status");
     if (peerStatus) {
-      const connected = room.connectedPeerIds;
-      peerStatus.replaceChildren(el("strong", "", "Présence en direct · " + connected.length + " participant(s) connecté(s)"));
+      const connected = new Set(room.connectedPeerIds);
+      const known = new Set([...room.peerIds, ...peerStates.keys()]);
+      peerStatus.replaceChildren(el("strong", "", "Présence en direct · " + connected.size + " participant(s) connecté(s)"));
       const names = el("ul", "project-presence-list");
-      for (const peerId of connected) {
-        const item = el("li", "", "Participant · " + String(peerId).slice(0, 12) + "…");
-        names.append(item);
+      for (const peerId of known) {
+        const stateLabel = connected.has(peerId) ? "Connecté" : peerStates.get(peerId) || "Connexion en cours";
+        names.append(el("li", "", "Participant · " + String(peerId).slice(0, 12) + "… · " + stateLabel));
       }
-      if (!connected.length) names.append(el("li", "", "Vous êtes seul dans cette salle."));
+      if (!known.size) names.append(el("li", "", "Vous êtes seul dans cette salle."));
       peerStatus.append(names);
     }
   }
@@ -529,7 +533,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         attrs: { catalogEntry: true, resourceId, documentStatus: "active" }
       });
       room.blocks.insertBlock(entry);
-      try { await openDocument(resourceId, title, activeProject.localRoleId === "owner"); }
+      try { await openDocument(resourceId, title, room.permissions.includes("write")); }
       catch (error) { status.textContent = error?.message || "Création du document impossible."; }
     });
     create.disabled = !room.permissions.includes("write");
@@ -538,6 +542,12 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     catalogListing = el("div", "project-library-list");
     panel.append(catalogListing);
     const footer = el("div", "project-room-footer");
+    if (activeProject.localRoleId === "owner") {
+      footer.append(button("Invitations et membres", "button button-secondary", async () => {
+        await leaveRoom();
+        await selectProject(activeProject.id);
+      }));
+    }
     footer.append(button("Fermer la salle", "button button-secondary", () => leaveRoom()));
     panel.append(footer);
   }
