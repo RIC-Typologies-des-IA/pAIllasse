@@ -229,7 +229,25 @@ try {
       !invitationPackage.accessGrant.signature) {
     throw new Error("Le paquet d'invitation signé n'a pas été généré correctement.");
   }
-  await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
+  await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
+  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Plan de travail");
+  await page.getByRole("button", { name: "Créer un document" }).click();
+  await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
+  await page.getByRole("combobox", { name: "Type de bloc à ajouter" }).selectOption("table");
+  await page.getByRole("button", { name: "+ Ajouter un bloc" }).click();
+  const projectTableCells = page.locator(".project-table-cell");
+  await projectTableCells.nth(0).fill("Sujet");
+  await projectTableCells.nth(1).fill("État");
+  await page.getByRole("button", { name: "+ Ligne" }).click();
+  await page.getByRole("button", { name: "+ Colonne" }).click();
+  if (await page.locator(".project-editable-table tr").count() !== 3 ||
+      await page.locator(".project-editable-table tr").first().locator("td").count() !== 3) {
+    throw new Error("Les commandes de lignes et colonnes du tableau collaboratif n'ont pas fonctionné.");
+  }
+  await page.getByRole("button", { name: "Retour à la bibliothèque" }).click();
+  await page.getByText("Plan de travail", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Invitations et membres" }).click();
   await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
   await page.getByText("Éditeur · active", { exact: true }).waitFor();
   page.once("dialog", dialog => dialog.accept());
@@ -250,7 +268,7 @@ try {
     } finally { db.close(); }
   });
   const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
-  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false) {
+  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== true) {
     throw new Error("Le projet créé n'a pas été correctement persisté.");
   }
   if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
