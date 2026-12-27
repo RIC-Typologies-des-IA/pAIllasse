@@ -71,7 +71,7 @@ La fermeture vide le journal avant de détruire le document Yjs et ferme les can
 
 Le test de salle utilise deux bases IndexedDB, deux sessions de signalisation simulées et des canaux de données simulés. Il vérifie la découverte/négociation, la synchronisation du document initial, la propagation d'un changement de titre et d'un commentaire, puis la fermeture d'un pair.
 
-Le parcours d'invitation reste sous la responsabilité de l'appelant : il doit parser/valider le lien, créer la session Nostr et fournir les paramètres ICE, les preuves et les grants. Aucun écran de projet n'est encore activé.
+À cette étape historique, le parcours d'invitation restait sous la responsabilité de l'appelant. Les PR #42 à #44 ont depuis raccordé l'écran Projet, le catalogue documentaire, la gestion des membres et l'éditeur collaboratif ; voir les sections suivantes.
 
 
 ## Espace Projet : première intégration
@@ -89,13 +89,11 @@ La branche `feat/project-space-mvp` ajoute une première expérience de projet a
 
 Le paquet de partage contient un lien d'invitation et le grant signé. Le propriétaire doit obtenir la clé publique du participant par un canal qu'il contrôle. Plusieurs grants individuels peuvent réutiliser le même secret de salle éphémère : les membres autorisés rejoignent ainsi le même rendez-vous WebRTC, sans transformer le lien de signalisation en droit d'accès. Le secret reste uniquement en mémoire et dans les fragments des paquets transmis.
 
-### Limites assumées de cette première tranche
+### Limites de l'expérience actuelle
 
-- Un document principal par projet ; la bibliothèque multi-documents et les métadonnées de documents seront une tranche distincte.
-- Pas encore d'annuaire distant de membres, de révocation depuis l'interface ni de renouvellement automatique des invitations.
-- Un participant doit recevoir une nouvelle invitation pour rouvrir une salle après fermeture/rechargement ; le secret de rendez-vous n'est pas conservé localement.
+- Le secret de rendez-vous n'est pas conservé localement : après fermeture/rechargement, un participant doit recevoir un nouveau paquet d'invitation.
 - Les relais WSS sont configurés à la création du projet.
-- L'interface de document est volontairement simple ; tableaux et blocs riches seront raccordés ensuite.
+- La révocation bloque les nouvelles connexions. Une révocation déclenchée depuis un autre appareil ne force pas encore la fermeture instantanée des salles distantes déjà ouvertes.
 - La politique de rôles initiale est un preset de démarrage, pas une politique universelle du socle.
 
 Les données des documents personnels ne sont ni déplacées ni converties. Les projets réutilisent les stores `projects`, `operations` et `documents` déjà présents.
