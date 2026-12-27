@@ -24,6 +24,7 @@ export const DEFAULT_PROJECT_ROLES = Object.freeze([
 
 const PROJECT_ID = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,255}$/;
 const RESOURCE_ID = "main-document";
+export const PROJECT_CATALOG_RESOURCE_ID = "project-catalog";
 
 function requireText(value, label, max = 200) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
@@ -84,6 +85,7 @@ export async function createLocalProject(database, productId, {
     relays: relayList,
     documentResourceId: RESOURCE_ID,
     documentInitialized: false,
+    catalogInitialized: false,
     localRoleId: "owner",
     createdAt: timestamp,
     updatedAt: timestamp
@@ -184,6 +186,7 @@ export async function acceptProjectSharePackage(database, productId, packageText
     relays: invitation.relays,
     documentResourceId: RESOURCE_ID,
     documentInitialized: true,
+    catalogInitialized: false,
     localRoleId: checked.roleId,
     accessGrant: grant,
     createdAt: existing?.createdAt || new Date().toISOString(),
@@ -270,6 +273,8 @@ export async function revokeProjectMember(database, productId, projectId, grantI
 
 export async function openLocalProjectRoom(database, productId, projectId, {
   invitation = null,
+  resourceId = RESOURCE_ID,
+  initialDocument: suppliedInitialDocument = null,
   iceServers = [],
   onPeerState = () => {},
   onError = () => {},
@@ -321,18 +326,42 @@ export async function openLocalProjectRoom(database, productId, projectId, {
     ownerPublicKey: project.ownerPublicKey,
     roles: project.roles
   });
-  const initialDocument = isOwner && !project.documentInitialized
-    ? createBlockDocument({
-      id: projectId + ":" + RESOURCE_ID,
+  if (typeof resourceId !== "string" || !/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/.test(resourceId)) {
+    signaling.close();
+    throw new TypeError("Identifiant de ressource documentaire invalide.");
+  }
+  let initialDocument = suppliedInitialDocument;
+  if (resourceId === PROJECT_CATALOG_RESOURCE_ID && isOwner && !project.catalogInitialized) {
+    initialDocument = createBlockDocument({
+      id: projectId + ":" + PROJECT_CATALOG_RESOURCE_ID,
+      title: "Bibliothèque du projet",
+      blocks: [createBlock("paragraph", {
+        id: "catalog-entry-" + RESOURCE_ID,
+        text: project.title,
+        attrs: { catalogEntry: true, resourceId: RESOURCE_ID, documentStatus: "active" }
+      })]
+    });
+  } else if (resourceId === project.documentResourceId && isOwner && !project.documentInitialized && !initialDocument) {
+    initialDocument = createBlockDocument({
+      id: projectId + ":" + resourceId,
       title: project.title,
       blocks: [createBlock("paragraph", { text: "Commencez à rédiger le document partagé…" })]
-    }) : null;
+    });
+  }
+  if (initialDocument && !isOwner) {
+    signaling.close();
+    throw new Error("Seul le propriétaire peut initialiser une ressource documentaire.");
+  }
+  if (initialDocument && initialDocument.id !== projectId + ":" + resourceId) {
+    signaling.close();
+    throw new Error("Le document initial ne correspond pas à la ressource demandée.");
+  }
   try {
     const room = await openCollaborativeBlockDocumentRoom({
       database,
       productId,
       projectId,
-      resourceId: RESOURCE_ID,
+      resourceId,
       verifiedLocalAccess: { allowed: true, roleId: project.localRoleId, permissions },
       signaling,
       authorizePeer,
@@ -346,9 +375,14 @@ export async function openLocalProjectRoom(database, productId, projectId, {
     });
     if (initialDocument) {
       await room.flush();
-      await putProject(database, productId, {
-        ...project, documentInitialized: true, updatedAt: new Date().toISOString()
-      });
+      const updates = resourceId === PROJECT_CATALOG_RESOURCE_ID
+        ? { catalogInitialized: true }
+        : resourceId === project.documentResourceId ? { documentInitialized: true } : {};
+      if (Object.keys(updates).length) {
+        await putProject(database, productId, {
+          ...project, ...updates, updatedAt: new Date().toISOString()
+        });
+      }
     }
     return room;
   } catch (error) {
