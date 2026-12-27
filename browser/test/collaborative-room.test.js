@@ -199,10 +199,10 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
         try { return right.blocks.snapshot().id === "shared-room-guide"; }
         catch { return false; }
       });
+      await waitFor(() => leftStates.some(state => state.state === "datachannel-open") &&
+        rightStates.some(state => state.state === "datachannel-open"));
       assert.ok(leftStates.some(state => state.state === "authorized"));
       assert.ok(rightStates.some(state => state.state === "authorized"));
-      assert.ok(leftStates.some(state => state.state === "datachannel-open"));
-      assert.ok(rightStates.some(state => state.state === "datachannel-open"));
       left.blocks.setTitle("Guide mis à jour en direct");
       await waitFor(() => right.blocks.snapshot().title === "Guide mis à jour en direct");
       left.comments.createComment({
