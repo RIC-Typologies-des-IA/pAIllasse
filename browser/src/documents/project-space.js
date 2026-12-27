@@ -15,6 +15,7 @@ import {
 import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
 import { createBlock, createBlockDocument } from "./block-model.js";
+import { createProjectCatalogDocument } from "./project-catalog.js";
 
 export const DEFAULT_PROJECT_ROLES = Object.freeze([
   Object.freeze({ id: "owner", label: "Propriétaire", permissions: Object.freeze(["read", "write", "invite", "manage_members"]) }),
@@ -332,14 +333,8 @@ export async function openLocalProjectRoom(database, productId, projectId, {
   }
   let initialDocument = suppliedInitialDocument;
   if (resourceId === PROJECT_CATALOG_RESOURCE_ID && isOwner && !project.catalogInitialized) {
-    initialDocument = createBlockDocument({
-      id: projectId + ":" + PROJECT_CATALOG_RESOURCE_ID,
-      title: "Bibliothèque du projet",
-      blocks: [createBlock("paragraph", {
-        id: "catalog-entry-" + RESOURCE_ID,
-        text: project.title,
-        attrs: { catalogEntry: true, resourceId: RESOURCE_ID, documentStatus: "active" }
-      })]
+    initialDocument = createProjectCatalogDocument({
+      projectId, projectTitle: project.title, mainResourceId: RESOURCE_ID
     });
   } else if (resourceId === project.documentResourceId && isOwner && !project.documentInitialized && !initialDocument) {
     initialDocument = createBlockDocument({
