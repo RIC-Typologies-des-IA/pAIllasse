@@ -149,5 +149,10 @@ test("collaborative table rows and columns remain rectangular and converge", () 
   assert.deepEqual(leftTable, rightTable);
   assert.deepEqual(leftTable.rows, [["Nom", ""], ["Bob", "à revoir"]]);
   assert.throws(() => left.deleteTableRow("t-1", 0), /deux lignes/);
+  left.deleteTableColumn("t-1", 0);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  assert.deepEqual(left.snapshot().blocks.find(block => block.id === "t-1").rows, [[""], ["à revoir"]]);
+  assert.deepEqual(left.snapshot().blocks.find(block => block.id === "t-1"),
+    right.snapshot().blocks.find(block => block.id === "t-1"));
   assert.throws(() => left.deleteTableColumn("t-1", 0), /une colonne/);
 });
