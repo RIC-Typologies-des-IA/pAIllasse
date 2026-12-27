@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createBlockDocument } from "../src/documents/block-model.js";
+import {
+  createProjectCatalogDocument,
+  createProjectCatalogEntry,
+  listProjectCatalogEntries,
+  renameProjectCatalogEntry,
+  archiveProjectCatalogEntry
+} from "../src/documents/project-catalog.js";
+import { createYjsBlockDocumentAdapter } from "../src/documents/yjs-adapter.js";
+import * as Y from "yjs";
+
+test("creates a catalog with the historical main-document resource", () => {
+  const catalog = createProjectCatalogDocument({
+    projectId: "project-a", projectTitle: "Atelier", mainResourceId: "main-document"
+  });
+  const entries = listProjectCatalogEntries(catalog);
+  assert.equal(catalog.id, "project-a:project-catalog");
+  assert.deepEqual(entries.map(({ resourceId, title }) => ({ resourceId, title })), [
+    { resourceId: "main-document", title: "Atelier" }
+  ]);
+});
+
+test("adds, renames and archives stable catalog entries without deleting document resources", () => {
+  const catalog = createProjectCatalogDocument({
+    projectId: "project-b", projectTitle: "Projet B"
+  });
+  const doc = new Y.Doc();
+  const adapter = createYjsBlockDocumentAdapter(doc);
+  adapter.initialize(catalog);
+  const entry = createProjectCatalogEntry({ resourceId: "doc-123", title: "Première version" });
+  adapter.insertBlock(entry);
+  assert.equal(listProjectCatalogEntries(adapter.snapshot()).length, 2);
+  renameProjectCatalogEntry(adapter, entry.id, "Version révisée");
+  assert.equal(listProjectCatalogEntries(adapter.snapshot()).find(item => item.resourceId === "doc-123").title, "Version révisée");
+  archiveProjectCatalogEntry(adapter, entry.id);
+  assert.deepEqual(listProjectCatalogEntries(adapter.snapshot()).map(item => item.resourceId), ["main-document"]);
+  assert.ok(adapter.snapshot().blocks.some(block => block.id === entry.id));
+  assert.throws(() => createProjectCatalogEntry({ resourceId: "../private", title: "Invalid" }), /Identifiant/);
+  assert.throws(() => createProjectCatalogEntry({ resourceId: "doc-456", title: " " }), /titre/);
+  doc.destroy();
+});
+
+test("catalog listing rejects malformed documents rather than guessing entries", () => {
+  const malformed = createBlockDocument({ id: "catalog", blocks: [] });
+  assert.deepEqual(listProjectCatalogEntries(malformed), []);
+  assert.throws(() => listProjectCatalogEntries({ ...malformed, blocks: "not-an-array" }), /blocks/);
+});
