@@ -106,3 +106,18 @@ Les données des documents personnels ne sont ni déplacées ni converties. Les 
 L'espace Projet peut désormais lister les grants signés d'un projet et leur état (actif, expiré, révoqué ou invalide). Seule l'identité propriétaire locale peut consulter cette liste ou révoquer un grant. La révocation est un nouvel événement signé, append-only et idempotent : répéter la commande retrouve la révocation existante au lieu de créer une série d'événements contradictoires.
 
 Les autorisations distantes continuent de vérifier la signature du grant et l'ensemble des révocations avant d'accepter un pair. L'interface ferme la salle locale avant d'ouvrir la gestion des membres : les canaux actifs depuis cet appareil sont donc coupés, puis la révocation empêche les reconnexions. Une révocation déclenchée hors de cette interface ne pousse pas encore une fermeture distante en temps réel.
+
+
+## Bibliothèque documentaire de projet
+
+Chaque projet possède un catalogue Yjs partagé, stocké dans une ressource collaborative distincte nommée project-catalog. Les entrées du catalogue sont des blocs à identifiants stables qui portent un identifiant de ressource documentaire, un titre et un état. Le contenu de chaque document reste dans sa propre ressource collaborative append-only. Le catalogue et le contenu ne partagent donc ni le même flux d'opérations ni la même révision.
+
+Le premier accès propriétaire initialise le catalogue avec une entrée vers le document historique main-document. Cette initialisation est additive : elle ne réécrit pas le document existant. Les projets déjà créés sont pris en charge sans migration du contenu. Les participants non propriétaires attendent la synchronisation du catalogue ; ils ne fabriquent pas de catalogue local divergent.
+
+La création d'un document ajoute une entrée au catalogue et initialise une ressource dédiée. Les titres sont modifiables depuis le catalogue. L'archivage retire l'entrée de la bibliothèque sans effacer le journal append-only du document : la suppression physique et la purge des historiques ne sont pas proposées.
+
+## Présence et éditeur riche
+
+La salle expose les états de présence issus du maillage WebRTC : pairs autorisés, connexions en cours et canaux connectés. Cette présence est éphémère et n'accorde aucun droit. Les autorisations continuent de venir des grants signés.
+
+L'éditeur de projet rend éditables les blocs paragraphe, titre, citation, code, liste, séparateur et tableau. Les cellules de tableaux sont des Y.Text ; l'ajout et la suppression de lignes/colonnes utilisent des opérations Yjs granulaires. Les opérations de suppression préservent au minimum deux lignes et une colonne afin de garder un tableau valide. Les modifications de texte sont appliquées aux structures partagées, sans remplacement de snapshot complet.
