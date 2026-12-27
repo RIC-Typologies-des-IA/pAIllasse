@@ -76,6 +76,10 @@ Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur 
 
 ### Espace Projet collaboratif
 
-Une première interface Projet permet de créer un projet, de copier sa clé publique participante, d'émettre un paquet d'invitation signé pour une identité précise, puis d'ouvrir une salle documentaire WebRTC avec édition et commentaires partagés. Les secrets d'invitation ne sont jamais persistés dans IndexedDB. Les limites de cette tranche (un document principal, configuration WSS, invitation nécessaire après rechargement, absence d'UI de révocation) sont détaillées dans `docs/collaborative-block-documents.md`.
+L'espace Projet fournit une bibliothèque documentaire partagée par un catalogue Yjs distinct des contenus documentaires. Un projet peut contenir plusieurs documents, chacun disposant de sa propre ressource collaborative et de son journal append-only. Le document historique main-document est référencé à l'initialisation du catalogue, sans migration ni réécriture de son contenu.
 
-La gouvernance des projets permet aussi de consulter les grants signés et de révoquer un accès ; les événements de révocation sont conservés dans le journal append-only et vérifiés à chaque nouvelle connexion.
+Les propriétaires et participants autorisés peuvent créer, ouvrir et renommer des documents selon leur permission write. L'archivage masque une entrée du catalogue sans supprimer l'historique du document. La présence en direct expose les pairs autorisés, les connexions en cours et les canaux connectés ; elle ne confère aucun droit.
+
+L'éditeur rend les paragraphes, titres, citations, blocs de code, listes, séparateurs et tableaux modifiables. Les cellules, lignes et colonnes des tableaux utilisent des opérations Yjs granulaires ; les tableaux conservent au minimum deux lignes et une colonne. Les commentaires ancrés restent disponibles sur les blocs textuels.
+
+Les propriétaires peuvent émettre des paquets signés, consulter les grants et révoquer les accès. Les secrets d'invitation ne sont jamais persistés dans IndexedDB. Une nouvelle invitation reste nécessaire après rechargement. Les limites et le modèle de ressources sont détaillés dans `docs/collaborative-block-documents.md`.
