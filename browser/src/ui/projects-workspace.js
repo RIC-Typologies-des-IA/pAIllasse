@@ -1,5 +1,6 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import { createBlock, createBlockDocument } from "../documents/block-model.js";
+import { createProjectCatalogEntry, listProjectCatalogEntries, renameProjectCatalogEntry, archiveProjectCatalogEntry } from "../documents/project-catalog.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
   createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
@@ -528,10 +529,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       const title = titleInput.value.trim();
       if (!title) { status.textContent = "Donnez un titre au document."; return; }
       const resourceId = "doc-" + crypto.randomUUID();
-      const entry = createBlock("paragraph", {
-        id: "catalog-entry-" + resourceId, text: title,
-        attrs: { catalogEntry: true, resourceId, documentStatus: "active" }
-      });
+      const entry = createProjectCatalogEntry({ resourceId, title });
       room.blocks.insertBlock(entry);
       try { await openDocument(resourceId, title, room.permissions.includes("write")); }
       catch (error) { status.textContent = error?.message || "Création du document impossible."; }
@@ -560,18 +558,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       catalogListing.replaceChildren(el("p", "", "Synchronisation du catalogue en cours…"));
       return;
     }
-    const entries = snapshot.blocks.filter(block =>
-      block.attrs?.catalogEntry === true && block.attrs.documentStatus !== "deleted"
-    );
+    const entries = listProjectCatalogEntries(snapshot);
     catalogListing.replaceChildren();
     if (!entries.length) catalogListing.append(el("p", "project-empty", "Aucun document dans ce projet."));
     for (const entry of entries) {
       const row = el("article", "project-library-item");
-      row.append(el("strong", "", entry.text || "Document sans titre"),
+      row.append(el("strong", "", entry.title),
         button("Ouvrir", "button button-secondary", async () => {
           try {
-            await openDocument(entry.attrs.resourceId, entry.text || "Document",
-              activeProject.localRoleId === "owner" && entry.attrs.resourceId !== activeProject.documentResourceId);
+            await openDocument(entry.resourceId, entry.title,
+              room.permissions.includes("write") && entry.resourceId !== activeProject.documentResourceId);
           } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
         }));
       if (room.permissions.includes("write")) {
