@@ -572,11 +572,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         }));
       if (room.permissions.includes("write")) {
         row.append(button("Renommer", "button button-small button-secondary", () => {
-          const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.text);
+          const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.title);
           if (nextTitle === null || !nextTitle.trim()) return;
-          room.blocks.replaceBlockText(entry.id, nextTitle.trim());
+          renameProjectCatalogEntry(room.blocks, entry.id, nextTitle);
         }), button("Archiver", "button button-small button-secondary", () => {
-          room.blocks.setBlockAttribute(entry.id, "documentStatus", "deleted");
+          archiveProjectCatalogEntry(room.blocks, entry.id);
         }));
       }
       catalogListing.append(row);
