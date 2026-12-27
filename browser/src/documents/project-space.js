@@ -348,9 +348,9 @@ export async function openLocalProjectRoom(database, productId, projectId, {
       blocks: [createBlock("paragraph", { text: "Commencez à rédiger le document partagé…" })]
     });
   }
-  if (initialDocument && !isOwner) {
+  if (initialDocument && !permissions.includes("write")) {
     signaling.close();
-    throw new Error("Seul le propriétaire peut initialiser une ressource documentaire.");
+    throw new Error("La permission write est requise pour initialiser une ressource documentaire.");
   }
   if (initialDocument && initialDocument.id !== projectId + ":" + resourceId) {
     signaling.close();
