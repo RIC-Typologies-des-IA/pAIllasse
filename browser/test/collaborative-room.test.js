@@ -201,6 +201,8 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       });
       assert.ok(leftStates.some(state => state.state === "authorized"));
       assert.ok(rightStates.some(state => state.state === "authorized"));
+      assert.ok(leftStates.some(state => state.state === "datachannel-open"));
+      assert.ok(rightStates.some(state => state.state === "datachannel-open"));
       left.blocks.setTitle("Guide mis à jour en direct");
       await waitFor(() => right.blocks.snapshot().title === "Guide mis à jour en direct");
       left.comments.createComment({
@@ -212,6 +214,7 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       await Promise.all([left.flush(), right.flush()]);
       assert.equal(await left.closePeer(rightSignal.publicKey), true);
       await waitFor(() => left.peerIds.length === 0);
+      assert.ok(leftStates.some(state => state.state === "closed"));
     } finally {
       await Promise.all([left.close(), right.close()]);
       if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
