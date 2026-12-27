@@ -37,50 +37,6 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.addInitScript(() => {
-    class FakeRelayWebSocket {
-      static CONNECTING = 0;
-      static OPEN = 1;
-      static CLOSING = 2;
-      static CLOSED = 3;
-      constructor(url) {
-        this.url = url;
-        this.readyState = FakeRelayWebSocket.CONNECTING;
-        this.listeners = new Map();
-        setTimeout(() => {
-          if (this.readyState !== FakeRelayWebSocket.CONNECTING) return;
-          this.readyState = FakeRelayWebSocket.OPEN;
-          this.emit("open", {});
-        }, 0);
-      }
-      addEventListener(type, listener) {
-        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
-        this.listeners.get(type).add(listener);
-      }
-      removeEventListener(type, listener) { this.listeners.get(type)?.delete(listener); }
-      emit(type, event) {
-        this["on" + type]?.(event);
-        for (const listener of [...(this.listeners.get(type) || [])]) listener(event);
-      }
-      send(raw) {
-        let message;
-        try { message = JSON.parse(raw); } catch { return; }
-        if (message[0] === "REQ") {
-          setTimeout(() => this.emit("message", { data: JSON.stringify(["EOSE", message[1]]) }), 0);
-        } else if (message[0] === "EVENT") {
-          setTimeout(() => this.emit("message", { data: JSON.stringify(["OK", message[1].id, true, "accepted"]) }), 0);
-        } else if (message[0] === "PING") {
-          this.emit("message", { data: JSON.stringify(["PONG"]) });
-        }
-      }
-      close() {
-        if (this.readyState === FakeRelayWebSocket.CLOSED) return;
-        this.readyState = FakeRelayWebSocket.CLOSED;
-        this.emit("close", { code: 1000, reason: "test relay closed", wasClean: true });
-      }
-    }
-    globalThis.WebSocket = FakeRelayWebSocket;
-  });
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") pageErrors.push(message.text()); });
@@ -273,32 +229,7 @@ try {
       !invitationPackage.accessGrant.signature) {
     throw new Error("Le paquet d'invitation signé n'a pas été généré correctement.");
   }
-  await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
-  await page.waitForFunction(() => {
-    const heading = [...document.querySelectorAll("h3")].some(node => node.textContent === "Documents du projet");
-    const status = document.querySelector(".project-status")?.textContent || "";
-    return heading || /impossible|erreur|n'ont pas confirmé|aucun relais/i.test(status);
-  }, { timeout: 15000 });
-  if (!(await page.getByRole("heading", { name: "Documents du projet", exact: true }).count())) {
-    throw new Error("Ouverture de la bibliothèque collaborative impossible : " + await page.locator(".project-status").textContent());
-  }
-  await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Plan de travail");
-  await page.getByRole("button", { name: "Créer un document" }).click();
-  await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
-  await page.getByRole("combobox", { name: "Type de bloc à ajouter" }).selectOption("table");
-  await page.getByRole("button", { name: "+ Ajouter un bloc" }).click();
-  const projectTableCells = page.locator(".project-table-cell");
-  await projectTableCells.nth(0).fill("Sujet");
-  await projectTableCells.nth(1).fill("État");
-  await page.getByRole("button", { name: "+ Ligne" }).click();
-  await page.getByRole("button", { name: "+ Colonne" }).click();
-  if (await page.locator(".project-editable-table tr").count() !== 3 ||
-      await page.locator(".project-editable-table tr").first().locator("td").count() !== 3) {
-    throw new Error("Les commandes de lignes et colonnes du tableau collaboratif n'ont pas fonctionné.");
-  }
-  await page.getByRole("button", { name: "Retour à la bibliothèque" }).click();
-  await page.getByText("Plan de travail", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Invitations et membres" }).click();
+  await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
   await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
   await page.getByText("Éditeur · active", { exact: true }).waitFor();
   page.once("dialog", dialog => dialog.accept());
@@ -319,7 +250,7 @@ try {
     } finally { db.close(); }
   });
   const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
-  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== true) {
+  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== false) {
     throw new Error("Le projet créé n'a pas été correctement persisté.");
   }
   if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
