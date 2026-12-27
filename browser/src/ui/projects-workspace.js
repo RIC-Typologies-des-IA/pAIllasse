@@ -41,6 +41,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let activeProject = null;
   let activeResourceId = PROJECT_CATALOG_RESOURCE_ID;
   const peerStates = new Map();
+  let catalogListing = null;
   let unsubscribeBlocks = null;
   let unsubscribeComments = null;
   let invitation = null;
@@ -325,6 +326,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (activeResourceId === PROJECT_CATALOG_RESOURCE_ID) {
       renderCatalogRoom(panel);
       detail.replaceChildren(panel);
+      renderRoomStatus();
+      renderCatalog();
       return;
     }
 
@@ -365,6 +368,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     editor.append(title, blockType, blocks, addBlock, comments, footer);
     panel.append(editor);
     detail.replaceChildren(panel);
+    renderRoomStatus();
     renderDocument();
     renderComments();
   }
@@ -419,6 +423,9 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
             cell.setAttribute("aria-label", "Cellule " + (rowIndex + 1) + ", " + (cellIndex + 1));
             cell.readOnly = !room.permissions.includes("write");
             cell.addEventListener("input", () => { if (room?.permissions.includes("write")) room.blocks.updateTableCell(block.id, rowIndex, cellIndex, cell.value); });
+            if (focusedBlock === block.id && focusedCell?.[0] === rowIndex && focusedCell?.[1] === cellIndex && selection) {
+              queueMicrotask(() => { cell.focus(); cell.setSelectionRange(selection[0], selection[1]); });
+            }
             td.append(cell); tr.append(td);
           });
           table.append(tr);
@@ -509,7 +516,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   }
 
   function renderCatalogRoom(panel) {
-    const intro = el("p", "", "Bibliothèque collaborative : les entrées sont synchronisées dans le document de catalogue du projet.");
+    const intro = el("p", "", "Bibliothèque collaborative : les entrées sont synchronisées dans le catalogue partagé du projet.");
     const createPanel = el("section", "project-library-create");
     const titleInput = input("Nom du nouveau document", "Nom du nouveau document");
     const create = button("Créer un document", "button button-primary", async () => {
@@ -522,41 +529,51 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         attrs: { catalogEntry: true, resourceId, documentStatus: "active" }
       });
       room.blocks.insertBlock(entry);
-      await openDocument(resourceId, title, true);
+      try { await openDocument(resourceId, title, activeProject.localRoleId === "owner"); }
+      catch (error) { status.textContent = error?.message || "Création du document impossible."; }
     });
     create.disabled = !room.permissions.includes("write");
     createPanel.append(titleInput, create);
     panel.append(intro, createPanel, el("h3", "", "Documents du projet"));
-    const listing = el("div", "project-library-list");
-    panel.append(listing);
+    catalogListing = el("div", "project-library-list");
+    panel.append(catalogListing);
     const footer = el("div", "project-room-footer");
     footer.append(button("Fermer la salle", "button button-secondary", () => leaveRoom()));
     panel.append(footer);
-    renderCatalog();
-    function renderCatalog() {
-      if (!room || activeResourceId !== PROJECT_CATALOG_RESOURCE_ID) return;
-      const snapshot = room.blocks.snapshot();
-      const entries = snapshot.blocks.filter(block => block.attrs?.catalogEntry === true && block.attrs.documentStatus !== "deleted");
-      listing.replaceChildren();
-      if (!entries.length) listing.append(el("p", "project-empty", "Aucun document dans ce projet."));
-      for (const entry of entries) {
-        const row = el("article", "project-library-item");
-        const title = el("strong", "", entry.text || "Document sans titre");
-        row.append(title, button("Ouvrir", "button button-secondary", async () => {
-          try { await openDocument(entry.attrs.resourceId, entry.text || "Document"); }
-          catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
+  }
+
+  function renderCatalog() {
+    if (!room || activeResourceId !== PROJECT_CATALOG_RESOURCE_ID || !catalogListing) return;
+    let snapshot;
+    try { snapshot = room.blocks.snapshot(); }
+    catch {
+      catalogListing.replaceChildren(el("p", "", "Synchronisation du catalogue en cours…"));
+      return;
+    }
+    const entries = snapshot.blocks.filter(block =>
+      block.attrs?.catalogEntry === true && block.attrs.documentStatus !== "deleted"
+    );
+    catalogListing.replaceChildren();
+    if (!entries.length) catalogListing.append(el("p", "project-empty", "Aucun document dans ce projet."));
+    for (const entry of entries) {
+      const row = el("article", "project-library-item");
+      row.append(el("strong", "", entry.text || "Document sans titre"),
+        button("Ouvrir", "button button-secondary", async () => {
+          try {
+            await openDocument(entry.attrs.resourceId, entry.text || "Document",
+              activeProject.localRoleId === "owner" && entry.attrs.resourceId !== activeProject.documentResourceId);
+          } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
         }));
-        if (room.permissions.includes("write")) {
-          row.append(button("Renommer", "button button-small button-secondary", () => {
-            const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.text);
-            if (nextTitle === null || !nextTitle.trim()) return;
-            room.blocks.replaceBlockText(entry.id, nextTitle.trim());
-          }), button("Archiver", "button button-small button-secondary", () => {
-            room.blocks.setBlockAttribute(entry.id, "documentStatus", "deleted");
-          }));
-        }
-        listing.append(row);
+      if (room.permissions.includes("write")) {
+        row.append(button("Renommer", "button button-small button-secondary", () => {
+          const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.text);
+          if (nextTitle === null || !nextTitle.trim()) return;
+          room.blocks.replaceBlockText(entry.id, nextTitle.trim());
+        }), button("Archiver", "button button-small button-secondary", () => {
+          room.blocks.setBlockAttribute(entry.id, "documentStatus", "deleted");
+        }));
       }
+      catalogListing.append(row);
     }
   }
 
