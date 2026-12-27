@@ -66,3 +66,31 @@ test("catalog rejects duplicate resource IDs and unknown entry states", () => {
   assert.throws(() => listProjectCatalogEntries(invalidState), /État/);
   assert.notEqual(first.id, second.id);
 });
+
+
+test("project catalog entries converge across two Yjs replicas", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(createProjectCatalogDocument({
+    projectId: "project-shared", projectTitle: "Projet partagé"
+  }));
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  const entry = createProjectCatalogEntry({ resourceId: "doc-shared", title: "Document partagé" });
+  left.insertBlock(entry);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  assert.deepEqual(listProjectCatalogEntries(right.snapshot()), listProjectCatalogEntries(left.snapshot()));
+
+  renameProjectCatalogEntry(right, entry.id, "Document renommé");
+  Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
+  assert.equal(listProjectCatalogEntries(left.snapshot()).find(item => item.resourceId === "doc-shared").title, "Document renommé");
+
+  archiveProjectCatalogEntry(left, entry.id);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  assert.deepEqual(listProjectCatalogEntries(left.snapshot()), listProjectCatalogEntries(right.snapshot()));
+  assert.ok(!listProjectCatalogEntries(right.snapshot()).some(item => item.resourceId === "doc-shared"));
+  leftDoc.destroy();
+  rightDoc.destroy();
+});
