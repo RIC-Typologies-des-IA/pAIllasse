@@ -55,7 +55,7 @@ test("catalog rejects duplicate resource IDs and unknown entry states", () => {
   });
   const first = createProjectCatalogEntry({ resourceId: "doc-duplicate", title: "Document 1" });
   const second = { ...createProjectCatalogEntry({ resourceId: "doc-duplicate", title: "Document 2" }), id: "catalog-entry-duplicate-copy" };
-  const duplicate = { ...catalog, blocks: [...catalog.blocks, second] };
+  const duplicate = { ...catalog, blocks: [...catalog.blocks, first, second] };
   assert.throws(() => listProjectCatalogEntries(duplicate), /plusieurs fois/);
   const invalidState = {
     ...catalog,
