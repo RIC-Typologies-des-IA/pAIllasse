@@ -42,15 +42,28 @@ export function createProjectCatalogDocument({ projectId, projectTitle, mainReso
 
 export function listProjectCatalogEntries(document) {
   assertBlockDocument(document);
-  return document.blocks
-    .filter(block => block.attrs?.catalogEntry === true && block.attrs.documentStatus !== "archived")
-    .map(block => ({
+  const resources = new Set();
+  const entries = [];
+  for (const block of document.blocks) {
+    if (block.attrs?.catalogEntry !== true) continue;
+    const resourceId = requireResourceId(block.attrs.resourceId);
+    if (resources.has(resourceId)) throw new Error("Une ressource documentaire apparaît plusieurs fois dans le catalogue.");
+    resources.add(resourceId);
+    const status = block.attrs.documentStatus || "active";
+    if (status !== "active" && status !== "archived") {
+      throw new Error("État d'entrée de catalogue invalide.");
+    }
+    const title = requireText(block.text || "Document sans titre", "Le titre du document");
+    if (status === "archived") continue;
+    entries.push({
       id: block.id,
-      resourceId: requireResourceId(block.attrs.resourceId),
-      title: block.text || "Document sans titre",
+      resourceId,
+      title,
       createdAt: block.attrs.createdAt || null,
-      status: block.attrs.documentStatus || "active"
-    }));
+      status
+    });
+  }
+  return entries;
 }
 
 export function renameProjectCatalogEntry(adapter, entryId, title) {
