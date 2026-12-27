@@ -47,3 +47,22 @@ test("catalog listing rejects malformed documents rather than guessing entries",
   assert.deepEqual(listProjectCatalogEntries(malformed), []);
   assert.throws(() => listProjectCatalogEntries({ ...malformed, blocks: "not-an-array" }), /blocks/);
 });
+
+
+test("catalog rejects duplicate resource IDs and unknown entry states", () => {
+  const catalog = createProjectCatalogDocument({
+    projectId: "project-c", projectTitle: "Projet C"
+  });
+  const first = createProjectCatalogEntry({ resourceId: "doc-duplicate", title: "Document 1" });
+  const second = createProjectCatalogEntry({ resourceId: "doc-duplicate", title: "Document 2" });
+  const duplicate = { ...catalog, blocks: [...catalog.blocks, second] };
+  assert.throws(() => listProjectCatalogEntries(duplicate), /plusieurs fois/);
+  const invalidState = {
+    ...catalog,
+    blocks: catalog.blocks.map(block => ({
+      ...block, attrs: { ...block.attrs, documentStatus: "pending" }
+    }))
+  };
+  assert.throws(() => listProjectCatalogEntries(invalidState), /État/);
+  assert.notEqual(first.id, second.id);
+});
