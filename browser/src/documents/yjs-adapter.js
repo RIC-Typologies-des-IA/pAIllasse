@@ -323,6 +323,58 @@ export function createYjsBlockDocumentAdapter(doc) {
     });
   }
 
+  function insertTableRow(blockId, index, values = []) {
+    const rows = requireSharedBlock(blockId, "table").get("rows");
+    if (!(rows instanceof Y.Array) || !Number.isInteger(index) || index < 0 || index > rows.length ||
+        !Array.isArray(values) || values.some(value => typeof value !== "string")) {
+      throw new TypeError("Insertion de ligne de tableau invalide.");
+    }
+    const width = rows.length ? rows.get(0).length : 0;
+    if (values.length > width) throw new RangeError("La ligne dépasse la largeur du tableau.");
+    const row = new Y.Array();
+    const cells = Array.from({ length: width }, (_, cellIndex) => sharedText(values[cellIndex] || ""));
+    row.insert(0, cells);
+    return transact(() => { rows.insert(index, [row]); return index; });
+  }
+
+  function insertTableColumn(blockId, index, values = []) {
+    const rows = requireSharedBlock(blockId, "table").get("rows");
+    if (!(rows instanceof Y.Array) || !Number.isInteger(index) ||
+        index < 0 || index > (rows.get(0)?.length || 0) ||
+        !Array.isArray(values) || values.some(value => typeof value !== "string") ||
+        values.length > rows.length) {
+      throw new TypeError("Insertion de colonne de tableau invalide.");
+    }
+    return transact(() => {
+      rows.toArray().forEach((row, rowIndex) => {
+        if (!(row instanceof Y.Array)) throw new Error("Ligne de tableau collaborative invalide.");
+        row.insert(index, [sharedText(values[rowIndex] || "")]);
+      });
+      return index;
+    });
+  }
+
+  function deleteTableRow(blockId, index) {
+    const rows = requireSharedBlock(blockId, "table").get("rows");
+    if (!(rows instanceof Y.Array) || rows.length <= 2 ||
+        !Number.isInteger(index) || index < 0 || index >= rows.length) {
+      throw new RangeError("Suppression de ligne invalide : deux lignes au minimum sont conservées.");
+    }
+    return transact(() => { rows.delete(index, 1); return true; });
+  }
+
+  function deleteTableColumn(blockId, index) {
+    const rows = requireSharedBlock(blockId, "table").get("rows");
+    const width = rows instanceof Y.Array ? rows.get(0)?.length : 0;
+    if (!width || width <= 1 || !Number.isInteger(index) || index < 0 || index >= width) {
+      throw new RangeError("Suppression de colonne invalide : une colonne au minimum est conservée.");
+    }
+    return transact(() => {
+      rows.toArray().forEach(row => row.delete(index, 1));
+      return true;
+    });
+  }
+
   function createRelativeTextAnchor(blockId, start, end) {
     const text = requireSharedBlock(blockId).get("text");
     if (!(text instanceof Y.Text) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
@@ -379,6 +431,10 @@ export function createYjsBlockDocumentAdapter(doc) {
     replaceBlockText,
     setBlockAttribute,
     updateTableCell,
+    insertTableRow,
+    insertTableColumn,
+    deleteTableRow,
+    deleteTableColumn,
     createRelativeTextAnchor,
     resolveRelativeTextAnchor,
     observe
