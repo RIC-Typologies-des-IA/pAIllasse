@@ -37,6 +37,50 @@ const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
   const page = await context.newPage();
+  await page.addInitScript(() => {
+    class FakeRelayWebSocket {
+      static CONNECTING = 0;
+      static OPEN = 1;
+      static CLOSING = 2;
+      static CLOSED = 3;
+      constructor(url) {
+        this.url = url;
+        this.readyState = FakeRelayWebSocket.CONNECTING;
+        this.listeners = new Map();
+        setTimeout(() => {
+          if (this.readyState !== FakeRelayWebSocket.CONNECTING) return;
+          this.readyState = FakeRelayWebSocket.OPEN;
+          this.emit("open", {});
+        }, 0);
+      }
+      addEventListener(type, listener) {
+        if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+        this.listeners.get(type).add(listener);
+      }
+      removeEventListener(type, listener) { this.listeners.get(type)?.delete(listener); }
+      emit(type, event) {
+        this["on" + type]?.(event);
+        for (const listener of [...(this.listeners.get(type) || [])]) listener(event);
+      }
+      send(raw) {
+        let message;
+        try { message = JSON.parse(raw); } catch { return; }
+        if (message[0] === "REQ") {
+          setTimeout(() => this.emit("message", { data: JSON.stringify(["EOSE", message[1]]) }), 0);
+        } else if (message[0] === "EVENT") {
+          setTimeout(() => this.emit("message", { data: JSON.stringify(["OK", message[1].id, true, "accepted"]) }), 0);
+        } else if (message[0] === "PING") {
+          this.emit("message", { data: JSON.stringify(["PONG"]) });
+        }
+      }
+      close() {
+        if (this.readyState === FakeRelayWebSocket.CLOSED) return;
+        this.readyState = FakeRelayWebSocket.CLOSED;
+        this.emit("close", { code: 1000, reason: "test relay closed", wasClean: true });
+      }
+    }
+    globalThis.WebSocket = FakeRelayWebSocket;
+  });
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") pageErrors.push(message.text()); });
