@@ -85,6 +85,7 @@ export function createPeerSyncHub({
 
   const peers = new Map();
   const presences = new Map();
+  let localPresence = null;
   let closed = false;
 
   function normalizePresence(value) {
@@ -178,7 +179,13 @@ export function createPeerSyncHub({
           try { channel.close(); } catch {}
         }
       };
-      const onOpen = () => sendStateVector();
+      const onOpen = () => {
+        sendStateVector();
+        if (localPresence !== null) {
+          try { send(MESSAGE_PRESENCE, encoder.encode(JSON.stringify(localPresence))); }
+          catch (error) { report(error); }
+        }
+      };
       const onClose = () => detach();
       const onChannelError = event => report(event?.error || new Error("Erreur du canal WebRTC."));
       const onMessage = event => {
@@ -229,6 +236,7 @@ export function createPeerSyncHub({
       if (closed) throw new Error("Le hub collaboratif est fermé.");
       if (!localRights.has("read")) throw new Error("La permission read est requise pour publier sa présence.");
       const presence = normalizePresence(value);
+      localPresence = presence;
       const payload = encoder.encode(JSON.stringify(presence));
       let delivered = 0;
       for (const peer of peers.values()) {
@@ -246,6 +254,7 @@ export function createPeerSyncHub({
       closed = true;
       doc.off("update", onDocumentUpdate);
       presences.clear();
+      localPresence = null;
       for (const peer of [...peers.values()]) peer.detach({ close: true });
     }
   };
