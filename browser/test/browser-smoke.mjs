@@ -164,7 +164,11 @@ try {
   await page.getByRole("button", { name: "Mes documents", exact: true }).click();
   await page.getByRole("button", { name: "Notes de test", exact: true }).click();
   await page.locator(".block-textarea").waitFor();
-  await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
+  await documentBlock.evaluate(node => {
+    node.focus();
+    node.setSelectionRange(0, 4);
+    node.dispatchEvent(new Event("select", { bubbles: true }));
+  });
   await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
   await page.getByRole("button", { name: "Commenter la sélection" }).click();
   await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
