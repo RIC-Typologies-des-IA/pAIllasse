@@ -65,6 +65,16 @@ test("rejects unsupported schema versions and duplicate criterion identifiers", 
   assert.throws(() => validateProductConfiguration(invalid), /dupliqué/);
 });
 
+test("rejects unimplemented workflow and collaboration configuration", () => {
+  const workflow = product();
+  workflow.workflow = { default: "./workflows/default.json" };
+  assert.throws(() => validateProductConfiguration(workflow), /propriété inconnue/);
+
+  const collaboration = product();
+  collaboration.collaboration = { policy: "./policies/access.json" };
+  assert.throws(() => validateProductConfiguration(collaboration), /propriété inconnue/);
+});
+
 test("validates generic product presentation labels and principles", () => {
   const descriptor = product();
   descriptor.presentation = {
