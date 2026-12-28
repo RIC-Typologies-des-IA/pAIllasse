@@ -5,6 +5,7 @@ import {
   loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import { normalizeDocumentContext, documentContextLabel, formatDocumentContextMessage } from "../chat/document-context.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
