@@ -226,7 +226,7 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       left.blocks.setTitle("Guide mis à jour en direct");
       await waitFor(() => right.blocks.snapshot().title === "Guide mis à jour en direct");
       left.comments.createComment({
-        blockId: "p-1", start: 0, end: 5, body: "Commentaire synchronisé.", authorId: "owner-a", id: "shared-thread"
+        blockId: "p-1", start: 6, end: 11, body: "Commentaire synchronisé.", authorId: "owner-a", id: "shared-thread"
       });
       await waitFor(() => right.comments.listComments().some(thread => thread.id === "shared-thread"));
       assert.equal(right.comments.resolveCommentAnchor("shared-thread").quote, "Texte");
