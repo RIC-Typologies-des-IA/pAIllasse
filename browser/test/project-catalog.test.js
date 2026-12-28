@@ -117,7 +117,7 @@ test("shared collections organize catalog entries and converge between replicas"
   });
   left.insertBlock(collection);
   left.insertBlock(entry);
-  moveProjectCatalogEntry(left, entry.id, collection.collectionId);
+  moveProjectCatalogEntry(left, entry.id, collection.attrs.collectionId);
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
 
   assert.deepEqual(listProjectCatalogCollections(right.snapshot()), [
