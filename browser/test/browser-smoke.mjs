@@ -145,7 +145,11 @@ try {
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await page.getByText(/Enregistré · révision 1/).waitFor({ timeout: 10000 });
   const documentBlock = page.locator(".block-textarea");
-  await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
+  await documentBlock.evaluate(node => {
+    node.focus();
+    node.setSelectionRange(0, 4);
+    node.dispatchEvent(new Event("select", { bubbles: true }));
+  });
   await page.getByRole("button", { name: "Interroger le chat sur la sélection" }).click();
   await page.getByText(/Passage documentaire joint · Notes de test/).waitFor({ timeout: 5000 });
   await page.locator(".chat-input").fill("Explique ce passage.");
@@ -162,10 +166,7 @@ try {
   await page.locator(".block-textarea").waitFor();
   await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
   await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
-  console.log("Comment selection before action:", await documentBlock.evaluate(node => ({ start: node.selectionStart, end: node.selectionEnd, active: document.activeElement === node })));
   await page.getByRole("button", { name: "Commenter la sélection" }).click();
-  await page.waitForTimeout(150);
-  console.log("Comment action status:", await page.locator(".documents-status").textContent());
   await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
   await page.evaluate(() => { window.prompt = () => "Je complète la remarque."; });
   await page.getByRole("button", { name: "Répondre" }).click();
