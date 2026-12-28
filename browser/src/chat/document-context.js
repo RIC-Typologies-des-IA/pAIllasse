@@ -34,7 +34,7 @@ export function formatDocumentContextMessage(request, context) {
   const origin = context.source === "project"
     ? "projet " + context.projectId + ", ressource " + context.resourceId + ", "
     : "document ";
-  return "Demande:\\n" + request + "\\n\\nContexte documentaire sélectionné (« " +
+  return "Demande:\n" + request + "\n\nContexte documentaire sélectionné (« " +
     context.documentTitle + " », " + origin + context.documentId + ", bloc " +
-    context.blockId + ") :\\n" + context.quote;
+    context.blockId + ") :\n" + context.quote;
 }
