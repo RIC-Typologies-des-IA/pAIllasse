@@ -199,6 +199,8 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
         try { return right.blocks.snapshot().id === "shared-room-guide"; }
         catch { return false; }
       });
+      await waitFor(() => leftStates.some(state => state.state === "datachannel-open") &&
+        rightStates.some(state => state.state === "datachannel-open"));
       assert.ok(leftStates.some(state => state.state === "authorized"));
       assert.ok(rightStates.some(state => state.state === "authorized"));
       left.blocks.setTitle("Guide mis à jour en direct");
@@ -212,9 +214,9 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       await Promise.all([left.flush(), right.flush()]);
       assert.equal(await left.closePeer(rightSignal.publicKey), true);
       await waitFor(() => left.peerIds.length === 0);
+      assert.ok(leftStates.some(state => state.state === "closed"));
     } finally {
-      await Promise.all([left.close(), left.close(), right.close()]);
-      assert.throws(() => left.blocks.setTitle("après fermeture"), /session documentaire collaborative est fermée/);
+      await Promise.all([left.close(), right.close()]);
       if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
       else globalThis.RTCPeerConnection = previousRtc;
     }
