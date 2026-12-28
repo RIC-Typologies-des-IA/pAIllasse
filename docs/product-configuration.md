@@ -1,47 +1,51 @@
 # Contrat de configuration des produits
 
-Statut : contrat v1 implémenté dans `browser/product.schema.json` et `browser/src/product-config.js`. Les profils d'inférence et leurs références de credentials sont validés avant le démarrage.
+Statut : contrat v1 implémenté dans `browser/product.schema.json` et `browser/src/product-config.js`. Le descripteur est une donnée déclarative, validée avant son utilisation.
 
 ## Rôle
 
 Un produit est un ensemble de données déclaratives chargé par la PWA pAIllasse. Il personnalise l'environnement sans embarquer une seconde application ni introduire une dépendance du socle vers le produit.
 
-Le premier consommateur sera Assistant ICARE.
+Le premier consommateur est Assistant-ICARE. Le contrat reste générique : aucun identifiant, dimension de scoring, rôle ou vocabulaire ICARE n'est réservé par pAIllasse.
 
-## Exemple d'utilisation visé
-
-```js
-const product = await loadProductConfiguration(productUrl);
-const application = await createPaillasseApplication({ product });
-await application.start();
-```
-
-Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les espaces de stockage du produit.
-
-## Structure proposée
+## Structure v1
 
 ```json
 {
   "schemaVersion": 1,
-  "id": "org.ric.assistant-icare",
+  "id": "org.example.product",
   "version": "0.1.0",
   "identity": {
-    "title": "Assistant ICARE",
-    "subtitle": "Dialogue méthodologique",
-    "description": "Environnement d'expérimentation ICARE",
+    "title": "Nom du produit",
+    "subtitle": "Sous-titre",
+    "description": "Description",
     "locale": "fr-FR"
   },
+  "presentation": {
+    "workspaceTitle": "Espace de travail",
+    "laboratoryTitle": "Laboratoire",
+    "navigation": {
+      "home": "Accueil",
+      "prompts": "Prompts",
+      "inference": "Moteurs",
+      "documents": "Documents"
+    },
+    "principles": [
+      { "title": "Principe", "description": "Description du principe." }
+    ]
+  },
   "content": {
-    "welcome": "./content/welcome.md",
-    "systemPrompt": "./content/system-prompt.md",
-    "documents": []
+    "welcome": "Texte d'accueil",
+    "documents": [
+      { "id": "reference", "title": "Référentiel", "url": "./resources/reference.md" }
+    ]
   },
   "capabilities": {
     "inference": ["llm", "transcription", "scoring"],
-    "experiments": true,
-    "workflows": true,
-    "collaboration": true,
-    "annotations": true
+    "experiments": false,
+    "workflows": false,
+    "collaboration": false,
+    "annotations": false
   },
   "inference": {
     "profiles": [
@@ -56,48 +60,54 @@ Le chargeur valide le document avant de modifier l'interface ou d'ouvrir les esp
     ]
   },
   "scoring": {
-    "criteria": [],
-    "mode": "multilabel"
+    "mode": "multilabel",
+    "criteria": [
+      {
+        "id": "criterion-a",
+        "label": "Critère A",
+        "instructions": "Consigne de scoring.",
+        "valueType": "number",
+        "scale": { "min": 0, "max": 4 }
+      }
+    ]
   },
   "prompts": {
     "defaultId": "system",
     "items": [
-      { "id": "system", "name": "Prompt système", "kind": "builtin", "task": "llm", "resourceUrl": "./prompts/system.md" }
+      {
+        "id": "system",
+        "name": "Prompt système",
+        "kind": "builtin",
+        "task": "llm",
+        "resourceUrl": "./resources/prompts/system.md"
+      }
     ]
-  },
-  "workflow": {
-    "default": "./workflows/default.json"
-  },
-  "collaboration": {
-    "policy": "./policies/access.json"
   }
 }
 ```
 
-Cet exemple illustre les responsabilités. Le schéma JSON v1 formalise les champs et les types ; le chargeur applique également des contrôles de sécurité sur les endpoints et les références de credentials.
+Les champs `workflow` et `collaboration` ne sont pas encore des contrats configurables. Ils peuvent être omis ; s'ils sont présents, ils doivent être vides. Les capacités correspondantes doivent rester désactivées tant que leur configuration et leur parcours d'exécution ne sont pas livrés.
 
 ## Règles du contrat
 
-- `schemaVersion` versionne la structure du descripteur. `version` versionne le produit.
-- `id` est stable et indépendant du nom affiché.
-- `identity` contient uniquement l'identité éditoriale. Le logo RIC reste fourni par pAIllasse.
-- `content` référence des ressources documentaires. Les chemins relatifs sont résolus depuis l'URL du descripteur.
-- `capabilities` ne peut activer que des capacités présentes dans le registre du socle.
-- `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur. Les tâches génériques sont `llm`, `transcription` et `scoring`.
-- `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension n'est réservé par pAIllasse.
-- `prompts.items` déclare les prompts fournis en lecture seule par le produit ; les prompts personnels restent dans l'espace de travail.
-- `workflow.default` référence un workflow validé par le moteur générique.
-- `collaboration.policy` référence une politique déclarative de rôles et d'opérations. Le moteur d'autorisation reste dans pAIllasse.
-- Une configuration inconnue ou invalide doit produire une erreur explicite. Le socle ne doit pas démarrer silencieusement avec une configuration partielle.
+- `schemaVersion` versionne la structure du descripteur ; `version` versionne le produit.
+- `id` est stable et indépendant du nom affiché. Il sert à isoler les données et ne doit pas être renommé sans stratégie explicite.
+- `identity` contient l'identité éditoriale.
+- `presentation` conserve les titres, libellés de navigation et principes du produit. Le contrat les valide ; leur rendu dans tous les composants du shell est progressif.
+- `content.welcome` contient un texte d'accueil. `content.documents` déclare des ressources produit ; le runtime actuel les empaquette et peut les précacher, mais le navigateur de référentiel dédié n'est pas encore livré.
+- `capabilities` ne peut activer que des capacités présentes dans le registre du socle. Les booléens ne constituent pas une preuve de disponibilité : l'activation doit suivre des tests de bout en bout.
+- `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur.
+- `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension, nombre de critères ou ordre n'est réservé par pAIllasse.
+- `prompts.items` déclare les prompts fournis par le produit. Les prompts référencés par `resourceUrl` sont chargés par le runtime ; les prompts personnels restent dans l'espace de travail.
 
-## Sécurité
-
-Une configuration produit est une entrée externe. Le chargeur valide les types, les tailles, les URL, les versions et les capacités autorisées.
+## Sécurité et code exécutable
 
 Le descripteur ne contient ni clé API, ni jeton de session, ni clé privée, ni code exécutable. Les secrets restent dans le coffre local ou dans le fournisseur de secrets de l'organisation.
 
-`resolveProductResourceUrl` contrôle l'origine des ressources. Le chargeur récupère et met en cache les prompts référencés par `resourceUrl`. Le chargement des autres documents et la vérification d'empreintes de ressources seront ajoutés avec le gestionnaire d'assets.
+Une extension produit est du code versionné dans le dépôt du produit et explicitement incluse dans un build approuvé. Elle n'est jamais chargée à partir d'une URL arbitraire ou d'un champ de `product.json`. Le contrat d'extension est versionné séparément.
+
+`resolveProductResourceUrl` contrôle l'origine des ressources. Les chemins relatifs sont résolus depuis l'URL du descripteur. Le Service Worker doit précacher le descripteur et les ressources nécessaires au démarrage hors ligne.
 
 ## Compatibilité
 
-Le chargeur accepte uniquement les versions de schéma qu'il prend en charge. Une future version incompatible du schéma exige une nouvelle version explicite et une stratégie de compatibilité. Le socle ne réinterprète jamais silencieusement un ancien champ avec une autre signification.
+Le chargeur accepte uniquement les versions de schéma qu'il prend en charge. Une évolution incompatible exige une nouvelle version explicite et une stratégie de compatibilité. Le socle ne réinterprète jamais silencieusement un ancien champ avec une autre signification.
