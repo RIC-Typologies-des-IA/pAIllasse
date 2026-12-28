@@ -276,7 +276,7 @@ try {
     } finally { db.close(); }
   });
   const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
-  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== false) {
+  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== true) {
     throw new Error("Le projet créé n'a pas été correctement persisté.");
   }
   if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
