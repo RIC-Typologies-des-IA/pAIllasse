@@ -119,3 +119,10 @@ La création d'un document ajoute une entrée au catalogue et initialise une res
 La salle expose les états de présence issus du maillage WebRTC : pairs autorisés, connexions en cours et canaux connectés. Cette présence est éphémère et n'accorde aucun droit. Les autorisations continuent de venir des grants signés.
 
 L'éditeur de projet rend éditables les blocs paragraphe, titre, citation, code, liste, séparateur et tableau. Les cellules de tableaux sont des Y.Text ; l'ajout et la suppression de lignes/colonnes utilisent des opérations Yjs granulaires. Les opérations de suppression préservent au minimum deux lignes et une colonne afin de garder un tableau valide. Les modifications de texte sont appliquées aux structures partagées, sans remplacement de snapshot complet.
+
+
+### Structure CRDT des tableaux
+
+Les colonnes ont des identifiants stables propres à chaque insertion ; chaque ligne est une map de cellules indexée par ces identifiants. Le snapshot reconstruit les cellules dans l'ordre partagé des colonnes et traite une cellule absente comme vide. Ainsi, l'insertion concurrente d'une ligne et d'une colonne ne produit pas de lignes de largeur différente. Les tests échangent les mises à jour de deux répliques après ces opérations concurrentes.
+
+La suppression vérifie localement qu'il reste au moins deux lignes et une colonne. Cette borne n'est pas un verrou distribué : deux suppressions concurrentes depuis des répliques distinctes peuvent encore franchir ensemble la borne. Une garantie globale stricte nécessitera une politique d'arbitrage sérialisée ou une réparation déterministe ; elle n'est pas revendiquée par cette tranche.
