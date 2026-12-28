@@ -67,12 +67,13 @@ function normalizeRelays(relays) {
   return normalized;
 }
 
-async function deriveRoom(inviteSecret, projectId) {
+async function deriveRoom(inviteSecret, projectId, scope = "") {
+  const scopeSuffix = scope ? ":" + scope : "";
   const hmacKey = await crypto.subtle.importKey(
     "raw", inviteSecret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const topicBytes = new Uint8Array(await crypto.subtle.sign(
-    "HMAC", hmacKey, encoder.encode("pAIllasse/nostr-room/v1:" + projectId)
+    "HMAC", hmacKey, encoder.encode("pAIllasse/nostr-room/v1:" + projectId + scopeSuffix)
   ));
 
   const hkdfKey = await crypto.subtle.importKey("raw", inviteSecret, "HKDF", false, ["deriveKey"]);
@@ -81,7 +82,7 @@ async function deriveRoom(inviteSecret, projectId) {
     name: "HKDF",
     hash: "SHA-256",
     salt,
-    info: encoder.encode("pAIllasse/nostr-signaling/aes-gcm/v1")
+    info: encoder.encode("pAIllasse/nostr-signaling/aes-gcm/v1" + scopeSuffix)
   }, hkdfKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 
   return { topic: toHex(topicBytes), encryptionKey };
@@ -137,11 +138,16 @@ export async function createNostrSignalingSession({
   onError = () => {},
   maxAgeSeconds = 300,
   readyTimeoutMs = 8000,
-  publishTimeoutMs = 8000
+  publishTimeoutMs = 8000,
+  scope = ""
 } = {}) {
   requireCrypto();
   if (typeof projectId !== "string" || !projectId.trim() || projectId.length > 256) {
     throw new TypeError("Un identifiant de projet valide est requis.");
+  }
+  if (typeof scope !== "string" || scope.length > 32 ||
+      (scope && !/^[a-z0-9][a-z0-9._-]*$/.test(scope))) {
+    throw new TypeError("Portée de signalisation invalide.");
   }
   if (!(inviteSecret instanceof Uint8Array) || inviteSecret.byteLength !== 32) {
     throw new TypeError("Le secret d'invitation doit contenir exactement 32 octets.");
@@ -174,7 +180,7 @@ export async function createNostrSignalingSession({
 
   const publicKey = getPublicKey(secretKey);
   const sessionId = randomId();
-  const { topic, encryptionKey } = await deriveRoom(invitationSecret, projectId);
+  const { topic, encryptionKey } = await deriveRoom(invitationSecret, projectId, scope);
   const seenMessageIds = new Map();
   const messageListeners = new Set([onMessage]);
   let subscription = null;
@@ -327,6 +333,7 @@ export async function createNostrSignalingSession({
   return {
     publicKey,
     sessionId,
+    scope,
     send,
     subscribe(listener) {
       if (closed) throw new Error("La session de signalisation est fermée.");
