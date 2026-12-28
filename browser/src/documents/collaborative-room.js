@@ -60,7 +60,7 @@ export async function openCollaborativeBlockDocumentRoom({
       authorizePeer,
       onPeerState,
       onError,
-      onDataChannel: async ({ peerId, channel, authorization }) => {
+      onDataChannel: async ({ peerId, channel, authorization, capabilities }) => {
         if (authorization?.allowed !== true) {
           throw new Error("Le maillage a transmis un canal sans autorisation vérifiée.");
         }
