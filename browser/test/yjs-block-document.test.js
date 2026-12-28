@@ -134,8 +134,11 @@ test("collaborative table rows and columns remain rectangular and converge", () 
   left.initialize(fixture());
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
 
+  // Concurrent row and column insertion must still yield a rectangular table.
   left.insertTableRow("t-1", 2, ["Bob", "3"]);
-  left.insertTableColumn("t-1", 2, ["", "", "Note"]);
+  right.insertTableColumn("t-1", 2, ["", ""]);
+  Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
   left.updateTableCell("t-1", 2, 2, "à revoir");
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
 
