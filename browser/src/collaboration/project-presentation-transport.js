@@ -114,7 +114,11 @@ export function createProjectPresentationTransport({
 
   function publishSnapshot() {
     const snapshot = currentSnapshot();
-    if (!snapshot) return;
+    if (!snapshot) {
+      try { onSnapshot(null); } catch {}
+      for (const listener of [...listeners]) { try { listener(null); } catch {} }
+      return;
+    }
     for (const [peerId, channel] of channels) {
       if (channel.readyState === "open") {
         try { channel.send(JSON.stringify({ protocol: PROTOCOL, type: "snapshot", snapshot })); }
@@ -152,8 +156,8 @@ export function createProjectPresentationTransport({
   }
 
   function acceptSnapshot(peerId, snapshot) {
-    if (coordinator || !snapshot || snapshot.projectId !== projectId ||
-        snapshot.coordinatorId !== peerId || snapshot.status !== "active" ||
+    if (coordinator || !snapshot || !isAuthorizedPresenter(peerId) ||
+        snapshot.projectId !== projectId || snapshot.coordinatorId !== peerId || snapshot.status !== "active" ||
         !Number.isSafeInteger(snapshot.epoch) || !Number.isSafeInteger(snapshot.sequence) ||
         snapshot.epoch < lastEpoch ||
         (snapshot.epoch === lastEpoch && snapshot.sequence < lastSequence) ||
@@ -236,10 +240,12 @@ export function createProjectPresentationTransport({
         acceptSnapshot(peerId, message.snapshot);
       } else if (message.type === "promote-invite" &&
           message.participantId === localParticipantId &&
+          peerId === remoteSnapshot?.coordinatorId && isAuthorizedPresenter(peerId) &&
           message.epoch === remoteSnapshot?.epoch &&
           localPermissions.includes("present")) {
         try { onSnapshot({ ...remoteSnapshot, pendingPromotion: true, promotionFrom: peerId }); } catch {}
       } else if (message.type === "ended" &&
+          peerId === remoteSnapshot?.coordinatorId &&
           message.epoch === remoteSnapshot?.epoch) {
         remoteSnapshot = null;
         lastEpoch = -1;
@@ -325,7 +331,11 @@ export function createProjectPresentationTransport({
     },
     startPresentation(initialState = { route: "/" }) {
       ensureLocalPresenter();
-      if (session) throw new Error("Cette présentation est déjà démarrée.");
+      if (session?.getSnapshot().status === "active") throw new Error("Cette présentation est déjà démarrée.");
+      session = null;
+      remoteSnapshot = null;
+      lastEpoch = -1;
+      lastSequence = -1;
       const sessionId = randomId();
       session = createPresentationSession({
         sessionId,
