@@ -191,7 +191,8 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
     const right = await openCollaborativeBlockDocumentRoom({
       database: rightDb, productId, projectId: "shared-project", resourceId: "guide",
       verifiedLocalAccess, signaling: rightSignal, authorizePeer, identityProofProvider,
-      accessGrant: { grantId: "right-grant" }, onPeerState: state => rightStates.push(state)
+      accessGrant: { grantId: "right-grant" }, onPeerState: state => rightStates.push(state),
+      onPeerPresence: state => rightPresence.push(state)
     });
     try {
       await waitFor(() => left.peerIds.length === 1 && right.peerIds.length === 1 &&
