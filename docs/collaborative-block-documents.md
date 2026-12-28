@@ -42,3 +42,17 @@ La révision du snapshot est la somme des compteurs de transactions par client Y
 Les tests créent deux `Y.Doc` indépendants, échangent leurs mises à jour et vérifient la convergence des insertions de blocs, des modifications textuelles concurrentes, des attributs, des cellules de tableau, des déplacements et des suppressions. Les tests de commentaires vérifient également le suivi des ancres relatives, la convergence des réponses, la résolution et la conservation des fils orphelins.
 
 Cette tranche est un socle testable ; elle n'active pas encore la coédition dans l'interface utilisateur.
+
+
+## Session collaborative persistante
+
+`openCollaborativeBlockDocumentSession()` compose le document Yjs, les commentaires partagés, le journal d'opérations IndexedDB append-only et le hub de synchronisation.
+
+- L'ouverture exige un résultat d'accès local vérifié ; sans permission `read`, elle échoue.
+- Les méthodes d'écriture ne sont exposées que lorsque l'accès local inclut `write`.
+- Chaque canal de données distant doit passer par le callback d'autorisation du hub ; l'attachement direct n'est pas exposé à l'appelant.
+- Le journal est vidé avant la fermeture du document Yjs.
+- La fermeture coupe d'abord les canaux distants, puis persiste l'état final ; elle est idempotente et les opérations sur une session fermée sont refusées.
+- En cas d'échec transitoire de persistance, une nouvelle tentative de fermeture est possible sans rouvrir les mutations.
+
+La vérification cryptographique des grants, de l'identité, du sujet, des permissions et des révocations appartient à l'adaptateur d'accès du projet. La session générique ne reçoit que le résultat vérifié.
