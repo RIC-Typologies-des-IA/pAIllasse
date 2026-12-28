@@ -528,7 +528,7 @@ export function createWebRtcMesh({
     const accessPayload = await refreshLocalAccessPayload();
     return signaling.send("hello", {
       protocolVersion: 1,
-      capabilities: [SIGNAL_CAPABILITY],
+      capabilities: [WEBRTC_SYNC_CAPABILITY, WEBRTC_PRESENCE_CAPABILITY],
       ...accessPayload
     });
   }
