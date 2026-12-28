@@ -78,3 +78,5 @@ Une session collaborative persistante compose les adaptateurs Yjs, le journal In
 Une salle collaborative relie cette session au maillage WebRTC existant ; les canaux ne sont attachés qu'après autorisation du pair, et la fermeture arrête également la signalisation chiffrée.
 
 Une première expérience Projet permet de créer un projet, de copier une clé publique participante, d'émettre un paquet d'invitation signé pour une identité précise, puis d'ouvrir une salle documentaire WebRTC. Les secrets d'invitation ne sont jamais persistés dans IndexedDB.
+
+La gouvernance des projets permet de consulter les grants signés et de révoquer un accès ; les événements de révocation sont conservés dans le journal append-only et vérifiés à chaque nouvelle connexion.
