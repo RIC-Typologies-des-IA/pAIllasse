@@ -94,7 +94,7 @@ Les champs `workflow` et `collaboration` ne sont pas encore des contrats configu
 - `id` est stable et indépendant du nom affiché. Il sert à isoler les données et ne doit pas être renommé sans stratégie explicite.
 - `identity` contient l'identité éditoriale.
 - `presentation` conserve les titres, libellés de navigation et principes du produit. Le contrat les valide ; leur rendu dans tous les composants du shell est progressif.
-- `content.welcome` contient un texte d'accueil. `content.documents` déclare des ressources produit ; le runtime actuel les empaquette et peut les précacher, mais le navigateur de référentiel dédié n'est pas encore livré.
+- `content.welcome` contient un texte d'accueil. `content.documents` déclare des ressources produit ; le build du produit peut les empaqueter et les précacher, mais le navigateur de référentiel dédié n'est pas encore livré.
 - `capabilities` ne peut activer que des capacités présentes dans le registre du socle. Les booléens ne constituent pas une preuve de disponibilité : l'activation doit suivre des tests de bout en bout.
 - `inference.profiles` configure les fournisseurs, tâches, endpoints, modèles et références vers les secrets locaux. Les secrets ne sont jamais stockés dans le descripteur.
 - `scoring.criteria` définit des critères génériques identifiés par des clés stables. Aucun nom de dimension, nombre de critères ou ordre n'est réservé par pAIllasse.
