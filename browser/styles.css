@@ -283,6 +283,7 @@ textarea.project-field { min-height: 82px; resize: vertical; }
   .project-panel, .project-detail, .project-room { padding: 16px; }
 }
 
+
 .project-member {
   display: grid;
   gap: 5px;
@@ -290,3 +291,33 @@ textarea.project-field { min-height: 82px; resize: vertical; }
   border-top: 1px solid #e2e8f0;
 }
 .project-member small { color: #64748b; overflow-wrap: anywhere; }
+
+
+/* Shared project library and rich collaborative editor */
+.project-presence-list { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0; padding-left: 18px; }
+.project-library-create { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px 0 18px; }
+.project-library-create .project-field { flex: 1 1 240px; }
+.project-library-list { display: grid; gap: 8px; }
+.project-library-item {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  padding: 12px; border: 1px solid #dbe3ed; border-radius: 9px; background: #fff;
+}
+.project-library-item strong { flex: 1 1 220px; overflow-wrap: anywhere; }
+.project-rich-block { min-width: 0; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.project-block-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; }
+.project-block-kind { margin-right: auto; color: #64748b; font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.project-rich-heading .project-document-text { min-height: 48px; font-size: 1.35rem; font-weight: 700; }
+.project-rich-quote { margin: 0; padding-left: 12px; border-left: 4px solid #d5a928; }
+.project-rich-code { margin: 0; padding: 8px; background: #f1f5f9; border-radius: 6px; }
+.project-rich-code .project-document-text { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.project-rich-list-item { padding-left: 22px; position: relative; }
+.project-rich-list-item::before { content: "•"; position: absolute; left: 8px; top: 10px; }
+.project-editable-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.project-editable-table td { border: 1px solid #cbd5e1; padding: 3px; }
+.project-table-cell { width: 100%; min-width: 0; padding: 8px; border: 0; background: transparent; color: inherit; }
+.project-rich-block .project-document-text { border-color: #e2e8f0; }
+@media (max-width: 600px) {
+  .project-library-item { align-items: stretch; }
+  .project-library-item strong { flex-basis: 100%; }
+  .project-block-toolbar { align-items: flex-start; }
+}
