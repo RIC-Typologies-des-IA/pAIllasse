@@ -103,3 +103,25 @@ Les données des documents personnels ne sont ni déplacées ni converties. Les 
 L'espace Projet peut lister les grants signés avec leur état (actif, expiré, révoqué ou invalide). Seule l'identité propriétaire locale peut consulter cette liste ou révoquer un grant. La révocation est un nouvel événement signé, append-only et idempotent : répéter la commande retrouve la révocation existante au lieu de créer une série d'événements contradictoires.
 
 Les autorisations distantes vérifient la signature du grant et l'ensemble des révocations avant d'accepter un pair. La révocation empêche les reconnexions ; elle ne pousse pas encore une fermeture distante en temps réel à un participant déjà connecté depuis un autre appareil.
+
+
+## Bibliothèque documentaire de projet
+
+Chaque projet possède un catalogue Yjs partagé, stocké dans une ressource collaborative distincte nommée project-catalog. Les entrées du catalogue sont des blocs à identifiants stables qui portent un identifiant de ressource documentaire, un titre et un état. Le contenu de chaque document reste dans sa propre ressource collaborative append-only. Le catalogue et le contenu ne partagent donc ni le même flux d'opérations ni la même révision.
+
+Le premier accès propriétaire initialise le catalogue avec une entrée vers le document historique main-document. Cette initialisation est additive : elle ne réécrit pas le document existant. Les projets déjà créés sont pris en charge sans migration du contenu. Les participants non propriétaires attendent la synchronisation du catalogue ; ils ne fabriquent pas de catalogue local divergent.
+
+La création d'un document ajoute une entrée au catalogue et initialise une ressource dédiée. Les titres sont modifiables depuis le catalogue. L'archivage retire l'entrée de la bibliothèque sans effacer le journal append-only du document : la suppression physique et la purge des historiques ne sont pas proposées.
+
+## Présence et éditeur riche
+
+La salle expose les états de présence issus du maillage WebRTC : pairs autorisés, connexions en cours et canaux connectés. Cette présence est éphémère et n'accorde aucun droit. Les autorisations continuent de venir des grants signés.
+
+L'éditeur de projet rend éditables les blocs paragraphe, titre, citation, code, liste, séparateur et tableau. Les cellules de tableaux sont des Y.Text ; l'ajout et la suppression de lignes/colonnes utilisent des opérations Yjs granulaires. Les opérations de suppression préservent au minimum deux lignes et une colonne afin de garder un tableau valide. Les modifications de texte sont appliquées aux structures partagées, sans remplacement de snapshot complet.
+
+
+### Structure CRDT des tableaux
+
+Les colonnes ont des identifiants stables propres à chaque insertion ; chaque ligne est une map de cellules indexée par ces identifiants. Le snapshot reconstruit les cellules dans l'ordre partagé des colonnes et traite une cellule absente comme vide. Ainsi, l'insertion concurrente d'une ligne et d'une colonne ne produit pas de lignes de largeur différente. Les tests échangent les mises à jour de deux répliques après ces opérations concurrentes.
+
+La suppression vérifie localement qu'il reste au moins deux lignes et une colonne. Cette borne n'est pas un verrou distribué : deux suppressions concurrentes depuis des répliques distinctes peuvent encore franchir ensemble la borne. Une garantie globale stricte nécessitera une politique d'arbitrage sérialisée ou une réparation déterministe ; elle n'est pas revendiquée par cette tranche.
