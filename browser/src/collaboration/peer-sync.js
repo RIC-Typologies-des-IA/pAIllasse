@@ -192,6 +192,7 @@ export function createPeerSyncHub({
         void (async () => {
           const frame = decodeFrame(await messageBytes(event.data), maxMessageBytes);
           if (frame.type === MESSAGE_PRESENCE) {
+            if (!peer.permissions.has("read")) return;
             const presence = normalizePresence(JSON.parse(decoder.decode(frame.payload)));
             if (presence === null) presences.delete(peerId);
             else presences.set(peerId, presence);
@@ -231,7 +232,9 @@ export function createPeerSyncHub({
       return true;
     },
     get peerIds() { return [...peers.keys()]; },
-    get peerPresence() { return [...presences.entries()].map(([peerId, presence]) => ({ peerId, presence })); },
+    get peerPresence() { return [...presences.entries()].map(([peerId, presence]) => ({
+      peerId, presence: { ...presence, start: [...presence.start], end: [...presence.end] }
+    })); },
     publishPresence(value) {
       if (closed) throw new Error("Le hub collaboratif est fermé.");
       if (!localRights.has("read")) throw new Error("La permission read est requise pour publier sa présence.");
