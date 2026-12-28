@@ -54,6 +54,7 @@ async function createSession(network, options = {}) {
   return createNostrSignalingSession({
     relays: [relay],
     projectId: "project-test",
+    scope: options.scope || "",
     inviteSecret: options.inviteSecret || inviteSecret(),
     pool: new FakeNostrPool(network),
     secretKey: options.secretKey || generateSecretKey(),
@@ -164,4 +165,31 @@ test("requires secure relay URLs and a 32-byte invitation secret", async () => {
   await assert.rejects(() => createNostrSignalingSession({
     relays: [relay], projectId: "project", inviteSecret: new Uint8Array(12), pool
   }), /32 octets/);
+});
+
+
+test("isolates signaling topics by purpose without changing the legacy default scope", async () => {
+  const network = new FakeNostrNetwork();
+  const secret = inviteSecret();
+  const received = [];
+  const [documentSession, presentationSession] = await Promise.all([
+    createSession(network, { inviteSecret: secret }),
+    createSession(network, {
+      inviteSecret: secret, scope: "presentation",
+      onMessage: message => received.push(message)
+    })
+  ]);
+  try {
+    assert.equal(documentSession.scope, "");
+    assert.equal(presentationSession.scope, "presentation");
+    const documentTopic = network.subscriptions[0].filter["#d"][0];
+    const presentationTopic = network.subscriptions[1].filter["#d"][0];
+    assert.notEqual(documentTopic, presentationTopic);
+    await documentSession.send("hello", { protocolVersion: 1, capabilities: ["webrtc-datachannel-sync-v1"] });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(received.length, 0, "une session de présentation ne doit pas recevoir le rendez-vous documentaire");
+  } finally {
+    documentSession.close();
+    presentationSession.close();
+  }
 });
