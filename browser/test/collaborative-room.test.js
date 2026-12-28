@@ -181,6 +181,7 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
     rightSignal.peer = leftSignal;
     const leftStates = [];
     const rightStates = [];
+    const rightPresence = [];
     const left = await openCollaborativeBlockDocumentRoom({
       database: leftDb, productId, projectId: "shared-project", resourceId: "guide",
       verifiedLocalAccess, signaling: leftSignal, authorizePeer, identityProofProvider,
@@ -203,6 +204,25 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
         rightStates.some(state => state.state === "datachannel-open"));
       assert.ok(leftStates.some(state => state.state === "authorized"));
       assert.ok(rightStates.some(state => state.state === "authorized"));
+      const selection = left.blocks.createRelativeTextSelection("p-1", 0, 5);
+      left.publishPresence({
+        kind: "text-selection", blockId: "p-1",
+        start: Array.from(selection.start), end: Array.from(selection.end)
+      });
+      await waitFor(() => rightPresence.some(state => state.presence?.kind === "text-selection"));
+      const receivedSelection = rightPresence.find(state => state.presence?.kind === "text-selection").presence;
+      assert.equal(right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedSelection.start), Uint8Array.from(receivedSelection.end)
+      ).quote, "Texte");
+      left.blocks.updateBlockText("p-1", 0, 0, "Avant ");
+      await waitFor(() => right.blocks.snapshot().blocks[0].text.startsWith("Avant "));
+      const rebasedSelection = right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedSelection.start), Uint8Array.from(receivedSelection.end)
+      );
+      assert.equal(rebasedSelection.quote, "Texte");
+      assert.equal(rebasedSelection.start, 6);
+      left.publishPresence(null);
+      await waitFor(() => rightPresence.some(state => state.peerId === leftSignal.publicKey && state.presence === null));
       left.blocks.setTitle("Guide mis à jour en direct");
       await waitFor(() => right.blocks.snapshot().title === "Guide mis à jour en direct");
       left.comments.createComment({
