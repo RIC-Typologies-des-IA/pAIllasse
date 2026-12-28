@@ -487,6 +487,11 @@ export function createProjectPresentationTransport({
     get localParticipantId() { return localParticipantId; },
     get isCoordinator() { return coordinator; },
     get peerIds() { return mesh?.peerIds || []; },
+    get presenterPeerIds() {
+      return [...authorizations.entries()]
+        .filter(([, authorization]) => authorization?.permissions?.includes("present"))
+        .map(([peerId]) => peerId);
+    },
     get connectedPeerIds() { return mesh?.connectedPeerIds || []; },
     async close() {
       if (closed) return;
