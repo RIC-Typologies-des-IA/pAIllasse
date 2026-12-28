@@ -204,6 +204,8 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
         rightStates.some(state => state.state === "datachannel-open"));
       assert.ok(leftStates.some(state => state.state === "authorized"));
       assert.ok(rightStates.some(state => state.state === "authorized"));
+      assert.ok(leftStates.some(state => state.state === "datachannel-open" && state.capabilities?.includes("webrtc-ephemeral-text-presence-v1")));
+      assert.ok(rightStates.some(state => state.state === "datachannel-open" && state.capabilities?.includes("webrtc-ephemeral-text-presence-v1")));
       const selection = left.blocks.createRelativeTextSelection("p-1", 0, 5);
       assert.equal(left.publishPresence({
         kind: "text-selection", blockId: "p-1",
