@@ -21,7 +21,9 @@ function readOnlyBlocks(adapter) {
     snapshot: () => adapter.snapshot(),
     observe: listener => adapter.observe(listener),
     createRelativeTextAnchor: (blockId, start, end) => adapter.createRelativeTextAnchor(blockId, start, end),
-    resolveRelativeTextAnchor: (blockId, start, end) => adapter.resolveRelativeTextAnchor(blockId, start, end)
+    resolveRelativeTextAnchor: (blockId, start, end) => adapter.resolveRelativeTextAnchor(blockId, start, end),
+    createRelativeTextSelection: (blockId, start, end) => adapter.createRelativeTextSelection(blockId, start, end),
+    resolveRelativeTextSelection: (blockId, start, end) => adapter.resolveRelativeTextSelection(blockId, start, end)
   });
 }
 
@@ -93,7 +95,9 @@ export async function openCollaborativeBlockDocumentSession({
       setBlockAttribute: (id, key, value) => blockAdapter.setBlockAttribute(id, key, value),
       updateTableCell: (id, row, cell, value) => blockAdapter.updateTableCell(id, row, cell, value),
       createRelativeTextAnchor: (id, start, end) => blockAdapter.createRelativeTextAnchor(id, start, end),
-      resolveRelativeTextAnchor: (id, start, end) => blockAdapter.resolveRelativeTextAnchor(id, start, end)
+      resolveRelativeTextAnchor: (id, start, end) => blockAdapter.resolveRelativeTextAnchor(id, start, end),
+      createRelativeTextSelection: (id, start, end) => blockAdapter.createRelativeTextSelection(id, start, end),
+      resolveRelativeTextSelection: (id, start, end) => blockAdapter.resolveRelativeTextSelection(id, start, end)
     }) : readOnlyBlocks(blockAdapter);
 
     const comments = writable ? Object.freeze({
