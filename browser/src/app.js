@@ -30,7 +30,7 @@ async function start() {
     document.title = product.identity.title + " · " + (product.identity.subtitle || "Laboratoire IA du RIC");
     const storageState = await initializeProductStorage({
       product,
-      initializeProduct: globalThis.PAILLASSE_PRODUCT_EXTENSION?.initializeStorage || null
+      productExtension: globalThis.PAILLASSE_PRODUCT_EXTENSION || null
     });
     let currentWorkspace = null;
     let currentRoute = "/chat";
