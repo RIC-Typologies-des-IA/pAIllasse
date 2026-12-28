@@ -11,12 +11,13 @@ Une extension produit est du code versionné dans le dépôt du produit, intégr
 Le build produit expose, avant le démarrage de `app.bundle.js`, un objet optionnel :
 
 ```js
-globalThis.PAILLASSE_PRODUCT_EXTENSION = {
+globalThis.PAILLASSE_PRODUCT_EXTENSION = Object.freeze({
+  apiVersion: 1,
   initializeStorage: async ({ product, db }) => ({
     recovery: { status: "not-required", counts: {} },
     preferences: { themeCopied: false, navigationCopied: false }
   })
-};
+});
 ```
 
 Le contrat public actuel est volontairement réduit à `initializeStorage({ product, db })`. L'extension peut appeler les API génériques exportées par pAIllasse ; elle ne reçoit pas de privilège implicite supplémentaire.
