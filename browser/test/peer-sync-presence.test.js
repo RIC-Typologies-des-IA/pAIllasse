@@ -93,12 +93,11 @@ test("keeps document synchronization compatible when the remote peer has no pres
     assert.equal(pair.left.publishPresence({
       kind: "text-selection", blockId: "block-a", start: [1], end: [2]
     }), 0);
-    assert.equal(pair.right.publishPresence({
-      kind: "text-selection", blockId: "block-a", start: [1], end: [2]
-    }), 1);
-    for (let attempt = 0; attempt < 50 && !pair.leftPresence.length; attempt++) {
+    pair.rightDoc.getText("legacy-document").insert(0, "legacy update");
+    for (let attempt = 0; attempt < 50 && pair.leftDoc.getText("legacy-document").toString() !== "legacy update"; attempt++) {
       await new Promise(resolve => setTimeout(resolve, 1));
     }
-    assert.equal(pair.leftPresence[0].presence.blockId, "block-a");
+    assert.equal(pair.leftDoc.getText("legacy-document").toString(), "legacy update");
+    assert.equal(pair.leftPresence.length, 0);
   } finally { pair.close(); }
 });
