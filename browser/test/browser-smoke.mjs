@@ -204,6 +204,49 @@ try {
   await page.getByRole("button", { name: "Créer le projet" }).click();
   await page.getByRole("heading", { name: "Projet navigateur", exact: true }).waitFor();
   await page.getByRole("heading", { name: "Inviter un participant", exact: true }).waitFor();
+
+  const participantPublicKey = await page.evaluate(async () => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => {
+          const identity = request.result.find(item => item.key === "identity:participant:v1");
+          resolve(identity?.value?.publicKey || null);
+        };
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  });
+  if (!participantPublicKey) throw new Error("L'identité participante locale n'a pas été créée.");
+  await page.getByRole("textbox", { name: "Clé publique du participant" }).fill(JSON.stringify(participantPublicKey));
+  await page.getByRole("button", { name: "Générer le paquet d'invitation" }).click();
+  await page.waitForFunction(() => {
+    const output = document.querySelector('textarea[aria-label="Paquet d\'invitation"]');
+    const status = document.querySelector(".project-status");
+    return Boolean(output?.value) || status?.dataset.kind === "error";
+  });
+  const invitationPackageText = await page.getByRole("textbox", { name: "Paquet d'invitation", exact: true }).inputValue();
+  if (!invitationPackageText) {
+    throw new Error("La création du paquet d'invitation a échoué : " + await page.locator(".project-status").textContent());
+  }
+  const invitationPackage = JSON.parse(invitationPackageText);
+  if (!invitationPackage.invitationUrl.includes("#paillasse-invite=") ||
+      invitationPackage.accessGrant.roleId !== "editor" ||
+      !invitationPackage.accessGrant.signature) {
+    throw new Error("Le paquet d'invitation signé n'a pas été généré correctement.");
+  }
+  await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
+  await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
+  await page.getByText("Éditeur · active", { exact: true }).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Révoquer l'accès" }).click();
+  await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
+
   const projectStorage = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
