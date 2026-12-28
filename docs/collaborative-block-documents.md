@@ -34,11 +34,11 @@ La révision du snapshot est la somme des compteurs de transactions par client Y
 - Les modifications textuelles sont fusionnées au niveau caractère par `Y.Text`. Les conflits sur le même segment suivent les règles de résolution Yjs.
 - Les attributs de même clé sont des valeurs `Y.Map` ; deux écritures concurrentes sur la même clé suivent la résolution Yjs de la map.
 - Les cellules de tableaux sont des `Y.Text`, mais l'insertion/suppression concurrente de lignes ou de colonnes n'a pas encore d'API dédiée.
-- Les fils de commentaires de PR #34 ne sont pas encore stockés dans Yjs. Leur migration nécessitera des positions relatives Yjs, et pas la simple persistance de décalages UTF-16.
+- Un adaptateur de commentaires Yjs séparé stocke les fils et réponses dans une map partagée. Les ancres utilisent des positions relatives Yjs encodées, et non des décalages UTF-16 figés. Les commentaires suivent les insertions avant ou aux limites de la sélection ; un bloc supprimé laisse le fil visible avec une ancre orpheline.
 - L'adaptateur ne crée pas de connexion réseau, n'autorise aucun pair et ne persiste aucune mise à jour lui-même. Il doit être utilisé avec les frontières de collaboration pAIllasse existantes : grants signés, politique d'accès et transport partagé.
 
 ## Validation
 
-Les tests créent deux `Y.Doc` indépendants, échangent leurs mises à jour et vérifient la convergence des insertions de blocs, des modifications textuelles concurrentes, des attributs, des cellules de tableau, des déplacements et des suppressions.
+Les tests créent deux `Y.Doc` indépendants, échangent leurs mises à jour et vérifient la convergence des insertions de blocs, des modifications textuelles concurrentes, des attributs, des cellules de tableau, des déplacements et des suppressions. Les tests de commentaires vérifient également le suivi des ancres relatives, la convergence des réponses, la résolution et la conservation des fils orphelins.
 
 Cette tranche est un socle testable ; elle n'active pas encore la coédition dans l'interface utilisateur.
