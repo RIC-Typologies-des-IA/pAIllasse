@@ -203,28 +203,3 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
 
 .presentation-participant-select { max-width: 120px; min-width: 90px; padding: .42rem .5rem; border: 1px solid #d7e0eb; border-radius: 7px; color: #172b4d; background: #fff; font-size: .78rem; }
 .presentation-roster { max-width: 360px; color: #dce5f2; font-size: .7rem; text-align: right; overflow-wrap: anywhere; }
-
-.product-principles {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-  gap: 0.75rem;
-  margin: 1.5rem 0 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-}
-.product-principles li {
-  padding: 0.9rem;
-  border: 1px solid #dfe5ec;
-  border-radius: 0.75rem;
-  background: #fff;
-}
-.product-principles strong {
-  display: block;
-  margin-bottom: 0.35rem;
-  color: #172b4d;
-}
-.product-principles p {
-  margin: 0;
-  font-size: 0.9rem;
-}
