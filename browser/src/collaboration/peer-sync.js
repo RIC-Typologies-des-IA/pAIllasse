@@ -3,6 +3,10 @@ import * as Y from "yjs";
 const PROTOCOL_VERSION = 1;
 const MESSAGE_STATE_VECTOR = 1;
 const MESSAGE_UPDATE = 2;
+const MESSAGE_PRESENCE = 3;
+const MAX_PRESENCE_BYTES = 4096;
+const encoder = new TextEncoder();
+const decoder = new TextDecoder();
 const DEFAULT_MAX_MESSAGE_BYTES = 8 * 1024 * 1024;
 const ACCESS_PERMISSIONS = new Set(["read", "write"]);
 
@@ -45,7 +49,7 @@ function decodeFrame(value, maxMessageBytes) {
     throw new Error("Trame collaborative de taille invalide.");
   }
   if (bytes[0] !== PROTOCOL_VERSION) throw new Error("Version du protocole collaboratif non prise en charge.");
-  if (bytes[1] !== MESSAGE_STATE_VECTOR && bytes[1] !== MESSAGE_UPDATE) {
+  if (bytes[1] !== MESSAGE_STATE_VECTOR && bytes[1] !== MESSAGE_UPDATE && bytes[1] !== MESSAGE_PRESENCE) {
     throw new Error("Type de message collaboratif inconnu.");
   }
   return { type: bytes[1], payload: bytes.subarray(2) };
@@ -60,7 +64,8 @@ export function createPeerSyncHub({
   localPermissions,
   authorizePeer,
   maxMessageBytes = DEFAULT_MAX_MESSAGE_BYTES,
-  onError = () => {}
+  onError = () => {},
+  onPresence = () => {}
 } = {}) {
   if (!doc || typeof doc.on !== "function" || typeof doc.off !== "function" ||
       typeof doc.getText !== "function") {
@@ -74,10 +79,36 @@ export function createPeerSyncHub({
       maxMessageBytes > DEFAULT_MAX_MESSAGE_BYTES) {
     throw new TypeError("Limite de message collaborative invalide.");
   }
-  if (typeof onError !== "function") throw new TypeError("onError doit être une fonction.");
+  if (typeof onError !== "function" || typeof onPresence !== "function") {
+    throw new TypeError("onError et onPresence doivent être des fonctions.");
+  }
 
   const peers = new Map();
+  const presences = new Map();
   let closed = false;
+
+  function normalizePresence(value) {
+    if (value === null) return null;
+    if (!value || typeof value !== "object" || Array.isArray(value) ||
+        value.kind !== "text-selection" || typeof value.blockId !== "string" ||
+        !value.blockId.trim() || value.blockId.length > 256 ||
+        !Array.isArray(value.start) || !Array.isArray(value.end) ||
+        value.start.length > 64 || value.end.length > 64 ||
+        [...value.start, ...value.end].some(byte => !Number.isInteger(byte) || byte < 0 || byte > 255)) {
+      throw new TypeError("Présence collaborative invalide.");
+    }
+    const normalized = {
+      kind: "text-selection", blockId: value.blockId,
+      start: [...value.start], end: [...value.end]
+    };
+    if (typeof value.displayName === "string" && value.displayName.trim()) {
+      normalized.displayName = value.displayName.trim().slice(0, 80);
+    }
+    if (encoder.encode(JSON.stringify(normalized)).byteLength > MAX_PRESENCE_BYTES) {
+      throw new RangeError("Message de présence trop volumineux.");
+    }
+    return normalized;
+  }
   const hub = {
     async attachDataChannel(peerId, channel, context = {}) {
       if (closed) throw new Error("Le hub collaboratif est fermé.");
@@ -140,6 +171,9 @@ export function createPeerSyncHub({
         channel.removeEventListener("close", onClose);
         channel.removeEventListener("error", onChannelError);
         peers.delete(peerId);
+        if (presences.delete(peerId)) {
+          try { onPresence({ peerId, presence: null }); } catch {}
+        }
         if (close && channel.readyState !== "closed") {
           try { channel.close(); } catch {}
         }
@@ -150,6 +184,13 @@ export function createPeerSyncHub({
       const onMessage = event => {
         void (async () => {
           const frame = decodeFrame(await messageBytes(event.data), maxMessageBytes);
+          if (frame.type === MESSAGE_PRESENCE) {
+            const presence = normalizePresence(JSON.parse(decoder.decode(frame.payload)));
+            if (presence === null) presences.delete(peerId);
+            else presences.set(peerId, presence);
+            try { onPresence({ peerId, presence }); } catch {}
+            return;
+          }
           if (frame.type === MESSAGE_STATE_VECTOR) {
             if (!localRights.has("write") || !peer.permissions.has("read")) return;
             const missing = Y.encodeStateAsUpdate(doc, frame.payload);
@@ -183,10 +224,28 @@ export function createPeerSyncHub({
       return true;
     },
     get peerIds() { return [...peers.keys()]; },
+    get peerPresence() { return [...presences.entries()].map(([peerId, presence]) => ({ peerId, presence })); },
+    publishPresence(value) {
+      if (closed) throw new Error("Le hub collaboratif est fermé.");
+      if (!localRights.has("read")) throw new Error("La permission read est requise pour publier sa présence.");
+      const presence = normalizePresence(value);
+      const payload = encoder.encode(JSON.stringify(presence));
+      let delivered = 0;
+      for (const peer of peers.values()) {
+        if (!peer.permissions.has("read") || peer.channel.readyState !== "open") continue;
+        if (peer.channel.bufferedAmount > 64 * 1024) continue;
+        try {
+          peer.channel.send(encodeFrame(MESSAGE_PRESENCE, payload, maxMessageBytes));
+          delivered++;
+        } catch (error) { try { onError(error, peer.peerId); } catch {} }
+      }
+      return delivered;
+    },
     close() {
       if (closed) return;
       closed = true;
       doc.off("update", onDocumentUpdate);
+      presences.clear();
       for (const peer of [...peers.values()]) peer.detach({ close: true });
     }
   };
