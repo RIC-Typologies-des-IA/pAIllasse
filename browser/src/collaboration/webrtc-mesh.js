@@ -61,7 +61,8 @@ export function createWebRtcMesh({
   onError = () => {},
   RTCPeerConnectionImpl = globalThis.RTCPeerConnection,
   helloIntervalMs = 5000,
-  connectionTimeoutMs = 30000
+  connectionTimeoutMs = 30000,
+  dataChannels = [{ label: "paillasse-sync-v1", ordered: true }]
 } = {}) {
   if (!signaling || typeof signaling.send !== "function" ||
       typeof signaling.subscribe !== "function" ||
@@ -85,6 +86,13 @@ export function createWebRtcMesh({
   if (typeof onDataChannel !== "function" || typeof onPeerState !== "function" ||
       typeof onError !== "function") {
     throw new TypeError("Les callbacks WebRTC doivent être des fonctions.");
+  }
+  if (!Array.isArray(dataChannels) || dataChannels.length === 0 || dataChannels.length > 8 ||
+      dataChannels.some(channel => !channel || typeof channel.label !== "string" ||
+        !/^[a-z0-9][a-z0-9._-]{0,63}$/.test(channel.label) ||
+        (channel.ordered !== undefined && typeof channel.ordered !== "boolean")) ||
+      new Set(dataChannels.map(channel => channel.label)).size !== dataChannels.length) {
+    throw new TypeError("La configuration des canaux WebRTC est invalide.");
   }
   if (typeof RTCPeerConnectionImpl !== "function") {
     throw new Error("RTCPeerConnection n'est pas disponible dans cet environnement.");
@@ -185,8 +193,7 @@ export function createWebRtcMesh({
         connectionId: null,
         role: null,
         pc: null,
-        dataChannel: null,
-        cleanup: null,
+        dataChannels: new Map(),
         offerPromise: null,
         answerPromise: null,
         remoteDescriptionSet: false,
@@ -213,10 +220,15 @@ export function createWebRtcMesh({
         typeof channel.close !== "function") {
       throw new TypeError("RTCDataChannel invalide.");
     }
-    if (peer.dataChannel && peer.dataChannel !== channel) {
-      throw new Error("Un canal de données est déjà associé à ce pair.");
+    const label = typeof channel.label === "string" ? channel.label : "";
+    if (!dataChannels.some(item => item.label === label)) {
+      throw new Error("Canal de données non déclaré : " + label + ".");
     }
-    peer.dataChannel = channel;
+    if (peer.dataChannels.has(label)) {
+      if (peer.dataChannels.get(label).channel === channel) return;
+      throw new Error("Un canal " + label + " est déjà associé à ce pair.");
+    }
+    peer.dataChannels.set(label, { channel, cleanup: null });
     try {
       const cleanup = await onDataChannel({
         peerId: peer.peerId,
@@ -231,7 +243,7 @@ export function createWebRtcMesh({
         channel.close();
         return;
       }
-      if (typeof cleanup === "function") peer.cleanup = cleanup;
+      if (typeof cleanup === "function") peer.dataChannels.get(label).cleanup = cleanup;
       channel.addEventListener("open", () => notify(peer.peerId, "datachannel-open", {
         connectionId: peer.connectionId
       }));
@@ -242,6 +254,7 @@ export function createWebRtcMesh({
         notify(peer.peerId, "datachannel-open", { connectionId: peer.connectionId });
       }
     } catch (error) {
+      peer.dataChannels.delete(label);
       try { channel.close(); } catch {}
       throw error;
     }
@@ -296,12 +309,14 @@ export function createWebRtcMesh({
 
     if (role === "answerer") {
       pc.addEventListener("datachannel", event => {
-        notify(peer.peerId, "datachannel-received", { connectionId: peer.connectionId });
+        notify(peer.peerId, "datachannel-received", {
+          connectionId: peer.connectionId, label: event.channel?.label || null
+        });
         void attachDataChannel(peer, event.channel).catch(error => {
           report(error, peer.peerId);
           void closePeer(peer.peerId, "datachannel-attach-failed");
         });
-      }, { once: true });
+      });
     }
 
     peer.connectionTimer = setTimeout(() => {
@@ -321,8 +336,11 @@ export function createWebRtcMesh({
     for (const key of pendingCandidates.keys()) {
       if (key.startsWith(peerId + ":")) pendingCandidates.delete(key);
     }
-    try { peer.cleanup?.(); } catch (error) { report(error, peerId); }
-    try { peer.dataChannel?.close(); } catch {}
+    for (const { channel, cleanup } of peer.dataChannels.values()) {
+      try { cleanup?.(); } catch (error) { report(error, peerId); }
+      try { channel.close(); } catch {}
+    }
+    peer.dataChannels.clear();
     try { peer.pc?.close(); } catch {}
     notify(peerId, "closed", { reason, connectionId: peer.connectionId });
     return true;
@@ -343,8 +361,10 @@ export function createWebRtcMesh({
     peer.offerPromise = (async () => {
       peer.connectionId = randomId();
       const pc = createPeerConnection(peer, "offerer");
-      const channel = pc.createDataChannel("paillasse-sync-v1", { ordered: true });
-      await attachDataChannel(peer, channel);
+      for (const specification of dataChannels) {
+        const channel = pc.createDataChannel(specification.label, { ordered: specification.ordered !== false });
+        await attachDataChannel(peer, channel);
+      }
       const offer = await pc.createOffer();
       await pc.setLocalDescription(offer);
       const accessPayload = await refreshLocalAccessPayload();
