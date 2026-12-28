@@ -446,7 +446,7 @@ export async function openLocalProjectPresentationRoom(database, productId, proj
     authorizePeer,
     identityProofProvider,
     accessGrant,
-    localPermissions,
+    localPermissions: permissions,
     iceServers,
     onPeerState,
     onError,
