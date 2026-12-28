@@ -204,7 +204,10 @@ export function validateProductConfiguration(input) {
   }
 
   for (const key of ["workflow", "collaboration"]) {
-    if (input[key] !== undefined) requireObject(input[key], key);
+    if (input[key] !== undefined) {
+      requireObject(input[key], key);
+      rejectUnknownKeys(input[key], [], key);
+    }
   }
 
   return deepFreeze(structuredClone(input));
