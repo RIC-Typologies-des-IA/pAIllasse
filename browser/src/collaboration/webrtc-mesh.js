@@ -235,13 +235,14 @@ export function createWebRtcMesh({
       }
       if (typeof cleanup === "function") peer.cleanup = cleanup;
       channel.addEventListener("open", () => notify(peer.peerId, "datachannel-open", {
-        connectionId: peer.connectionId
+        connectionId: peer.connectionId,
+        capabilities: [...peer.capabilities]
       }));
       channel.addEventListener("close", () => notify(peer.peerId, "datachannel-closed", {
         connectionId: peer.connectionId
       }));
       if (channel.readyState === "open") {
-        notify(peer.peerId, "datachannel-open", { connectionId: peer.connectionId });
+        notify(peer.peerId, "datachannel-open", { connectionId: peer.connectionId, capabilities: [...peer.capabilities] });
       }
     } catch (error) {
       try { channel.close(); } catch {}
