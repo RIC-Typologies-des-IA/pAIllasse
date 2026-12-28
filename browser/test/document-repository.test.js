@@ -5,8 +5,11 @@ import { openPaillasseDatabase, getDocument, putDocument, deleteProject } from "
 import { createBlock, applyBlockTransaction } from "../src/documents/block-model.js";
 import {
   createPersonalBlockDocument, listPersonalBlockDocuments, loadPersonalBlockDocument,
-  savePersonalBlockDocument, deletePersonalBlockDocument
+  savePersonalBlockDocument, deletePersonalBlockDocument,
+  addPersonalDocumentAnnotation, replyToPersonalDocumentAnnotation,
+  setPersonalDocumentAnnotationResolved
 } from "../src/documents/repository.js";
+import { createAnnotationThread } from "../src/documents/annotations.js";
 
 async function withDatabase(run) {
   const name = "block-doc-" + crypto.randomUUID();
@@ -106,5 +109,52 @@ test("project deletion removes project documents but preserves personal document
     await deleteProject(database, productId, "project-a");
     assert.equal(await getDocument(database, productId, "project-doc"), undefined);
     assert.ok(await loadPersonalBlockDocument(database, productId, "owner-a", personal.document.id));
+  });
+});
+
+
+test("personal document comments persist atomically with an independent revision", async () => {
+  await withDatabase(async (database, productId) => {
+    const created = await createPersonalBlockDocument(database, productId, "owner-a", {
+      title: "Commentaires",
+      blocks: [createBlock("paragraph", { id: "p-1", text: "Texte à commenter." })]
+    });
+    const loaded = await loadPersonalBlockDocument(database, productId, "owner-a", created.document.id);
+    const thread = createAnnotationThread(loaded.document, {
+      blockId: "p-1", start: 0, end: 5, body: "Préciser.", authorId: "owner-a", id: "thread-1"
+    });
+    const added = await addPersonalDocumentAnnotation(database, productId, "owner-a", created.document.id, thread, {
+      expectedDocumentRevision: loaded.revision, expectedAnnotationRevision: loaded.annotationRevision
+    });
+    assert.equal(added.annotationRevision, 1);
+    assert.equal((await loadPersonalBlockDocument(database, productId, "owner-a", created.document.id)).annotations.length, 1);
+    const replied = await replyToPersonalDocumentAnnotation(database, productId, "owner-a", created.document.id, "thread-1", {
+      body: "Je précise.", authorId: "owner-b", id: "reply-1"
+    }, { expectedDocumentRevision: 0, expectedAnnotationRevision: 1 });
+    assert.equal(replied.annotations[0].replies.length, 1);
+    const resolved = await setPersonalDocumentAnnotationResolved(database, productId, "owner-a", created.document.id, "thread-1", true, {
+      expectedDocumentRevision: 0, expectedAnnotationRevision: 2
+    });
+    assert.equal(resolved.annotations[0].status, "resolved");
+    assert.equal((await loadPersonalBlockDocument(database, productId, "owner-a", created.document.id)).revision, 0);
+    await assert.rejects(addPersonalDocumentAnnotation(database, productId, "owner-a", created.document.id, {
+      ...thread, id: "thread-2"
+    }, { expectedDocumentRevision: 0, expectedAnnotationRevision: 0 }), /autre onglet/);
+  });
+});
+
+test("legacy personal documents without annotation metadata remain readable and untouched", async () => {
+  await withDatabase(async (database, productId) => {
+    const created = await createPersonalBlockDocument(database, productId, "owner-a", { title: "Ancien document" });
+    const record = await getDocument(database, productId, created.document.id);
+    delete record.annotations;
+    delete record.annotationRevision;
+    await putDocument(database, productId, record);
+    const loaded = await loadPersonalBlockDocument(database, productId, "owner-a", created.document.id);
+    assert.deepEqual(loaded.annotations, []);
+    assert.equal(loaded.annotationRevision, 0);
+    const stored = await getDocument(database, productId, created.document.id);
+    assert.equal(Object.hasOwn(stored, "annotations"), false);
+    assert.equal(Object.hasOwn(stored, "annotationRevision"), false);
   });
 });
