@@ -125,6 +125,7 @@ test("shared collections organize catalog entries and converge between replicas"
   ]);
   assert.equal(listProjectCatalogEntries(right.snapshot()).find(item => item.resourceId === "doc-research").collectionId, "research");
 
+  assert.throws(() => moveProjectCatalogEntry(right, entry.id, "missing"), /collection cible/);
   moveProjectCatalogEntry(right, entry.id, null);
   Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
   assert.equal(listProjectCatalogEntries(left.snapshot()).find(item => item.resourceId === "doc-research").collectionId, null);
