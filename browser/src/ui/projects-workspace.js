@@ -343,9 +343,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (resume) resume.hidden = !snapshot || presentation?.isCoordinator ||
       presentationFollower?.following || !hasFollowedPresentation;
     if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation?.localParticipantId);
-    if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion || !presentation;
     const acceptPromotion = panel.querySelector('[data-action="accept-promotion"]');
-    if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion;
+    if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion || !presentation;
   }
 
   function renderRoom() {
