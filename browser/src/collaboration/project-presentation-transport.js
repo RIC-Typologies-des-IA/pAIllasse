@@ -103,6 +103,7 @@ export function createProjectPresentationTransport({
   let coordinator = false;
   let lastEpoch = -1;
   let lastSequence = -1;
+  const endedSessions = new Set();
 
   function report(error, peerId = null) {
     try { onError(error, peerId); } catch {}
@@ -157,7 +158,10 @@ export function createProjectPresentationTransport({
 
   function acceptSnapshot(peerId, snapshot) {
     if (coordinator || !snapshot || !isAuthorizedPresenter(peerId) ||
-        snapshot.projectId !== projectId || snapshot.coordinatorId !== peerId || snapshot.status !== "active" ||
+        snapshot.projectId !== projectId || snapshot.coordinatorId !== peerId ||
+        endedSessions.has(snapshot.sessionId) ||
+        (remoteSnapshot && (remoteSnapshot.sessionId !== snapshot.sessionId ||
+          remoteSnapshot.coordinatorId !== snapshot.coordinatorId)) || snapshot.status !== "active" ||
         !Number.isSafeInteger(snapshot.epoch) || !Number.isSafeInteger(snapshot.sequence) ||
         snapshot.epoch < lastEpoch ||
         (snapshot.epoch === lastEpoch && snapshot.sequence < lastSequence) ||
@@ -247,6 +251,7 @@ export function createProjectPresentationTransport({
       } else if (message.type === "ended" &&
           peerId === remoteSnapshot?.coordinatorId &&
           message.epoch === remoteSnapshot?.epoch) {
+        endedSessions.add(remoteSnapshot.sessionId);
         remoteSnapshot = null;
         lastEpoch = -1;
         lastSequence = -1;
@@ -336,6 +341,7 @@ export function createProjectPresentationTransport({
       remoteSnapshot = null;
       lastEpoch = -1;
       lastSequence = -1;
+      endedSessions.clear();
       const sessionId = randomId();
       session = createPresentationSession({
         sessionId,
