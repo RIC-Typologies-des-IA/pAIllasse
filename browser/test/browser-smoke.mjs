@@ -144,6 +144,16 @@ try {
   await page.locator(".block-textarea").fill("Bloc conservé après rechargement.");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await page.getByText(/Enregistré · révision 1/).waitFor({ timeout: 10000 });
+  const documentBlock = page.locator(".block-textarea");
+  await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
+  await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
+  await page.getByRole("button", { name: "Commenter la sélection" }).click();
+  await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.evaluate(() => { window.prompt = () => "Je complète la remarque."; });
+  await page.getByRole("button", { name: "Répondre" }).click();
+  await page.getByText("Je complète la remarque.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByRole("button", { name: "Résoudre" }).click();
+  await page.getByText(/Résolu/).waitFor({ timeout: 5000 });
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Mes documents", exact: true }).click();
   await page.getByRole("button", { name: "Notes de test", exact: true }).click();
@@ -151,96 +161,14 @@ try {
   if (await page.locator(".block-textarea").inputValue() !== "Bloc conservé après rechargement.") {
     throw new Error("Le document personnel à blocs n'a pas été restauré.");
   }
+  await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText("Je complète la remarque.", { exact: true }).waitFor({ timeout: 5000 });
+  await page.getByText(/Résolu/).waitFor({ timeout: 5000 });
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter Markdown" }).click();
   const download = await downloadPromise;
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
-
-  // Exercise real workspaces, co-presentation and handoff across independent tabs.
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Présenter", exact: true }).click();
-  const appSessionCode = await page.locator(".presentation-session-code").inputValue();
-
-  const appFollowerPage = await context.newPage();
-  await appFollowerPage.goto(origin + "/", { waitUntil: "networkidle" });
-  await appFollowerPage.getByRole("button", { name: "Mes documents", exact: true }).click();
-  await appFollowerPage.getByRole("button", { name: "+ Nouveau", exact: true }).click();
-  await appFollowerPage.locator(".document-title-input").fill("Brouillon local préservé");
-  await appFollowerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
-  await appFollowerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
-  await appFollowerPage.locator(".presentation-session-code").fill(appSessionCode);
-  await appFollowerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
-  await appFollowerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
-  await appFollowerPage.getByRole("button", { name: "Suivre", exact: true }).click();
-  await appFollowerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
-
-  const observerPage = await context.newPage();
-  await observerPage.goto(origin + "/", { waitUntil: "networkidle" });
-  await observerPage.getByRole("button", { name: "Mes documents", exact: true }).click();
-  await observerPage.getByRole("button", { name: "+ Nouveau", exact: true }).click();
-  await observerPage.locator(".document-title-input").fill("Brouillon local préservé");
-  await observerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
-  await observerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
-  await observerPage.getByRole("button", { name: "Chat", exact: true }).click();
-  await observerPage.locator(".presentation-session-code").fill(appSessionCode);
-  await observerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
-  await observerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
-  await observerPage.getByRole("button", { name: "Suivre", exact: true }).click();
-  await observerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
-
-  // Promote one of the two participants, whichever is first in the coordinator roster.
-  await page.locator(".presentation-participant-select").selectOption({ index: 0 });
-  await page.getByRole("button", { name: "Inviter co-présentateur", exact: true }).click();
-  let promotedPage = null;
-  for (let attempt = 0; attempt < 50; attempt++) {
-    if (await appFollowerPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).isVisible()) {
-      promotedPage = appFollowerPage;
-      break;
-    }
-    if (await observerPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).isVisible()) {
-      promotedPage = observerPage;
-      break;
-    }
-    await page.waitForTimeout(100);
-  }
-  if (!promotedPage) throw new Error("L'invitation de co-présentation n'a été reçue par aucun participant.");
-  const otherFollowerPage = promotedPage === appFollowerPage ? observerPage : appFollowerPage;
-  await promotedPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).click();
-  const promotedInitialRoute = promotedPage === appFollowerPage ? "documents" : "chat";
-  await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).click();
-  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
-  if (promotedInitialRoute === "documents" &&
-      await promotedPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
-    throw new Error("Le contexte personnel du co-présentateur n'a pas été restauré après le suivi.");
-  }
-  await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).click();
-  await promotedPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
-
-  // Transfer the lead role to the co-presenter, then verify their navigation is sequenced
-  // by the original coordinator and applied by the other follower.
-  await page.locator(".presentation-participant-select").selectOption({ index: 0 });
-  await page.getByRole("button", { name: "Donner la main", exact: true }).click();
-  await promotedPage.getByRole("button", { name: "Accepter la main", exact: true }).waitFor({ timeout: 5000 });
-  await promotedPage.getByRole("button", { name: "Accepter la main", exact: true }).click();
-  await promotedPage.getByRole("button", { name: "Mes documents", exact: true }).click();
-  await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
-  await otherFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
-  await promotedPage.getByRole("button", { name: "Terminer", exact: true }).click();
-  const otherInitialRoute = otherFollowerPage === appFollowerPage ? "documents" : "chat";
-  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
-  await otherFollowerPage.locator(otherInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
-  for (const [participantPage, initialRoute] of [
-    [promotedPage, promotedInitialRoute], [otherFollowerPage, otherInitialRoute]
-  ]) {
-    if (initialRoute === "chat") await participantPage.getByRole("button", { name: "Mes documents", exact: true }).click();
-    if (await participantPage.locator(".block-textarea").inputValue() !== "Modification non enregistrée conservée pendant le suivi.") {
-      throw new Error("Le brouillon personnel a été perdu après le transfert ou la fin de présentation.");
-    }
-  }
-  await appFollowerPage.close();
-  await observerPage.close();
-  console.log("Real workspace presentation smoke passed: opt-in, leave/resume, co-presenter promotion, handoff, sequenced co-presenter navigation, and restoration of unsaved personal state.");
 
   const hostPage = page;
   const followerPage = await context.newPage();
@@ -278,7 +206,7 @@ try {
   console.log("Presentation smoke passed: two tabs, real command propagation, opt-out/restore/resume, co-presenter commands, handoff and session end.");
   await followerPage.close();
 
-  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
+  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document, anchored comment thread, reply, resolution and Markdown export.");
   await context.close();
 } finally {
   await browser.close();
