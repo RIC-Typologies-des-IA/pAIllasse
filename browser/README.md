@@ -74,3 +74,5 @@ Le build génère `app.bundle.js`, `collaboration.bundle.js`, `presentation-demo
 Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur localhost/loopback pour les services locaux.
 
 Une session collaborative persistante compose les adaptateurs Yjs, le journal IndexedDB append-only et le hub de synchronisation ; elle vérifie l'accès local et l'autorisation de chaque pair avant l'attachement d'un canal.
+
+Une salle collaborative relie cette session au maillage WebRTC existant ; les canaux ne sont attachés qu'après autorisation du pair, et la fermeture arrête également la signalisation chiffrée.

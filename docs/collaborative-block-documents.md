@@ -55,3 +55,16 @@ Cette tranche est un socle testable ; elle n'active pas encore la coédition dan
 - En cas d'échec transitoire de persistance, une nouvelle tentative de fermeture est possible sans rouvrir les mutations.
 
 La vérification cryptographique des grants, de l'identité, du sujet, des permissions et des révocations appartient à l'adaptateur d'accès du projet. La session générique ne reçoit que le résultat vérifié.
+
+
+## Salle documentaire WebRTC
+
+`openCollaborativeBlockDocumentRoom()` relie la session persistante au maillage WebRTC existant.
+
+- Le rendez-vous Nostr chiffré est fourni par l'appelant à partir d'une invitation validée.
+- Chaque pair distant est autorisé par la politique du projet avant que son RTCDataChannel soit attaché au hub Yjs.
+- La salle expose l'état des pairs et les transitions de connexion ; la présence est informative et ne confère aucun droit.
+- La fermeture coupe le maillage, ferme la session de signalisation, vide le journal local puis ferme la session documentaire.
+- La fermeture est idempotente et les opérations sur une salle fermée sont refusées.
+
+L'appelant reste responsable de valider l'invitation, de construire la session Nostr et de fournir les paramètres ICE, les preuves d'identité et les grants. Aucun écran de projet n'est activé par cette couche.
