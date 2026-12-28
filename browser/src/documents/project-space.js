@@ -17,8 +17,9 @@ import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
 import { createBlock, createBlockDocument } from "./block-model.js";
 
 export const DEFAULT_PROJECT_ROLES = Object.freeze([
-  Object.freeze({ id: "owner", label: "Propriétaire", permissions: Object.freeze(["read", "write", "invite", "manage_members"]) }),
+  Object.freeze({ id: "owner", label: "Propriétaire", permissions: Object.freeze(["read", "write", "invite", "manage_members", "present"]) }),
   Object.freeze({ id: "editor", label: "Éditeur", permissions: Object.freeze(["read", "write", "comment"]) }),
+  Object.freeze({ id: "presenter", label: "Présentateur", permissions: Object.freeze(["read", "present"]) }),
   Object.freeze({ id: "viewer", label: "Lecteur", permissions: Object.freeze(["read"]) })
 ]);
 
