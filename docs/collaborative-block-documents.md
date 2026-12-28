@@ -42,3 +42,18 @@ La révision du snapshot est la somme des compteurs de transactions par client Y
 Les tests créent deux `Y.Doc` indépendants, échangent leurs mises à jour et vérifient la convergence des insertions de blocs, des modifications textuelles concurrentes, des attributs, des cellules de tableau, des déplacements et des suppressions. Les tests de commentaires vérifient également le suivi des ancres relatives, la convergence des réponses, la résolution et la conservation des fils orphelins.
 
 Cette tranche est un socle testable ; elle n'active pas encore la coédition dans l'interface utilisateur.
+
+
+## Salle documentaire WebRTC
+
+`openCollaborativeBlockDocumentRoom()` relie la session précédente au maillage WebRTC existant :
+
+- la session Nostr chiffrée est fournie par l'appelant à partir d'une invitation validée ;
+- chaque pair distant est autorisé par la politique fournie au maillage, avec sa preuve d'identité de session et son grant signé ;
+- seul le callback `onDataChannel` du maillage, après autorisation, peut attacher le canal au hub Yjs ;
+- le résultat d'autorisation vérifié est transmis à la frontière interne du hub, sans exposer de méthode publique d'attachement de canal ;
+- la fermeture du maillage détache les pairs, puis vide le journal local et ferme la session documentaire.
+
+Le test de salle utilise deux bases IndexedDB, deux sessions de signalisation simulées et des canaux de données simulés. Il vérifie la découverte/négociation, la synchronisation du document initial, la propagation d'un changement de titre et d'un commentaire, puis la fermeture d'un pair et de la salle.
+
+Le parcours d'invitation reste sous la responsabilité de l'appelant : il doit parser/valider le lien, créer la session Nostr et fournir les paramètres ICE, les preuves et les grants. Aucun écran de projet n'est encore activé.
