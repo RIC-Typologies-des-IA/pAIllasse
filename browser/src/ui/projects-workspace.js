@@ -278,6 +278,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (room) await leaveRoom();
     activeProject = project;
     activeInvitation = invite;
+    detail.hidden = false;
     const connecting = el("section", "project-room");
     connecting.append(el("h2", "", project.title), el("p", "", "Connexion à la salle documentaire sécurisée…"));
     detail.replaceChildren(connecting);
