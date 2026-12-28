@@ -69,10 +69,13 @@ class FakePeerConnection {
     for (const listener of [...(this.listeners.get(type) || [])]) listener(event);
   }
   createDataChannel(label, options) {
-    this.localChannel = new FakeDataChannel();
-    this.localChannel.label = label;
-    this.localChannel.options = options;
-    return this.localChannel;
+    const channel = new FakeDataChannel();
+    channel.label = label;
+    channel.options = options;
+    this.localChannels ||= [];
+    this.localChannels.push(channel);
+    this.localChannel = channel;
+    return channel;
   }
   async createOffer() { return { type: "offer", sdp: "fake-offer" }; }
   async createAnswer() { return { type: "answer", sdp: "fake-answer" }; }
@@ -86,8 +89,13 @@ class FakePeerConnection {
   async setRemoteDescription(description) {
     this.remoteDescription = description;
     if (description.type === "offer" && FakePeerConnection.emitDataChannel) {
-      const channel = new FakeDataChannel();
-      queueMicrotask(() => this.dispatch("datachannel", { channel }));
+      const offerer = FakePeerConnection.instances.find(pc => pc.localDescription?.type === "offer");
+      const labels = offerer?.localChannels?.map(channel => channel.label) || ["paillasse-sync-v1"];
+      for (const label of labels) {
+        const channel = new FakeDataChannel();
+        channel.label = label;
+        queueMicrotask(() => this.dispatch("datachannel", { channel }));
+      }
     } else if (description.type === "answer") {
       this.connectionState = "connected";
       queueMicrotask(() => this.dispatch("connectionstatechange", {}));
@@ -266,4 +274,34 @@ test("rejects missing access policy and invalid ICE configuration", () => {
     iceServers: [{ urls: "https://not-an-ice-server" }],
     RTCPeerConnectionImpl: FakePeerConnection
   }), /URL ICE/);
+});
+
+
+test("negotiates isolated sync and presentation DataChannels for each authorized peer", async () => {
+  FakePeerConnection.instances = [];
+  const [leftSignal, rightSignal] = createPair();
+  const received = { left: [], right: [] };
+  const channels = [
+    { label: "paillasse-sync-v1", ordered: true },
+    { label: "paillasse-presentation-v1", ordered: true }
+  ];
+  const left = createWebRtcMesh({
+    signaling: leftSignal, authorizePeer: allowPeer, dataChannels: channels,
+    RTCPeerConnectionImpl: FakePeerConnection,
+    onDataChannel: async value => received.left.push(value.channel.label)
+  });
+  const right = createWebRtcMesh({
+    signaling: rightSignal, authorizePeer: allowPeer, dataChannels: channels,
+    RTCPeerConnectionImpl: FakePeerConnection,
+    onDataChannel: async value => received.right.push(value.channel.label)
+  });
+  try {
+    await Promise.all([left.start(), right.start()]);
+    await waitFor(() => received.left.length === 2 && received.right.length === 2);
+    assert.deepEqual(received.left.sort(), ["paillasse-presentation-v1", "paillasse-sync-v1"]);
+    assert.deepEqual(received.right.sort(), ["paillasse-presentation-v1", "paillasse-sync-v1"]);
+  } finally {
+    left.close();
+    right.close();
+  }
 });
