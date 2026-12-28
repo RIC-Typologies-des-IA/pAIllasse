@@ -1,8 +1,10 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import { createBlock } from "../documents/block-model.js";
+import { createPresentationFollower } from "../collaboration/presentation.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
   createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
+  openLocalProjectPresentationRoom,
   listProjectMembers, revokeProjectMember
 } from "../documents/project-space.js";
 
@@ -38,6 +40,10 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   const identity = await createLocalParticipantIdentity(database, productId);
   let projects = await listLocalProjects(database, productId);
   let room = null;
+  let presentation = null;
+  let presentationFollower = null;
+  let presentationSnapshot = null;
+  let pendingPromotion = false;
   let activeProject = null;
   let unsubscribeBlocks = null;
   let unsubscribeComments = null;
@@ -250,6 +256,32 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         if (error) status.textContent = "Erreur de sauvegarde locale : " + error.message;
       }
     });
+    presentationFollower = createPresentationFollower({
+      captureLocalState: () => ({ scrollTop: detail.scrollTop, scrollLeft: detail.scrollLeft }),
+      restoreLocalState: saved => {
+        detail.scrollTop = saved.scrollTop;
+        detail.scrollLeft = saved.scrollLeft;
+      },
+      applyPresentationState: state => {
+        if (state.resourceId && state.resourceId !== project.id + ":main-document") return;
+        if (state.route !== "/projects") return;
+        detail.scrollTop = state.scroll.y;
+        detail.scrollLeft = state.scroll.x;
+      }
+    });
+    presentation = await openLocalProjectPresentationRoom(database, productId, project.id, {
+      invitation: invite,
+      onSnapshot: snapshot => {
+        presentationSnapshot = snapshot;
+        if (snapshot?.pendingPromotion === true) pendingPromotion = true;
+        if (presentationFollower?.following && snapshot?.state) {
+          try { presentationFollower.update(snapshot); } catch {}
+        }
+        renderPresentationControls();
+      },
+      onPeerState: () => renderPresentationControls(),
+      onError: error => { status.textContent = error?.message || "Erreur de présentation."; }
+    });
     renderRoom();
     unsubscribeBlocks = room.blocks.observe(() => renderDocument());
     unsubscribeComments = room.comments.observe(() => renderComments());
@@ -260,6 +292,32 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const peerStatus = detail.querySelector(".project-peer-status");
     if (peerStatus) peerStatus.textContent = "Participants connectés : " + room.connectedPeerIds.length +
       (state?.state ? " · " + state.state : "");
+  }
+
+  function renderPresentationControls() {
+    const panel = detail.querySelector(".project-presentation-controls");
+    if (!panel || !presentation) return;
+    const snapshot = presentationSnapshot || presentation.getSnapshot();
+    const statusLine = panel.querySelector(".project-presentation-status");
+    if (statusLine) {
+      statusLine.textContent = snapshot
+        ? "Présentateurs : " + snapshot.presenters.map(id => id.slice(0, 8)).join(", ") +
+          " · séquence " + snapshot.epoch + ":" + snapshot.sequence
+        : "Aucune présentation active.";
+    }
+    const start = panel.querySelector('[data-action="start"]');
+    const join = panel.querySelector('[data-action="join"]');
+    const follow = panel.querySelector('[data-action="follow"]');
+    const leave = panel.querySelector('[data-action="leave"]');
+    const resume = panel.querySelector('[data-action="resume"]');
+    const end = panel.querySelector('[data-action="end"]');
+    if (start) start.hidden = !room.permissions.includes("present") || Boolean(snapshot);
+    if (join) join.hidden = Boolean(snapshot);
+    if (follow) follow.hidden = !snapshot || presentation.isCoordinator || presentationFollower?.following;
+    if (leave) leave.hidden = !presentationFollower?.following;
+    if (resume) resume.hidden = !snapshot || presentation.isCoordinator ||
+      presentationFollower?.following || !presentationFollower?.following === false;
+    if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation.localParticipantId);
   }
 
   function renderRoom() {
@@ -281,6 +339,53 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     }
     const peerStatus = el("p", "project-peer-status", "Participants connectés : " + room.connectedPeerIds.length);
     panel.append(peerStatus);
+    const presentationPanel = el("section", "project-presentation-controls");
+    presentationPanel.append(el("h3", "", "Présentation du projet"));
+    const presentationStatus = el("p", "project-presentation-status", "Aucune présentation active.");
+    const startPresentation = button("Démarrer la présentation", "button button-secondary", () => {
+      try {
+        presentationSnapshot = presentation.startPresentation({
+          route: "/projects",
+          resourceId: activeProject.id + ":main-document",
+          scroll: { x: detail.scrollLeft, y: detail.scrollTop },
+          options: { synchronizeScroll: true, synchronizeSelection: false }
+        });
+        renderPresentationControls();
+      } catch (error) { status.textContent = error?.message || "Démarrage impossible."; }
+    });
+    startPresentation.dataset.action = "start";
+    const joinPresentation = button("Rejoindre la présentation", "button button-secondary", () => {
+      presentation.join();
+      status.textContent = "Recherche d'une présentation active dans ce projet…";
+    });
+    joinPresentation.dataset.action = "join";
+    const followPresentation = button("Suivre", "button button-secondary", () => {
+      const snapshot = presentation.getSnapshot();
+      if (!snapshot) return;
+      try { presentationFollower.follow(snapshot); renderPresentationControls(); }
+      catch (error) { status.textContent = error?.message || "Suivi impossible."; }
+    });
+    followPresentation.dataset.action = "follow";
+    const leavePresentation = button("Quitter le suivi", "button button-secondary", () => {
+      presentationFollower.leave();
+      renderPresentationControls();
+    });
+    leavePresentation.dataset.action = "leave";
+    const resumePresentation = button("Reprendre le suivi", "button button-secondary", () => {
+      const snapshot = presentation.getSnapshot();
+      if (!snapshot) return;
+      try { presentationFollower.resume(snapshot); renderPresentationControls(); }
+      catch (error) { status.textContent = error?.message || "Reprise impossible."; }
+    });
+    resumePresentation.dataset.action = "resume";
+    const endPresentation = button("Terminer la présentation", "button button-secondary", () => {
+      try { presentation.end(); presentationSnapshot = null; renderPresentationControls(); }
+      catch (error) { status.textContent = error?.message || "Fin impossible."; }
+    });
+    endPresentation.dataset.action = "end";
+    presentationPanel.append(presentationStatus, startPresentation, joinPresentation,
+      followPresentation, leavePresentation, resumePresentation, endPresentation);
+    panel.append(presentationPanel);
     const editor = el("div", "project-document-editor");
     editor.dataset.role = room.permissions.includes("write") ? "write" : "read";
     const title = el("input", "project-document-title");
@@ -411,6 +516,17 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     unsubscribeComments?.();
     unsubscribeBlocks = null;
     unsubscribeComments = null;
+    if (presentationFollower?.following) {
+      try { presentationFollower.leave(); } catch {}
+    }
+    presentationFollower = null;
+    presentationSnapshot = null;
+    pendingPromotion = false;
+    if (presentation) {
+      const currentPresentation = presentation;
+      presentation = null;
+      try { await currentPresentation.close(); } catch {}
+    }
     if (room) {
       const current = room;
       room = null;
