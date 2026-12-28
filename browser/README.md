@@ -48,7 +48,7 @@ Le module `src/inference/scoring.js` évalue un texte à partir du profil `scori
 
 ## Collaboration
 
-Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
+Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Un adaptateur Yjs expérimental mappe désormais le modèle documentaire à blocs sur des structures CRDT : textes de blocs et cellules en Y.Text, ordre et lignes en Y.Array, attributs en Y.Map. Il est validé par des tests de convergence entre deux répliques. Un adaptateur complémentaire conserve les fils de commentaires partagés avec des positions relatives Yjs, également validés entre répliques. Aucun des deux adaptateurs n'est encore raccordé à l'interface ni aux grants de projet. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
 
 ## Présentation collaborative (banc d'essai)
 
