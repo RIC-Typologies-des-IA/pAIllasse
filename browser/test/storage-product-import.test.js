@@ -74,6 +74,7 @@ test("an import batch and its marker commit atomically and reject overwrites", a
   });
   assert.equal((await listProjects(db, productId))[0].title, "Imported");
   assert.equal(await countProductRecords(db, "projects", productId), 1);
+  await assert.rejects(countProductRecords(db, "messages", productId), /non indexé par produit/);
   assert.deepEqual(await getMigrationMarker(db, marker.id), marker);
   await assert.rejects(commitProductImportBatch(db, {
     productId,
