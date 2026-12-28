@@ -83,14 +83,15 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   conversationList.setAttribute("aria-label", "Conversations");
   const main = element("section", "chat-main");
   const mainHeader = element("div", "chat-main-header");
-  const title = element("h1", "chat-title", "Nouvelle conversation");
+  const title = element("h1", "chat-title", product.presentation?.workspaceTitle || "Nouvelle conversation");
   const headerActions = element("div", "chat-header-actions");
   const promptSelect = element("select", "chat-prompt-select");
   promptSelect.setAttribute("aria-label", "Prompt de cette conversation");
-  const promptSettingsButton = button("Prompts", "button button-secondary", () => openPromptSettings());
+  const navigationLabels = product.presentation?.navigation || {};
+  const promptSettingsButton = button(navigationLabels.prompts || "Prompts", "button button-secondary", () => openPromptSettings());
   const profileSelect = element("select", "chat-profile-select");
   profileSelect.setAttribute("aria-label", "Moteur et modèle de cette conversation");
-  const configureButton = button("Moteurs", "button button-secondary", () => openProviderSettings());
+  const configureButton = button(navigationLabels.inference || "Moteurs", "button button-secondary", () => openProviderSettings());
   headerActions.append(promptSelect, promptSettingsButton, profileSelect, configureButton);
   mainHeader.append(title, headerActions);
   const messageList = element("div", "chat-messages");
@@ -110,7 +111,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   composerActions.append(status, stopButton, sendButton);
   composer.append(textarea, composerActions);
   main.append(mainHeader, messageList, composer);
-  sidebarHeader.append(element("div", "chat-sidebar-title", "Conversations"));
+  sidebarHeader.append(element("div", "chat-sidebar-title", navigationLabels.home || "Conversations"));
   sidebarHeader.append(button("+ Nouvelle", "button button-primary button-small", () => createNewConversation()));
   sidebar.append(sidebarHeader, conversationList, button("Configurer les moteurs", "button button-secondary sidebar-configure", () => openProviderSettings()));
   shell.append(sidebar, main);
@@ -123,11 +124,11 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   logo.width = 58;
   logo.height = 62;
   const brandText = element("div", "brand-text");
-  brandText.append(element("div", "brand-copy", product.identity.title), element("p", "brand-subtitle", "Laboratoire IA du RIC"));
+  brandText.append(element("div", "brand-copy", product.identity.title), element("p", "brand-subtitle", product.presentation?.laboratoryTitle || "Laboratoire IA du RIC"));
   brand.append(logo, brandText);
   const navigation = element("nav", "topbar-navigation");
   navigation.setAttribute("aria-label", "Espaces de travail");
-  if (onOpenDocuments) navigation.append(button("Mes documents", "button button-secondary", onOpenDocuments));
+  if (onOpenDocuments) navigation.append(button(navigationLabels.documents || "Mes documents", "button button-secondary", onOpenDocuments));
   if (presentationControls) navigation.append(presentationControls);
   topbar.append(brand, navigation, element("span", "platform-label", "pAIllasse · Chat IA"));
   root.replaceChildren(topbar, shell);
@@ -206,10 +207,21 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   function renderMessages() {
     messageList.replaceChildren();
     if (!messages.length) {
-      emptyState.replaceChildren(
-        element("h2", "", "Que souhaitez-vous explorer ?"),
-        element("p", "", "Choisissez un moteur, puis démarrez votre échange. Les conversations restent privées sur cet appareil.")
-      );
+      const guidance = [
+        element("h2", "", product.presentation?.workspaceTitle || "Que souhaitez-vous explorer ?"),
+        element("p", "", product.content?.welcome || "Choisissez un moteur, puis démarrez votre échange. Les conversations restent privées sur cet appareil.")
+      ];
+      const principles = product.presentation?.principles || [];
+      if (principles.length) {
+        const list = element("ul", "product-principles");
+        for (const principle of principles) {
+          const item = element("li");
+          item.append(element("strong", "", principle.title), element("p", "", principle.description));
+          list.append(item);
+        }
+        guidance.push(list);
+      }
+      emptyState.replaceChildren(...guidance);
       messageList.append(emptyState);
       return;
     }
