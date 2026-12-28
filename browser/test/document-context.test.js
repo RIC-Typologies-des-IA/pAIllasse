@@ -30,6 +30,7 @@ test("preserves project identity and resource provenance in the chat context", (
   assert.match(message, /projet project-7, ressource resource-42/);
   assert.match(message, /Compare these claims/);
   assert.match(message, /Passage partagé/);
+  assert.ok(message.includes("\n\nContexte documentaire sélectionné"));
 });
 
 test("rejects incomplete project references, empty selections and oversized context", () => {
