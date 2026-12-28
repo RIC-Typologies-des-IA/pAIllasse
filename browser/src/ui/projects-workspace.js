@@ -41,6 +41,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let projects = await listLocalProjects(database, productId);
   let room = null;
   let presentation = null;
+  let activeInvitation = null;
   let presentationFollower = null;
   let presentationSnapshot = null;
   let hasFollowedPresentation = false;
@@ -243,9 +244,40 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     detail.append(membersPanel);
   }
 
+  async function ensurePresentation() {
+    if (presentation) return presentation;
+    if (!activeProject || !activeInvitation) {
+      throw new Error("Ouvrez d'abord le projet avec une invitation valide.");
+    }
+    presentation = await openLocalProjectPresentationRoom(database, productId, activeProject.id, {
+      invitation: activeInvitation,
+      onSnapshot: snapshot => {
+        presentationSnapshot = snapshot;
+        if (!snapshot) {
+          if (presentationFollower?.following) {
+            try { presentationFollower.leave(); } catch {}
+          }
+          hasFollowedPresentation = false;
+          pendingPromotion = false;
+        }
+        if (snapshot?.pendingPromotion === true) pendingPromotion = true;
+        if (snapshot?.presenters?.includes(presentation?.localParticipantId)) pendingPromotion = false;
+        if (presentationFollower?.following && snapshot?.state) {
+          try { presentationFollower.update(snapshot); } catch {}
+        }
+        renderPresentationControls();
+      },
+      onPeerState: () => renderPresentationControls(),
+      onError: error => { status.textContent = error?.message || "Erreur de présentation."; }
+    });
+    renderPresentationControls();
+    return presentation;
+  }
+
   async function openProject(project, invite) {
     if (room) await leaveRoom();
     activeProject = project;
+    activeInvitation = invite;
     const connecting = el("section", "project-room");
     connecting.append(el("h2", "", project.title), el("p", "", "Connexion à la salle documentaire sécurisée…"));
     detail.replaceChildren(connecting);
@@ -272,26 +304,6 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         detail.scrollLeft = state.scroll.x;
       }
     });
-    presentation = await openLocalProjectPresentationRoom(database, productId, project.id, {
-      invitation: invite,
-      onSnapshot: snapshot => {
-        presentationSnapshot = snapshot;
-        if (!snapshot) {
-          if (presentationFollower?.following) {
-            try { presentationFollower.leave(); } catch {}
-          }
-          hasFollowedPresentation = false;
-          pendingPromotion = false;
-        }
-        if (snapshot?.pendingPromotion === true) pendingPromotion = true;
-        if (presentationFollower?.following && snapshot?.state) {
-          try { presentationFollower.update(snapshot); } catch {}
-        }
-        renderPresentationControls();
-      },
-      onPeerState: () => renderPresentationControls(),
-      onError: error => { status.textContent = error?.message || "Erreur de présentation."; }
-    });
     renderRoom();
     renderPresentationControls();
     unsubscribeBlocks = room.blocks.observe(() => renderDocument());
@@ -307,8 +319,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
 
   function renderPresentationControls() {
     const panel = detail.querySelector(".project-presentation-controls");
-    if (!panel || !presentation) return;
-    const candidate = presentationSnapshot || presentation.getSnapshot();
+    if (!panel) return;
+    const candidate = presentationSnapshot || presentation?.getSnapshot() || null;
     const snapshot = candidate?.status === "active" ? candidate : null;
     const statusLine = panel.querySelector(".project-presentation-status");
     if (statusLine) {
@@ -325,12 +337,13 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const end = panel.querySelector('[data-action="end"]');
     if (start) start.hidden = !room.permissions.includes("present") || Boolean(snapshot);
     if (join) join.hidden = Boolean(snapshot);
-    if (follow) follow.hidden = !snapshot || presentation.isCoordinator ||
+    if (follow) follow.hidden = !snapshot || presentation?.isCoordinator ||
       presentationFollower?.following || hasFollowedPresentation;
     if (leave) leave.hidden = !presentationFollower?.following;
-    if (resume) resume.hidden = !snapshot || presentation.isCoordinator ||
+    if (resume) resume.hidden = !snapshot || presentation?.isCoordinator ||
       presentationFollower?.following || !hasFollowedPresentation;
-    if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation.localParticipantId);
+    if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation?.localParticipantId);
+    if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion || !presentation;
     const acceptPromotion = panel.querySelector('[data-action="accept-promotion"]');
     if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion;
   }
@@ -357,9 +370,10 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const presentationPanel = el("section", "project-presentation-controls");
     presentationPanel.append(el("h3", "", "Présentation du projet"));
     const presentationStatus = el("p", "project-presentation-status", "Aucune présentation active.");
-    const startPresentation = button("Démarrer la présentation", "button button-secondary", () => {
+    const startPresentation = button("Démarrer la présentation", "button button-secondary", async () => {
       try {
-        presentationSnapshot = presentation.startPresentation({
+        const transport = await ensurePresentation();
+        presentationSnapshot = transport.startPresentation({
           route: "/projects",
           resourceId: activeProject.id + ":main-document",
           scroll: { x: detail.scrollLeft, y: detail.scrollTop },
@@ -369,13 +383,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       } catch (error) { status.textContent = error?.message || "Démarrage impossible."; }
     });
     startPresentation.dataset.action = "start";
-    const joinPresentation = button("Rejoindre la présentation", "button button-secondary", () => {
-      presentation.join();
-      status.textContent = "Recherche d'une présentation active dans ce projet…";
+    const joinPresentation = button("Rejoindre la présentation", "button button-secondary", async () => {
+      try {
+        const transport = await ensurePresentation();
+        transport.join();
+        status.textContent = "Recherche d'une présentation active dans ce projet…";
+      } catch (error) { status.textContent = error?.message || "Connexion à la présentation impossible."; }
     });
     joinPresentation.dataset.action = "join";
     const followPresentation = button("Suivre", "button button-secondary", () => {
-      const snapshot = presentation.getSnapshot();
+      const snapshot = presentation?.getSnapshot();
       if (!snapshot) return;
       try {
         presentationFollower.follow(snapshot);
@@ -391,7 +408,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     });
     leavePresentation.dataset.action = "leave";
     const resumePresentation = button("Reprendre le suivi", "button button-secondary", () => {
-      const snapshot = presentation.getSnapshot();
+      const snapshot = presentation?.getSnapshot();
       if (!snapshot) return;
       try { presentationFollower.resume(snapshot); renderPresentationControls(); }
       catch (error) { status.textContent = error?.message || "Reprise impossible."; }
@@ -399,14 +416,14 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     resumePresentation.dataset.action = "resume";
     const acceptPromotionButton = button("Accepter la co-présentation", "button button-secondary", () => {
       try {
-        presentation.acceptCoPresentation();
+        presentation?.acceptCoPresentation();
         pendingPromotion = false;
         renderPresentationControls();
       } catch (error) { status.textContent = error?.message || "Acceptation impossible."; }
     });
     acceptPromotionButton.dataset.action = "accept-promotion";
     const endPresentation = button("Terminer la présentation", "button button-secondary", () => {
-      try { presentation.end(); presentationSnapshot = null; renderPresentationControls(); }
+      try { presentation?.end(); presentationSnapshot = null; renderPresentationControls(); }
       catch (error) { status.textContent = error?.message || "Fin impossible."; }
     });
     endPresentation.dataset.action = "end";
