@@ -171,6 +171,8 @@ try {
   });
   await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
   await page.getByRole("button", { name: "Commenter la sélection" }).click();
+  await page.waitForTimeout(100);
+  console.log("Comment action status:", await page.locator(".documents-status").textContent());
   await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
   await page.evaluate(() => { window.prompt = () => "Je complète la remarque."; });
   await page.getByRole("button", { name: "Répondre" }).click();
