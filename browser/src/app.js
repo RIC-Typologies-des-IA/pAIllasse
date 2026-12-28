@@ -95,7 +95,7 @@ async function start() {
 
       views.set(currentRoute, [...root.childNodes]);
       handles.set(currentRoute, currentWorkspace);
-      if (views.has(route)) {
+      if (views.has(route) && !(route === "/chat" && documentContext)) {
         root.replaceChildren(...views.get(route));
         currentWorkspace = handles.get(route);
       } else if (route === "/documents") {
