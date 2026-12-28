@@ -29,7 +29,7 @@ class FakeChannel {
   }
 }
 
-function createPair() {
+function createPair({ leftSeesRight = ["read", "present"], rightSeesLeft = ["read", "present"] } = {}) {
   const leftChannel = new FakeChannel();
   const rightChannel = new FakeChannel();
   leftChannel.peer = rightChannel;
@@ -55,8 +55,8 @@ function createPair() {
   }
   return {
     leftId, rightId,
-    leftFactory: factory(leftChannel, rightId, ["read", "present"]),
-    rightFactory: factory(rightChannel, leftId, ["read", "present"])
+    leftFactory: factory(leftChannel, rightId, leftSeesRight),
+    rightFactory: factory(rightChannel, leftId, rightSeesLeft)
   };
 }
 
@@ -116,7 +116,7 @@ test("uses a dedicated presentation channel and serializes authorized co-present
 });
 
 test("rejects a project reader without the separate present capability", async () => {
-  const pair = createPair();
+  const pair = createPair({ leftSeesRight: ["read"], rightSeesLeft: ["read", "present"] });
   const left = createTransport({
     id: pair.leftId, meshFactory: pair.leftFactory,
     permissions: ["read", "present"]
