@@ -13,6 +13,8 @@ import {
   loadProjectAccessRecords, createProjectAccessPolicy
 } from "../collaboration/access-policy.js";
 import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
+import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";
+import { createProjectPresentationTransport } from "../collaboration/project-presentation-transport.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
 import { createBlock, createBlockDocument } from "./block-model.js";
 
@@ -40,7 +42,16 @@ function requireProject(project) {
       !project.ownerPublicKey) {
     throw new Error("La configuration locale du projet est absente ou invalide.");
   }
-  return project;
+  const roles = project.roles.map(role => ({
+    ...role,
+    permissions: [...new Set(role.permissions || [])]
+  }));
+  const ownerRole = roles.find(role => role.id === "owner");
+  if (ownerRole && !ownerRole.permissions.includes("present")) ownerRole.permissions.push("present");
+  if (!roles.some(role => role.id === "presenter")) {
+    roles.push({ id: "presenter", label: "Présentateur", permissions: ["read", "present"] });
+  }
+  return { ...project, roles };
 }
 
 function normalizeProjectRelays(relays) {
@@ -94,7 +105,8 @@ export async function createLocalProject(database, productId, {
 }
 
 export async function listLocalProjects(database, productId) {
-  return listProjects(database, productId);
+  const projects = await listProjects(database, productId);
+  return projects.map(requireProject);
 }
 
 export async function createProjectRoomInvitation(database, productId, projectId, {
@@ -354,6 +366,97 @@ export async function openLocalProjectRoom(database, productId, projectId, {
     return room;
   } catch (error) {
     signaling.close();
+    throw error;
+  }
+}
+
+/**
+ * Open a presentation-only WebRTC mesh for a project. It has a dedicated
+ * DataChannel and does not attach to or mutate the Yjs document room.
+ */
+export async function openLocalProjectPresentationRoom(database, productId, projectId, {
+  invitation = null,
+  iceServers = [],
+  onPeerState = () => {},
+  onError = () => {},
+  onSnapshot = () => {}
+} = {}) {
+  const project = requireProject(await getProject(database, productId, projectId));
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  const isOwner = Boolean(ownerIdentity && publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey));
+  const participantIdentity = isOwner ? ownerIdentity : await loadLocalParticipantIdentity(database, productId);
+  if (!participantIdentity) throw new Error("Identité participante locale introuvable.");
+
+  let accessGrant = null;
+  let permissions = [];
+  if (isOwner) {
+    permissions = project.roles.find(role => role.id === "owner")?.permissions || [];
+  } else {
+    accessGrant = project.accessGrant;
+    const checked = await verifyAccessGrant(accessGrant, {
+      projectId, ownerPublicKey: project.ownerPublicKey, roles: project.roles
+    });
+    if (!checked.valid || !publicKeysEqual(checked.subjectPublicKey, participantIdentity.publicKey)) {
+      throw new Error("L'accès local au projet n'est plus valide : " + (checked.reason || "identité différente") + ".");
+    }
+    const records = await loadProjectAccessRecords(database, productId, projectId);
+    for (const revocation of records.revocations) {
+      if (revocation.grantId === checked.grantId && await verifyAccessRevocation(revocation, {
+        projectId, ownerPublicKey: project.ownerPublicKey
+      })) throw new Error("Le grant de ce projet a été révoqué.");
+    }
+    permissions = checked.permissions;
+  }
+  if (!permissions.includes("read")) {
+    throw new Error("La permission read est requise pour rejoindre une présentation.");
+  }
+  if (!invitation || invitation.projectId !== projectId ||
+      !(invitation.secret instanceof Uint8Array) || invitation.secret.byteLength !== 32 ||
+      invitation.expiresAt <= Date.now()) {
+    throw new Error("Une invitation de projet valide est requise pour la présentation.");
+  }
+
+  let signaling;
+  const signalingSecret = invitation.secret.slice();
+  try {
+    signaling = await createNostrSignalingSession({
+      relays: invitation.relays,
+      projectId,
+      inviteSecret: signalingSecret,
+      onError
+    });
+  } finally {
+    signalingSecret.fill(0);
+  }
+  const identityProofProvider = context => createSessionIdentityProof({
+    identity: participantIdentity,
+    projectId,
+    sessionPublicKey: context.sessionPublicKey,
+    signalingSessionId: context.signalingSessionId
+  });
+  const authorizePeer = createProjectAccessPolicy({
+    database, productId, projectId,
+    ownerPublicKey: project.ownerPublicKey,
+    roles: project.roles
+  });
+  const transport = createProjectPresentationTransport({
+    signaling,
+    projectId,
+    meshFactory: createWebRtcMesh,
+    authorizePeer,
+    identityProofProvider,
+    accessGrant,
+    localPermissions,
+    iceServers,
+    onPeerState,
+    onError,
+    onSnapshot
+  });
+  try {
+    await transport.start();
+    return transport;
+  } catch (error) {
+    await transport.close();
     throw error;
   }
 }
