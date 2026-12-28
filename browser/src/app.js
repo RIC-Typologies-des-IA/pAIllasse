@@ -50,12 +50,13 @@ async function start() {
       }
     }
 
-    const showChat = async () => {
+    const showChat = async (documentContext = null) => {
       try {
         currentWorkspace = await renderChatWorkspace({
           root, product, storageState,
           onOpenDocuments: () => navigateTo("/documents"),
-          presentationControls: presentationControls.element
+          presentationControls: presentationControls.element,
+          initialDocumentContext: documentContext
         });
         views.set("/chat", [...root.childNodes]);
         handles.set("/chat", currentWorkspace);
@@ -69,7 +70,8 @@ async function start() {
         currentWorkspace = await renderPersonalDocumentsWorkspace({
           root, product, storageState,
           onBack: () => navigateTo("/chat"),
-          presentationControls: presentationControls.element
+          presentationControls: presentationControls.element,
+          onSendSelectionToChat: context => navigateTo("/chat", { documentContext: context })
         });
         views.set("/documents", [...root.childNodes]);
         handles.set("/documents", currentWorkspace);
@@ -84,7 +86,7 @@ async function start() {
       return operation;
     }
 
-    async function performNavigation(route, { fromPresentation = false } = {}) {
+    async function performNavigation(route, { fromPresentation = false, documentContext = null } = {}) {
       if (route !== "/chat" && route !== "/documents") return false;
       if (route === currentRoute) return true;
       if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
@@ -93,13 +95,13 @@ async function start() {
 
       views.set(currentRoute, [...root.childNodes]);
       handles.set(currentRoute, currentWorkspace);
-      if (views.has(route)) {
+      if (views.has(route) && !(route === "/chat" && documentContext)) {
         root.replaceChildren(...views.get(route));
         currentWorkspace = handles.get(route);
       } else if (route === "/documents") {
         await showDocuments();
       } else {
-        await showChat();
+        await showChat(documentContext);
       }
       currentRoute = route;
       attachPresentationControls();
