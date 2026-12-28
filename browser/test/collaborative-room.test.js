@@ -231,6 +231,24 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       await waitFor(() => right.comments.listComments().some(thread => thread.id === "shared-thread"));
       assert.equal(right.comments.resolveCommentAnchor("shared-thread").quote, "Texte");
       assert.equal(right.comments.listComments()[0].body, "Commentaire synchronisé.");
+      const caret = left.blocks.createRelativeTextSelection("p-1", 6, 6);
+      left.publishPresence({
+        kind: "text-selection", blockId: "p-1",
+        start: Array.from(caret.start), end: Array.from(caret.end)
+      });
+      await waitFor(() => rightPresence.some(state => state.presence?.start?.join(",") === Array.from(caret.start).join(",")));
+      const receivedCaret = rightPresence.find(state => state.presence?.start?.join(",") === Array.from(caret.start).join(",")).presence;
+      const resolvedCaret = right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedCaret.start), Uint8Array.from(receivedCaret.end)
+      );
+      assert.equal(resolvedCaret.start, resolvedCaret.end);
+      left.blocks.updateBlockText("p-1", 6, 0, "X");
+      await waitFor(() => right.blocks.snapshot().blocks[0].text.includes("Avant XTexte"));
+      const movedCaret = right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedCaret.start), Uint8Array.from(receivedCaret.end)
+      );
+      assert.equal(movedCaret.start, 7);
+      assert.equal(right.comments.resolveCommentAnchor("shared-thread").quote, "Texte");
       await Promise.all([left.flush(), right.flush()]);
       assert.equal(await left.closePeer(rightSignal.publicKey), true);
       await waitFor(() => left.peerIds.length === 0);
