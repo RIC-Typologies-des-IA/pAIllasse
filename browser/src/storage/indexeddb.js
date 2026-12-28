@@ -363,3 +363,81 @@ export async function deleteDocument(db, productId, id) {
   requireId(id, "document.id");
   await writeTransaction(db, "documents", transaction => transaction.objectStore("documents").delete([productId, id]));
 }
+
+const IMPORTABLE_STORES = new Set([
+  "projects", "turns", "settings", "operations", "conversations", "messages", "documents"
+]);
+
+/**
+ * Open an existing database without creating it or exposing write operations.
+ * A missing database returns null.
+ */
+export function openExistingDatabaseReadOnly({
+  indexedDBImpl = globalThis.indexedDB,
+  name
+} = {}) {
+  requireId(name, "database name");
+  if (!indexedDBImpl?.open) return Promise.reject(new Error("IndexedDB est indisponible dans ce navigateur."));
+  return new Promise((resolve, reject) => {
+    let missing = false;
+    const request = indexedDBImpl.open(name);
+    request.onupgradeneeded = () => {
+      missing = request.oldVersion === 0;
+      request.transaction?.abort();
+    };
+    request.onsuccess = () => {
+      if (missing) {
+        request.result.close();
+        resolve(null);
+        return;
+      }
+      const db = request.result;
+      db.onversionchange = () => db.close();
+      resolve(Object.freeze({
+        name: db.name,
+        version: db.version,
+        hasStore: storeName => db.objectStoreNames.contains(storeName),
+        get: (storeName, key) => {
+          if (!db.objectStoreNames.contains(storeName)) return Promise.reject(new Error("Magasin historique absent : " + storeName));
+          return requestValue(db.transaction(storeName, "readonly").objectStore(storeName).get(key));
+        },
+        getAll: storeName => {
+          if (!db.objectStoreNames.contains(storeName)) return Promise.reject(new Error("Magasin historique absent : " + storeName));
+          return requestValue(db.transaction(storeName, "readonly").objectStore(storeName).getAll());
+        },
+        close: () => db.close()
+      }));
+    };
+    request.onerror = () => {
+      if (missing || request.error?.name === "AbortError") {
+        resolve(null);
+        return;
+      }
+      reject(request.error || new Error("Ouverture de la base historique impossible."));
+    };
+    request.onblocked = () => reject(new Error("L'ouverture en lecture seule de la base historique est bloquée."));
+  });
+}
+
+/**
+ * Atomically append one product-owned import batch and its idempotency marker.
+ * Mapping and conflict policy remain in the product adapter.
+ */
+export async function commitProductImportBatch(db, { productId, storeName, records, marker } = {}) {
+  requireId(productId, "productId");
+  if (!IMPORTABLE_STORES.has(storeName)) throw new Error("Magasin d'import non autorisé : " + storeName);
+  if (!Array.isArray(records)) throw new TypeError("records doit être un tableau.");
+  if (!marker || typeof marker.id !== "string" || !marker.id || marker.productId !== productId) {
+    throw new TypeError("Le marqueur d'import doit porter un identifiant et le productId attendu.");
+  }
+  for (const [index, record] of records.entries()) {
+    if (!record || record.productId !== productId) {
+      throw new TypeError("Enregistrement d'import hors du produit attendu à l'index " + index + ".");
+    }
+  }
+  return writeTransaction(db, [storeName, "migrationMarkers"], transaction => {
+    const store = transaction.objectStore(storeName);
+    for (const record of records) store.add(record);
+    transaction.objectStore("migrationMarkers").add(marker);
+  });
+}
