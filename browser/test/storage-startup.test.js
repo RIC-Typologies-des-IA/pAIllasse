@@ -13,18 +13,21 @@ test("initializes a generic product without a product extension", async () => {
   assert.deepEqual(result.preferences, { themeCopied: false, navigationCopied: false });
 });
 
-test("delegates product-owned recovery to the explicitly supplied extension", async () => {
+test("delegates product-owned recovery to a versioned extension", async () => {
   const db = { close() {} };
   let received;
   const result = await initializeProductStorage({
     product: { id: "org.ric.assistant-icare" },
     openDatabase: async () => db,
-    initializeProduct: async input => {
-      received = input;
-      return {
-        recovery: { status: "migrated", counts: { projects: 2, turns: 3 } },
-        preferences: { themeCopied: true, navigationCopied: false }
-      };
+    productExtension: {
+      apiVersion: 1,
+      initializeStorage: async input => {
+        received = input;
+        return {
+          recovery: { status: "migrated", counts: { projects: 2, turns: 3 } },
+          preferences: { themeCopied: true, navigationCopied: false }
+        };
+      }
     }
   });
   assert.deepEqual(received, { product: { id: "org.ric.assistant-icare" }, db });
@@ -38,7 +41,7 @@ test("reports product extension failures and closes the opened database", async 
   const result = await initializeProductStorage({
     product: { id: "org.ric.assistant-icare" },
     openDatabase: async () => ({ close: () => { closed = true; } }),
-    initializeProduct: async () => { throw new Error("Conflit de stockage cible."); }
+    productExtension: { apiVersion: 1, initializeStorage: async () => { throw new Error("Conflit de stockage cible."); } }
   });
   assert.equal(result.db, null);
   assert.equal(result.recovery.status, "error");
@@ -46,15 +49,21 @@ test("reports product extension failures and closes the opened database", async 
   assert.equal(closed, true);
 });
 
-test("rejects a non-function product extension", async () => {
-  let closed = false;
-  await assert.rejects(
-    initializeProductStorage({
-      product: { id: "org.ric.assistant-icare" },
-      openDatabase: async () => ({ close: () => { closed = true; } }),
-      initializeProduct: {}
-    }),
-    /doit fournir une fonction/
-  );
-  assert.equal(closed, true);
+test("rejects extensions with an unsupported or malformed API version", async () => {
+  for (const productExtension of [
+    {},
+    { apiVersion: 2, initializeStorage: async () => ({}) },
+    { apiVersion: 1, initializeStorage: true }
+  ]) {
+    let closed = false;
+    await assert.rejects(
+      initializeProductStorage({
+        product: { id: "org.ric.assistant-icare" },
+        openDatabase: async () => ({ close: () => { closed = true; } }),
+        productExtension
+      }),
+      /API de stockage pAIllasse v1/
+    );
+    assert.equal(closed, true);
+  }
 });
