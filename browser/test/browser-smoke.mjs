@@ -162,7 +162,10 @@ try {
   await page.locator(".block-textarea").waitFor();
   await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
   await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
+  console.log("Comment selection before action:", await documentBlock.evaluate(node => ({ start: node.selectionStart, end: node.selectionEnd, active: document.activeElement === node })));
   await page.getByRole("button", { name: "Commenter la sélection" }).click();
+  await page.waitForTimeout(150);
+  console.log("Comment action status:", await page.locator(".documents-status").textContent());
   await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
   await page.evaluate(() => { window.prompt = () => "Je complète la remarque."; });
   await page.getByRole("button", { name: "Répondre" }).click();
