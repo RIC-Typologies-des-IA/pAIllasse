@@ -176,7 +176,6 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     }
     const start = Number.isInteger(selectedRange?.start) ? selectedRange.start : textarea.selectionStart;
     const end = Number.isInteger(selectedRange?.end) ? selectedRange.end : textarea.selectionEnd;
-    console.log("addComment range", selectedRange, start, end);
     if (start === end) {
       setStatus("Sélectionnez d'abord le passage à commenter.", "warning");
       textarea.focus();
@@ -349,7 +348,6 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
         const captureCommentSelection = () => {
           const start = textarea.selectionStart;
           const end = textarea.selectionEnd;
-          console.log("captureCommentSelection", block.id, start, end);
           if (start !== end) commentSelection = { start, end };
         };
         textarea.addEventListener("select", captureCommentSelection);
