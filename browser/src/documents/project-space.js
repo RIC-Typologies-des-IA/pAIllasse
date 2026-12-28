@@ -288,7 +288,8 @@ export async function openLocalProjectRoom(database, productId, projectId, {
   onError = () => {},
   onPersistenceError = () => {}
 } = {}) {
-  const project = requireProject(await getProject(database, productId, projectId));
+  const storedProject = await getProject(database, productId, projectId);
+  const project = requireProject(storedProject);
   const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
   const isOwner = Boolean(ownerIdentity && publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey));
   const participantIdentity = isOwner ? ownerIdentity : await loadLocalParticipantIdentity(database, productId);
