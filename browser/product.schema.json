@@ -261,10 +261,14 @@
       }
     },
     "workflow": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
     },
     "collaboration": {
-      "type": "object"
+      "type": "object",
+      "additionalProperties": false,
+      "maxProperties": 0
     },
     "prompts": {
       "type": "object",
