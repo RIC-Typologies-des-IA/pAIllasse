@@ -208,10 +208,12 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       assert.ok(leftStates.some(state => state.state === "datachannel-open" && state.capabilities?.includes("webrtc-ephemeral-text-presence-v1")));
       assert.ok(rightStates.some(state => state.state === "datachannel-open" && state.capabilities?.includes("webrtc-ephemeral-text-presence-v1")));
       const selection = left.blocks.createRelativeTextSelection("p-1", 0, 5);
+      const revisionBeforePresence = left.blocks.snapshot().revision;
       assert.equal(left.publishPresence({
         kind: "text-selection", blockId: "p-1",
         start: Array.from(selection.start), end: Array.from(selection.end)
       }), 1, "la capacité de présence doit être négociée pour le pair");
+      assert.equal(left.blocks.snapshot().revision, revisionBeforePresence, "la présence ne doit pas modifier le document persisté");
       await waitFor(() => rightPresence.some(state => state.presence?.kind === "text-selection"));
       const receivedSelection = rightPresence.find(state => state.presence?.kind === "text-selection").presence;
       assert.equal(right.blocks.resolveRelativeTextSelection(
