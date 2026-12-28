@@ -345,6 +345,30 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation?.localParticipantId);
     const acceptPromotion = panel.querySelector('[data-action="accept-promotion"]');
     if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion || !presentation;
+    const peerSelect = panel.querySelector(".project-presentation-peer-select");
+    const selectedPeer = peerSelect?.value || "";
+    if (peerSelect && presentation) {
+      peerSelect.replaceChildren();
+      for (const peerId of presentation.peerIds) {
+        if (peerId === presentation.localParticipantId) continue;
+        const option = el("option", "", peerId.slice(0, 12));
+        option.value = peerId;
+        peerSelect.append(option);
+      }
+      if ([...peerSelect.options].some(option => option.value === selectedPeer)) peerSelect.value = selectedPeer;
+      peerSelect.hidden = !snapshot || snapshot.leadPresenterId !== presentation.localParticipantId;
+      peerSelect.disabled = peerSelect.options.length === 0;
+    } else if (peerSelect) peerSelect.hidden = true;
+    const inviteCoPresenter = panel.querySelector('[data-action="invite-co-presenter"]');
+    if (inviteCoPresenter) inviteCoPresenter.hidden = !snapshot ||
+      snapshot.leadPresenterId !== presentation?.localParticipantId || !peerSelect?.value ||
+      snapshot.presenters.includes(peerSelect.value);
+    const transfer = panel.querySelector('[data-action="transfer"]');
+    if (transfer) transfer.hidden = !snapshot ||
+      snapshot.leadPresenterId !== presentation?.localParticipantId || !peerSelect?.value;
+    const acceptTransfer = panel.querySelector('[data-action="accept-transfer"]');
+    if (acceptTransfer) acceptTransfer.hidden = !snapshot ||
+      snapshot.pendingTransfer?.to !== presentation?.localParticipantId;
   }
 
   function renderRoom() {
@@ -413,6 +437,25 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       catch (error) { status.textContent = error?.message || "Reprise impossible."; }
     });
     resumePresentation.dataset.action = "resume";
+    const presentationPeerSelect = el("select", "project-field project-presentation-peer-select");
+    presentationPeerSelect.setAttribute("aria-label", "Participant de présentation");
+    presentationPeerSelect.hidden = true;
+    presentationPeerSelect.addEventListener("change", renderPresentationControls);
+    const inviteCoPresenterButton = button("Inviter comme co-présentateur", "button button-secondary", () => {
+      try { presentation?.inviteCoPresenter(presentationPeerSelect.value); }
+      catch (error) { status.textContent = error?.message || "Invitation impossible."; }
+    });
+    inviteCoPresenterButton.dataset.action = "invite-co-presenter";
+    const transferButton = button("Donner la main", "button button-secondary", () => {
+      try { presentation?.requestTransfer(presentationPeerSelect.value); }
+      catch (error) { status.textContent = error?.message || "Transfert impossible."; }
+    });
+    transferButton.dataset.action = "transfer";
+    const acceptTransferButton = button("Accepter la main", "button button-secondary", () => {
+      try { presentation?.acceptTransfer(); }
+      catch (error) { status.textContent = error?.message || "Acceptation impossible."; }
+    });
+    acceptTransferButton.dataset.action = "accept-transfer";
     const acceptPromotionButton = button("Accepter la co-présentation", "button button-secondary", () => {
       try {
         presentation?.acceptCoPresentation();
@@ -427,6 +470,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     });
     endPresentation.dataset.action = "end";
     presentationPanel.append(presentationStatus, startPresentation, joinPresentation,
+      presentationPeerSelect, inviteCoPresenterButton, transferButton, acceptTransferButton,
       followPresentation, leavePresentation, resumePresentation, acceptPromotionButton, endPresentation);
     panel.append(presentationPanel);
     const editor = el("div", "project-document-editor");
