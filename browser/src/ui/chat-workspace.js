@@ -145,7 +145,11 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       documentId: value.documentId,
       documentTitle: String(value.documentTitle || "Document sans titre").slice(0, 200),
       blockId: value.blockId,
-      quote: value.quote
+      quote: value.quote,
+      source: value.source === "project" ? "project" : "personal",
+      projectId: typeof value.projectId === "string" ? value.projectId.slice(0, 256) : null,
+      projectTitle: typeof value.projectTitle === "string" ? value.projectTitle.slice(0, 200) : null,
+      resourceId: typeof value.resourceId === "string" ? value.resourceId.slice(0, 128) : null
     };
   }
 
@@ -153,7 +157,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     documentContextPanel.replaceChildren();
     documentContextPanel.hidden = !documentContext;
     if (!documentContext) return;
-    const heading = element("strong", "", "Passage documentaire joint · " + documentContext.documentTitle);
+    const origin = documentContext.source === "project" ? "Projet " + (documentContext.projectTitle || documentContext.projectId) + " · " : "";
+    const heading = element("strong", "", "Passage documentaire joint · " + origin + documentContext.documentTitle);
     const quote = element("p", "chat-document-context-quote", documentContext.quote);
     const remove = button("Retirer", "button button-secondary button-small", () => {
       documentContext = null;
@@ -299,7 +304,10 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     if (!text || busy || !activeConversation) return;
     const messageContent = documentContext
       ? "Demande :\n" + text + "\n\nContexte documentaire sélectionné (« " +
-        documentContext.documentTitle + " », document " + documentContext.documentId + ", bloc " +
+        documentContext.documentTitle + " », " +
+        (documentContext.source === "project"
+          ? "projet " + documentContext.projectId + ", ressource " + documentContext.resourceId + ", "
+          : "document ") + documentContext.documentId + ", bloc " +
         documentContext.blockId + ") :\n" + documentContext.quote
       : text;
     const profile = effectiveProfile();
