@@ -345,6 +345,9 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
         });
         card.append(textarea);
         const commentButton = button("Commenter la sélection", "button button-secondary button-small", () => addComment(block, textarea));
+        // Preserve the textarea's selection when the pointer presses the action.
+        // Some browsers collapse the selection as the button takes focus.
+        commentButton.addEventListener("mousedown", event => event.preventDefault());
         commentButton.disabled = dirty || saving;
         commentButton.title = dirty ? "Enregistrez le document avant de commenter." : "Ajouter un commentaire au passage sélectionné.";
         card.append(commentButton);
