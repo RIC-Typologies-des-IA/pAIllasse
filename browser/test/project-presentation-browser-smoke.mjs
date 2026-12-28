@@ -162,7 +162,13 @@ try {
   await ownerPage.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor();
   await presenterPage.getByRole("textbox", { name: "Paquet d'invitation et grant" }).fill(packageText);
   await presenterPage.getByRole("button", { name: "Vérifier et rejoindre" }).click();
-  await presenterPage.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor();
+  try {
+    await presenterPage.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor({ timeout: 10000 });
+  } catch (error) {
+    const status = await presenterPage.locator(".project-status").textContent().catch(() => "statut absent");
+    const visible = await presenterPage.locator("#app").innerText().catch(() => "application absente");
+    throw new Error("Le second navigateur n'a pas ouvert la salle : " + status + "\\n" + visible + "\\n" + error.message);
+  }
 
   await waitFor(async () => {
     const ownerStatus = await ownerPage.locator(".project-peer-status").textContent();
