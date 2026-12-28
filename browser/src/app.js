@@ -2,6 +2,7 @@ import { loadProductConfiguration } from "./product-config.js";
 import { initializeProductStorage } from "./storage/initialize.js";
 import { renderChatWorkspace } from "./ui/chat-workspace.js";
 import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
+import { createPresentationWorkspaceControls } from "./collaboration/presentation-workspace.js";
 
 const root = document.querySelector("#app");
 
@@ -27,26 +28,87 @@ async function start() {
     });
     document.documentElement.lang = product.identity.locale;
     document.title = product.identity.title + " · " + (product.identity.subtitle || "Laboratoire IA du RIC");
-    const storageState = await initializeProductStorage({ product });
+    const storageState = await initializeProductStorage({
+      product,
+      productExtension: globalThis.PAILLASSE_PRODUCT_EXTENSION || null
+    });
+    let currentWorkspace = null;
+    let currentRoute = "/chat";
+    const views = new Map();
+    const handles = new Map();
+    let navigationQueue = Promise.resolve();
+    const presentationControls = createPresentationWorkspaceControls({
+      productId: product.id,
+      getRoute: () => currentRoute,
+      navigate: (route, options) => navigateTo(route, options)
+    });
+
+    function attachPresentationControls() {
+      const navigation = root.querySelector(".topbar-navigation");
+      if (navigation && !navigation.contains(presentationControls.element)) {
+        navigation.append(presentationControls.element);
+      }
+    }
+
     const showChat = async (documentContext = null) => {
       try {
-        await renderChatWorkspace({
-          root, product, storageState, onOpenDocuments: showDocuments, initialDocumentContext: documentContext
+        currentWorkspace = await renderChatWorkspace({
+          root, product, storageState,
+          onOpenDocuments: () => navigateTo("/documents"),
+          presentationControls: presentationControls.element,
+          initialDocumentContext: documentContext
         });
+        views.set("/chat", [...root.childNodes]);
+        handles.set("/chat", currentWorkspace);
       } catch (error) {
         showError(error);
       }
     };
+
     const showDocuments = async () => {
       try {
-        await renderPersonalDocumentsWorkspace({
-          root, product, storageState, onBack: showChat,
-          onSendSelectionToChat: showChat
+        currentWorkspace = await renderPersonalDocumentsWorkspace({
+          root, product, storageState,
+          onBack: () => navigateTo("/chat"),
+          presentationControls: presentationControls.element,
+          onSendSelectionToChat: context => navigateTo("/chat", { documentContext: context })
         });
+        views.set("/documents", [...root.childNodes]);
+        handles.set("/documents", currentWorkspace);
       } catch (error) {
         showError(error);
       }
     };
+
+    function navigateTo(route, options = {}) {
+      const operation = navigationQueue.then(() => performNavigation(route, options));
+      navigationQueue = operation.catch(() => {});
+      return operation;
+    }
+
+    async function performNavigation(route, { fromPresentation = false, documentContext = null } = {}) {
+      if (route !== "/chat" && route !== "/documents") return false;
+      if (route === currentRoute) return true;
+      if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
+        return false;
+      }
+
+      views.set(currentRoute, [...root.childNodes]);
+      handles.set(currentRoute, currentWorkspace);
+      if (views.has(route)) {
+        root.replaceChildren(...views.get(route));
+        currentWorkspace = handles.get(route);
+      } else if (route === "/documents") {
+        await showDocuments();
+      } else {
+        await showChat(documentContext);
+      }
+      currentRoute = route;
+      attachPresentationControls();
+      if (!fromPresentation) presentationControls.publishNavigation(route);
+      return true;
+    }
+
     await showChat();
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
       await navigator.serviceWorker.register("./sw.js", { scope: "./", updateViaCache: "none" });
