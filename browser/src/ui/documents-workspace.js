@@ -43,11 +43,11 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
   logo.width = 58;
   logo.height = 62;
   const brandText = element("div", "brand-text");
-  brandText.append(element("div", "brand-copy", product.identity.title), element("p", "brand-subtitle", "Laboratoire IA du RIC"));
+  brandText.append(element("div", "brand-copy", product.identity.title), element("p", "brand-subtitle", product.presentation?.laboratoryTitle || "Laboratoire IA du RIC"));
   brand.append(logo, brandText);
   const nav = element("nav", "topbar-navigation");
   nav.setAttribute("aria-label", "Espaces de travail");
-  nav.append(button("Chat", "button button-secondary", () => onBack?.()));
+  nav.append(button(product.presentation?.navigation?.home || "Chat", "button button-secondary", () => onBack?.()));
   if (presentationControls) nav.append(presentationControls);
   topbar.append(brand, nav, element("span", "platform-label", "pAIllasse · Mes documents"));
 
