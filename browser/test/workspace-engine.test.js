@@ -28,7 +28,6 @@ import {
   updatePromptContent,
   workspaceStorageKey
 } from "../src/workspace/engine.js";
-import { restoreLegacyIcareBackup } from "../src/workspace/legacy-icare-backup.js";
 import { createSectionAnchor } from "../src/documents/text-anchors.js";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 
@@ -143,7 +142,7 @@ test("builds a contribution dossier with section comments, document changes and 
   assert.match(markdown, /Nouveau prompt/);
 });
 
-test("exports and restores generic backups and adapts historical ICARE backups", () => {
+test("exports and restores generic backups", () => {
   let state = createWorkspaceState({
     documents: { doc: { base: "base", draft: "draft", comments: [] } },
     traceLinks: [{ trace: { type: "llm" } }],
@@ -154,15 +153,6 @@ test("exports and restores generic backups and adapts historical ICARE backups",
   const restored = restoreWorkspaceBackup(createWorkspaceState(), backup);
   assert.equal(restored.documents.doc.draft, "draft");
   assert.equal(restored.communityProposals[0].id, "proposal-1");
-  const legacy = restoreLegacyIcareBackup(state, {
-    format: "icare-personal-customizations",
-    schemaVersion: 3,
-    documents: { old: { base: "a", draft: "b" } },
-    profiles: [],
-    traceLinks: []
-  });
-  assert.equal(legacy.documents.old.draft, "b");
-  assert.equal(legacy.communityProposals[0].id, "proposal-1");
 });
 
 test("loads scoped workspaces with a global fallback and isolates products", async () => {

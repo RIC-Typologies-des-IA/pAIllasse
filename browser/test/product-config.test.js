@@ -65,6 +65,41 @@ test("rejects unsupported schema versions and duplicate criterion identifiers", 
   assert.throws(() => validateProductConfiguration(invalid), /dupliqué/);
 });
 
+test("rejects unimplemented workflow and collaboration configuration", () => {
+  const workflow = product();
+  workflow.workflow = { default: "./workflows/default.json" };
+  assert.throws(() => validateProductConfiguration(workflow), /propriété inconnue/);
+
+  const collaboration = product();
+  collaboration.collaboration = { policy: "./policies/access.json" };
+  assert.throws(() => validateProductConfiguration(collaboration), /propriété inconnue/);
+});
+
+test("validates generic product presentation labels and principles", () => {
+  const descriptor = product();
+  descriptor.presentation = {
+    workspaceTitle: "Dialogue maïeutique",
+    laboratoryTitle: "Référentiel ICARE",
+    navigation: {
+      home: "Dialogue",
+      prompts: "Prompts système",
+      inference: "Moteurs",
+      documents: "Référentiel"
+    },
+    principles: [
+      { title: "Explorer", description: "Faire émerger les intentions et les incertitudes." },
+      { title: "Relier", description: "Mettre en relation les dimensions du système." }
+    ]
+  };
+  const validated = validateProductConfiguration(descriptor);
+  assert.equal(validated.presentation.navigation.documents, "Référentiel");
+  assert.equal(validated.presentation.principles.length, 2);
+
+  const invalid = product();
+  invalid.presentation = { navigation: { unsupported: "Nope" } };
+  assert.throws(() => validateProductConfiguration(invalid), /propriété inconnue/);
+});
+
 test("validates task-specific provider profiles without accepting embedded secrets", () => {
   const valid = product();
   valid.inference = {

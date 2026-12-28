@@ -1,60 +1,69 @@
-import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { initializeProductStorage } from "../src/storage/initialize.js";
-import { ICARE_PRODUCT_ID } from "../src/storage/legacy-icare-migration.js";
 
-test("initializes generic products without invoking ICARE recovery", async () => {
-  let migrationCalls = 0;
-  let preferenceCalls = 0;
+test("initializes a generic product without a product extension", async () => {
   const db = { close() {} };
   const result = await initializeProductStorage({
-    product: { id: "org.ric.paillasse" },
-    openDatabase: async () => db,
-    migrateLegacy: async () => { migrationCalls += 1; },
-    copyPreferences: () => { preferenceCalls += 1; }
+    product: { id: "org.ric.other-product" },
+    openDatabase: async () => db
   });
   assert.equal(result.db, db);
   assert.equal(result.recovery.status, "not-required");
-  assert.equal(migrationCalls, 0);
-  assert.equal(preferenceCalls, 0);
+  assert.deepEqual(result.preferences, { themeCopied: false, navigationCopied: false });
 });
 
-test("runs legacy recovery only for the ICARE product", async () => {
+test("delegates product-owned recovery to a versioned extension", async () => {
   const db = { close() {} };
-  let migrationArgs;
-  let preferenceArgs;
+  let received;
   const result = await initializeProductStorage({
-    product: { id: ICARE_PRODUCT_ID },
+    product: { id: "org.ric.assistant-icare" },
     openDatabase: async () => db,
-    migrateLegacy: async args => {
-      migrationArgs = args;
-      return { status: "migrated", counts: { projects: 2, turns: 3, settings: 4 } };
-    },
-    copyPreferences: (storage, productId) => {
-      preferenceArgs = { storage, productId };
-      return { themeCopied: true, navigationCopied: false };
-    },
-    localStorageImpl: { marker: true }
+    productExtension: {
+      apiVersion: 1,
+      initializeStorage: async input => {
+        received = input;
+        return {
+          recovery: { status: "migrated", counts: { projects: 2, turns: 3 } },
+          preferences: { themeCopied: true, navigationCopied: false }
+        };
+      }
+    }
   });
+  assert.deepEqual(received, { product: { id: "org.ric.assistant-icare" }, db });
   assert.equal(result.db, db);
-  assert.equal(migrationArgs.targetDb, db);
-  assert.equal(migrationArgs.productId, ICARE_PRODUCT_ID);
-  assert.equal(preferenceArgs.productId, ICARE_PRODUCT_ID);
+  assert.equal(result.recovery.status, "migrated");
   assert.deepEqual(result.preferences, { themeCopied: true, navigationCopied: false });
-  assert.equal(result.recovery.counts.projects, 2);
 });
 
-test("reports recovery failures and closes the opened database without deleting source data", async () => {
+test("reports product extension failures and closes the opened database", async () => {
   let closed = false;
   const result = await initializeProductStorage({
-    product: { id: ICARE_PRODUCT_ID },
+    product: { id: "org.ric.assistant-icare" },
     openDatabase: async () => ({ close: () => { closed = true; } }),
-    migrateLegacy: async () => { throw new Error("Conflit de stockage cible."); },
-    copyPreferences: () => { throw new Error("Should not be called"); }
+    productExtension: { apiVersion: 1, initializeStorage: async () => { throw new Error("Conflit de stockage cible."); } }
   });
   assert.equal(result.db, null);
   assert.equal(result.recovery.status, "error");
   assert.match(result.recovery.message, /Conflit de stockage cible/);
   assert.equal(closed, true);
+});
+
+test("rejects extensions with an unsupported or malformed API version", async () => {
+  for (const productExtension of [
+    {},
+    { apiVersion: 2, initializeStorage: async () => ({}) },
+    { apiVersion: 1, initializeStorage: true }
+  ]) {
+    let closed = false;
+    await assert.rejects(
+      initializeProductStorage({
+        product: { id: "org.ric.assistant-icare" },
+        openDatabase: async () => ({ close: () => { closed = true; } }),
+        productExtension
+      }),
+      /API de stockage pAIllasse v1/
+    );
+    assert.equal(closed, true);
+  }
 });

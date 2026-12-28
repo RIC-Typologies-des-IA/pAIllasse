@@ -43,7 +43,15 @@ La configuration déclare l'identité éditoriale du produit, les ressources doc
 
 Une configuration ne peut pas injecter du JavaScript arbitraire. Elle sélectionne des capacités enregistrées dans le socle ou des extensions explicitement autorisées et versionnées.
 
-### 3. La collaboration est indépendante du domaine
+### 3. Les extensions exécutables restent exceptionnelles
+
+La logique métier ordinaire appartient au descripteur et aux ressources du produit : prompts, critères, consignes, corpus, workflows déclaratifs et politiques configurables.
+
+Une extension JavaScript n'est justifiée que lorsqu'un adaptateur impératif est nécessaire, par exemple pour lire un ancien format propriétaire, traduire un protocole externe ou appeler un outil métier non exprimable par le contrat déclaratif. Elle reste dans le dépôt du produit, est versionnée, testée et explicitement incluse dans un build approuvé. Le runtime expose un contrat d'extension versionné ; il ne charge jamais de code à partir d'une URL contenue dans le descripteur.
+
+Une extension ne doit pas devenir un second runtime métier caché. Si plusieurs produits ont besoin de la même opération, son mécanisme générique doit être extrait dans pAIllasse.
+
+### 4. La collaboration est indépendante du domaine
 
 pAIllasse fournit les mécanismes techniques communs : identité de réplique, découverte, établissement de session, présence, invitations, autorisation technique, transport, synchronisation, journal et reprise après déconnexion.
 
@@ -51,17 +59,17 @@ Le produit fournit une politique déclarative qui associe les principaux, les r�
 
 Un identifiant de projet ou un lien d'invitation ne constitue jamais, à lui seul, une autorisation.
 
-### 4. Le scoring sépare exécution et méthode
+### 5. Le scoring sépare exécution et méthode
 
 Le socle sait exécuter une tâche de scoring auprès d'un fournisseur compatible, router cette tâche, valider la réponse et conserver sa provenance.
 
 Le produit définit les critères, leurs consignes, leur échelle, leur éventuelle indépendance multilabel et leur interprétation. Assistant ICARE déclare ses cinq dimensions. Un autre produit peut déclarer un ensemble différent.
 
-### 5. Identité graphique commune
+### 6. Identité graphique commune
 
 Le logo du RIC et l'identité institutionnelle du Lab IA appartiennent au socle pAIllasse. Un produit peut définir ses titres, textes, libellés, descriptions et préférences visuelles compatibles avec le thème commun. Il ne remplace pas le logo institutionnel du RIC.
 
-### 6. Données isolées et portables
+### 7. Données isolées et portables
 
 Toute donnée persistée est rattachée à un identifiant de produit et, lorsqu'elle est liée à un projet, à un identifiant de projet.
 

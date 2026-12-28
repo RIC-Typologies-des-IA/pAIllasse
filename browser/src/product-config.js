@@ -35,7 +35,7 @@ function deepFreeze(value) {
 
 export function validateProductConfiguration(input) {
   requireObject(input, "La configuration produit");
-  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "content", "capabilities", "inference", "scoring", "prompts", "workflow", "collaboration"], "La configuration produit");
+  rejectUnknownKeys(input, ["schemaVersion", "id", "version", "identity", "presentation", "content", "capabilities", "inference", "scoring", "prompts", "workflow", "collaboration"], "La configuration produit");
   if (input.schemaVersion !== PRODUCT_SCHEMA_VERSION) {
     throw new Error("Version de schéma produit non prise en charge : " + input.schemaVersion);
   }
@@ -50,6 +50,32 @@ export function validateProductConfiguration(input) {
   requireString(input.identity.subtitle, "identity.subtitle", { max: 160 });
   requireString(input.identity.description, "identity.description", { max: 500 });
   requireString(input.identity.locale, "identity.locale", { min: 2, max: 35 });
+
+  if (input.presentation !== undefined) {
+    requireObject(input.presentation, "presentation");
+    rejectUnknownKeys(input.presentation, ["workspaceTitle", "laboratoryTitle", "navigation", "principles"], "presentation");
+    for (const key of ["workspaceTitle", "laboratoryTitle"]) {
+      if (input.presentation[key] !== undefined) requireString(input.presentation[key], "presentation." + key, { max: 160 });
+    }
+    if (input.presentation.navigation !== undefined) {
+      requireObject(input.presentation.navigation, "presentation.navigation");
+      rejectUnknownKeys(input.presentation.navigation, ["home", "prompts", "inference", "documents"], "presentation.navigation");
+      for (const [key, value] of Object.entries(input.presentation.navigation)) {
+        requireString(value, "presentation.navigation." + key, { min: 1, max: 120 });
+      }
+    }
+    if (input.presentation.principles !== undefined) {
+      if (!Array.isArray(input.presentation.principles) || input.presentation.principles.length > 6) {
+        throw new TypeError("presentation.principles doit être un tableau de six éléments au maximum.");
+      }
+      for (const [index, principle] of input.presentation.principles.entries()) {
+        requireObject(principle, "presentation.principles[]");
+        rejectUnknownKeys(principle, ["title", "description"], "presentation.principles[]");
+        requireString(principle.title, "presentation.principles[" + index + "].title", { min: 1, max: 120 });
+        requireString(principle.description, "presentation.principles[" + index + "].description", { min: 1, max: 500 });
+      }
+    }
+  }
 
   const capabilities = input.capabilities;
   requireObject(capabilities, "capabilities");
@@ -178,7 +204,10 @@ export function validateProductConfiguration(input) {
   }
 
   for (const key of ["workflow", "collaboration"]) {
-    if (input[key] !== undefined) requireObject(input[key], key);
+    if (input[key] !== undefined) {
+      requireObject(input[key], key);
+      rejectUnknownKeys(input[key], [], key);
+    }
   }
 
   return deepFreeze(structuredClone(input));
