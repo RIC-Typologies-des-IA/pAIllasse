@@ -1,42 +1,39 @@
 import { openPaillasseDatabase } from "./indexeddb.js";
-import {
-  copyLegacyLocalPreferences,
-  ICARE_PRODUCT_ID,
-  migrateLegacyIcareDatabase
-} from "./legacy-icare-migration.js";
 
-function availableLocalStorage() {
-  try {
-    return globalThis.localStorage || null;
-  } catch {
-    return null;
-  }
-}
-
+/**
+ * Initialize generic storage, then let an explicitly bundled product extension
+ * perform product-owned recovery. The product descriptor itself never selects
+ * or executes code.
+ */
 export async function initializeProductStorage({
   product,
   openDatabase = openPaillasseDatabase,
-  migrateLegacy = migrateLegacyIcareDatabase,
-  copyPreferences = copyLegacyLocalPreferences,
-  localStorageImpl = availableLocalStorage()
+  initializeProduct = null
 } = {}) {
   if (!product || typeof product.id !== "string" || !product.id) {
     throw new TypeError("Une configuration produit valide est nécessaire pour initialiser le stockage.");
   }
 
   const db = await openDatabase();
-  if (product.id !== ICARE_PRODUCT_ID) {
+  if (initializeProduct === null) {
     return {
       db,
       recovery: { status: "not-required", counts: {} },
       preferences: { themeCopied: false, navigationCopied: false }
     };
   }
+  if (typeof initializeProduct !== "function") {
+    db.close?.();
+    throw new TypeError("L'extension produit doit fournir une fonction initializeStorage.");
+  }
 
   try {
-    const recovery = await migrateLegacy({ targetDb: db, productId: product.id });
-    const preferences = copyPreferences(localStorageImpl, product.id);
-    return { db, recovery, preferences };
+    const result = await initializeProduct({ product, db });
+    return {
+      db,
+      recovery: result?.recovery || { status: "not-required", counts: {} },
+      preferences: result?.preferences || { themeCopied: false, navigationCopied: false }
+    };
   } catch (error) {
     db.close?.();
     return {
