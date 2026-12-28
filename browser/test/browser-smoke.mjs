@@ -213,6 +213,7 @@ try {
   });
   if (!participantPublicKey) throw new Error("L'identité participante locale n'a pas été créée.");
   await page.getByRole("textbox", { name: "Clé publique du participant" }).fill(JSON.stringify(participantPublicKey));
+  await page.locator('select[aria-label="Rôle du participant"]').selectOption("presenter");
   await page.getByRole("button", { name: "Générer le paquet d'invitation" }).click();
   await page.waitForFunction(() => {
     const output = document.querySelector('textarea[aria-label="Paquet d\'invitation"]');
@@ -225,16 +226,19 @@ try {
   }
   const invitationPackage = JSON.parse(invitationPackageText);
   if (!invitationPackage.invitationUrl.includes("#paillasse-invite=") ||
-      invitationPackage.accessGrant.roleId !== "editor" ||
+      invitationPackage.accessGrant.roleId !== "presenter" ||
+      !invitationPackage.accessGrant.permissions.includes("read") ||
+      !invitationPackage.accessGrant.permissions.includes("present") ||
+      invitationPackage.accessGrant.permissions.includes("write") ||
       !invitationPackage.accessGrant.signature) {
     throw new Error("Le paquet d'invitation signé n'a pas été généré correctement.");
   }
   await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
   await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
-  await page.getByText("Éditeur · active", { exact: true }).waitFor();
+  await page.getByText("Présentateur · active", { exact: true }).waitFor();
   page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Révoquer l'accès" }).click();
-  await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
+  await page.getByText("Présentateur · revoked", { exact: true }).waitFor();
   const projectStorage = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
