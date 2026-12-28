@@ -395,7 +395,7 @@ export function createYjsBlockDocumentAdapter(doc) {
     }
     return {
       start: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, start, 1)),
-      end: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, end, -1))
+      end: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, end, start === end ? 1 : -1))
     };
   }
 
