@@ -169,13 +169,13 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
     return { expectedDocumentRevision: persistedRevision, expectedAnnotationRevision: annotationRevision };
   }
 
-  async function addComment(block, textarea) {
+  async function addComment(block, textarea, selectedRange = null) {
     if (!documentState || dirty || saving) {
       setStatus("Enregistrez le document avant de commenter une sélection.", "warning");
       return;
     }
-    const start = textarea.selectionStart;
-    const end = textarea.selectionEnd;
+    const start = Number.isInteger(selectedRange?.start) ? selectedRange.start : textarea.selectionStart;
+    const end = Number.isInteger(selectedRange?.end) ? selectedRange.end : textarea.selectionEnd;
     if (start === end) {
       setStatus("Sélectionnez d'abord le passage à commenter.", "warning");
       textarea.focus();
@@ -344,10 +344,19 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
           setDirty(true);
         });
         card.append(textarea);
-        const commentButton = button("Commenter la sélection", "button button-secondary button-small", () => addComment(block, textarea));
-        // Preserve the textarea's selection when the pointer presses the action.
-        // Some browsers collapse the selection as the button takes focus.
-        commentButton.addEventListener("mousedown", event => event.preventDefault());
+        let commentSelection = null;
+        const captureCommentSelection = () => {
+          commentSelection = { start: textarea.selectionStart, end: textarea.selectionEnd };
+        };
+        textarea.addEventListener("select", captureCommentSelection);
+        const commentButton = button("Commenter la sélection", "button button-secondary button-small", () =>
+          addComment(block, textarea, commentSelection)
+        );
+        commentButton.addEventListener("pointerdown", captureCommentSelection);
+        commentButton.addEventListener("mousedown", event => {
+          captureCommentSelection();
+          event.preventDefault();
+        });
         commentButton.disabled = dirty || saving;
         commentButton.title = dirty ? "Enregistrez le document avant de commenter." : "Ajouter un commentaire au passage sélectionné.";
         card.append(commentButton);
