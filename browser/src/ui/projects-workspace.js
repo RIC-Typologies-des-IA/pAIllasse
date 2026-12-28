@@ -349,7 +349,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const selectedPeer = peerSelect?.value || "";
     if (peerSelect && presentation) {
       peerSelect.replaceChildren();
-      for (const peerId of presentation.peerIds) {
+      for (const peerId of presentation.presenterPeerIds) {
         if (peerId === presentation.localParticipantId) continue;
         const option = el("option", "", peerId.slice(0, 12));
         option.value = peerId;
