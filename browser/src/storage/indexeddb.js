@@ -441,3 +441,11 @@ export async function commitProductImportBatch(db, { productId, storeName, recor
     transaction.objectStore("migrationMarkers").add(marker);
   });
 }
+
+export async function countProductRecords(db, storeName, productId) {
+  requireId(productId, "productId");
+  if (!IMPORTABLE_STORES.has(storeName)) throw new Error("Magasin de stockage non autorisé : " + storeName);
+  const store = db.transaction(storeName, "readonly").objectStore(storeName);
+  if (!store.indexNames.contains("byProduct")) throw new Error("Index byProduct absent dans " + storeName);
+  return requestValue(store.index("byProduct").count(productId));
+}
