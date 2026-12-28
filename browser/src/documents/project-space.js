@@ -9,7 +9,8 @@ import {
 } from "../collaboration/invitation.js";
 import {
   issueAccessGrant, verifyAccessGrant, saveAccessGrant,
-  createProjectAccessPolicy
+  issueAccessRevocation, verifyAccessRevocation, saveAccessRevocation,
+  loadProjectAccessRecords, createProjectAccessPolicy
 } from "../collaboration/access-policy.js";
 import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
@@ -110,13 +111,22 @@ export async function createProjectSharePackage(database, productId, projectId, 
   participantPublicKey,
   baseUrl,
   roleId = "editor",
-  lifetimeSeconds = 86400
+  lifetimeSeconds = 86400,
+  invitation = null
 } = {}) {
   const project = requireProject(await getProject(database, productId, projectId));
   const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
   if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
     throw new Error("Seule l'identité propriétaire locale peut inviter des participants.");
   }
+  const roomInvitation = invitation || createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
+  if (roomInvitation.projectId !== projectId ||
+      !(roomInvitation.secret instanceof Uint8Array) || roomInvitation.secret.byteLength !== 32 ||
+      !Number.isSafeInteger(roomInvitation.expiresAt) || roomInvitation.expiresAt <= Date.now() ||
+      JSON.stringify(normalizeProjectRelays(roomInvitation.relays)) !== JSON.stringify(normalizeProjectRelays(project.relays))) {
+    throw new Error("L'invitation de salle est invalide, expirée ou appartient à un autre projet.");
+  }
+  const url = buildInvitationUrl(baseUrl, roomInvitation);
   let subject;
   try { subject = typeof participantPublicKey === "string" ? JSON.parse(participantPublicKey) : participantPublicKey; }
   catch { throw new TypeError("La clé publique du participant doit être un objet JWK JSON."); }
@@ -127,11 +137,9 @@ export async function createProjectSharePackage(database, productId, projectId, 
     roleId,
     roles: project.roles
   });
-  const invitation = createInvitation({ projectId, relays: project.relays, lifetimeSeconds });
-  const url = buildInvitationUrl(baseUrl, invitation);
   await saveAccessGrant(database, productId, grant);
   return {
-    invitation,
+    invitation: roomInvitation,
     grant,
     url,
     packageText: JSON.stringify({ invitationUrl: url, accessGrant: grant }, null, 2)
@@ -185,6 +193,81 @@ export async function acceptProjectSharePackage(database, productId, packageText
   return { project, invitation };
 }
 
+async function verifyProjectGrantIncludingExpired(grant, project) {
+  const expired = Number.isSafeInteger(grant?.expiresAt) && grant.expiresAt <= Date.now();
+  const verificationTime = expired ? grant.expiresAt - 1 : Date.now();
+  const checked = await verifyAccessGrant(grant, {
+    projectId: project.id,
+    ownerPublicKey: project.ownerPublicKey,
+    roles: project.roles,
+    now: verificationTime
+  });
+  return { checked, expired };
+}
+
+export async function listProjectMembers(database, productId, projectId) {
+  const project = requireProject(await getProject(database, productId, projectId));
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
+    throw new Error("Seule l'identité propriétaire locale peut administrer les membres.");
+  }
+  const records = await loadProjectAccessRecords(database, productId, projectId);
+  const revocations = [];
+  for (const revocation of records.revocations) {
+    if (await verifyAccessRevocation(revocation, {
+      projectId, ownerPublicKey: project.ownerPublicKey
+    })) revocations.push(revocation);
+  }
+  const members = [];
+  for (const grant of records.grants) {
+    const { checked, expired } = await verifyProjectGrantIncludingExpired(grant, project);
+    const revocation = revocations.find(item => item.grantId === grant.grantId);
+    const status = revocation ? "revoked" :
+      checked.valid && expired ? "expired" :
+      checked.valid ? "active" : "invalid";
+    members.push({
+      grantId: grant.grantId,
+      roleId: grant.roleId,
+      permissions: [...(grant.permissions || [])],
+      subjectPublicKey: grant.subjectPublicKey,
+      issuedAt: grant.issuedAt,
+      expiresAt: grant.expiresAt,
+      status,
+      revocation
+    });
+  }
+  return members.sort((left, right) =>
+    String(right.issuedAt).localeCompare(String(left.issuedAt)) ||
+    left.grantId.localeCompare(right.grantId)
+  );
+}
+
+export async function revokeProjectMember(database, productId, projectId, grantId, {
+  reason = "Révocation par le propriétaire"
+} = {}) {
+  const project = requireProject(await getProject(database, productId, projectId));
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  if (!ownerIdentity || !publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey)) {
+    throw new Error("Seule l'identité propriétaire locale peut révoquer un accès.");
+  }
+  if (typeof grantId !== "string" || !grantId.trim()) throw new TypeError("Identifiant de grant requis.");
+  const records = await loadProjectAccessRecords(database, productId, projectId);
+  const grant = records.grants.find(item => item.grantId === grantId);
+  if (!grant) throw new Error("Grant de participant introuvable.");
+  const { checked } = await verifyProjectGrantIncludingExpired(grant, project);
+  if (!checked.valid) throw new Error("Le grant du participant est invalide et ne peut pas être révoqué.");
+  for (const existing of records.revocations) {
+    if (existing.grantId === grantId && await verifyAccessRevocation(existing, {
+      projectId, ownerPublicKey: project.ownerPublicKey
+    })) return { revoked: false, revocation: existing };
+  }
+  const revocation = await issueAccessRevocation({
+    projectIdentity: ownerIdentity, projectId, grant, reason
+  });
+  await saveAccessRevocation(database, productId, revocation);
+  return { revoked: true, revocation };
+}
+
 export async function openLocalProjectRoom(database, productId, projectId, {
   invitation = null,
   iceServers = [],
@@ -216,17 +299,16 @@ export async function openLocalProjectRoom(database, productId, projectId, {
     throw new Error("Créez ou acceptez un lien d'invitation valide avant d'ouvrir la salle.");
   }
   let signaling;
+  const signalingSecret = invite.secret.slice();
   try {
     signaling = await createNostrSignalingSession({
       relays: invite.relays,
       projectId,
-      inviteSecret: invite.secret,
+      inviteSecret: signalingSecret,
       onError
     });
   } finally {
-    // The rendezvous secret is a one-shot input; do not retain it after setup,
-    // including when relay initialization fails.
-    invite.secret.fill(0);
+    signalingSecret.fill(0);
   }
   const identityProofProvider = context => createSessionIdentityProof({
     identity: participantIdentity,
