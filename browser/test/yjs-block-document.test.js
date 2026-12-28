@@ -124,3 +124,35 @@ test("remote changes notify observers with a validated block snapshot", () => {
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
   assert.equal(observed.at(-1).title, "Mis à jour à distance");
 });
+
+
+test("collaborative table rows and columns remain rectangular and converge", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(fixture());
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  left.insertTableRow("t-1", 2, ["Bob", "3"]);
+  left.insertTableColumn("t-1", 2, ["", "", "Note"]);
+  left.updateTableCell("t-1", 2, 2, "à revoir");
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  let table = right.snapshot().blocks.find(block => block.id === "t-1");
+  assert.deepEqual(table.rows, [["Nom", "Valeur", ""], ["Alice", "1", ""], ["Bob", "3", "à revoir"]]);
+  right.deleteTableRow("t-1", 1);
+  right.deleteTableColumn("t-1", 1);
+  Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
+  const leftTable = left.snapshot().blocks.find(block => block.id === "t-1");
+  const rightTable = right.snapshot().blocks.find(block => block.id === "t-1");
+  assert.deepEqual(leftTable, rightTable);
+  assert.deepEqual(leftTable.rows, [["Nom", ""], ["Bob", "à revoir"]]);
+  assert.throws(() => left.deleteTableRow("t-1", 0), /deux lignes/);
+  left.deleteTableColumn("t-1", 0);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  assert.deepEqual(left.snapshot().blocks.find(block => block.id === "t-1").rows, [[""], ["à revoir"]]);
+  assert.deepEqual(left.snapshot().blocks.find(block => block.id === "t-1"),
+    right.snapshot().blocks.find(block => block.id === "t-1"));
+  assert.throws(() => left.deleteTableColumn("t-1", 0), /une colonne/);
+});
