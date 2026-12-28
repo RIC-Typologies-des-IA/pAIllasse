@@ -110,6 +110,18 @@ test("uses a dedicated presentation channel and serializes authorized co-present
       "La commande du co-présentateur n'a pas été séquencée.");
     assert.equal(left.getSnapshot().state.route, "/projects");
     assert.equal(right.getSnapshot().sequence, 1);
+
+    left.requestTransfer(pair.rightId);
+    await waitFor(() => right.getSnapshot()?.pendingTransfer?.to === pair.rightId,
+      "La demande de transfert n'a pas été publiée.");
+    const previousEpoch = right.getSnapshot().epoch;
+    right.acceptTransfer();
+    await waitFor(() => left.getSnapshot()?.leadPresenterId === pair.rightId,
+      "Le transfert accepté n'a pas été appliqué par le séquenceur.");
+    assert.equal(left.getSnapshot().epoch, previousEpoch + 1);
+    right.command("navigate", { route: "/projects", resourceId: "project-one:main-document" });
+    await waitFor(() => left.getSnapshot()?.sequence === 2,
+      "Le nouveau présentateur n'a pas pu commander après le transfert.");
   } finally {
     await Promise.all([left.close(), right.close()]);
   }
