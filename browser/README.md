@@ -72,3 +72,8 @@ npm run check
 Le build génère `app.bundle.js`, `collaboration.bundle.js`, `presentation-demo.bundle.js` et le site statique dans `dist/`. Le workflow GitHub Actions construit et valide `dist/` avant publication. Pour le premier déploiement, un administrateur doit activer GitHub Pages dans **Settings → Pages** et choisir **GitHub Actions** comme source. Tant que ce réglage manque, la CI valide le build et signale que la publication est ignorée.
 
 Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur localhost/loopback pour les services locaux.
+
+
+### Espace Projet collaboratif
+
+Une première interface Projet permet de créer un projet, de copier sa clé publique participante, d'émettre un paquet d'invitation signé pour une identité précise, puis d'ouvrir une salle documentaire WebRTC avec édition et commentaires partagés. Les secrets d'invitation ne sont jamais persistés dans IndexedDB. Les limites de cette tranche (un document principal, configuration WSS, invitation nécessaire après rechargement, absence d'UI de révocation) sont détaillées dans `docs/collaborative-block-documents.md`.
