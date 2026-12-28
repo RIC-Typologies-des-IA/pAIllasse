@@ -17,6 +17,7 @@ export async function openCollaborativeBlockDocumentRoom({
   initialDocument = null,
   onPersistenceError = () => {},
   onPeerState = () => {},
+  onPeerPresence = () => {},
   onError = () => {}
 } = {}) {
   if (typeof identityProofProvider !== "function") {
@@ -39,6 +40,7 @@ export async function openCollaborativeBlockDocumentRoom({
     initialDocument,
     onPersistenceError,
     onPeerError: onError,
+    onPeerPresence,
     authorizePeer: async ({ peerId, context }) => {
       if (context?.source !== MESH_AUTHORIZATION_CONTEXT) {
         return { allowed: false, reason: "untrusted-channel-source" };
@@ -97,6 +99,8 @@ export async function openCollaborativeBlockDocumentRoom({
     permissions: session.permissions,
     blocks: session.blocks,
     comments: session.comments,
+    publishPresence: value => session.publishPresence(value),
+    get peerPresence() { return session.peerPresence; },
     get peerIds() { return [...mesh.peerIds]; },
     get connectedPeerIds() { return [...mesh.connectedPeerIds]; },
     closePeer(peerId) {
