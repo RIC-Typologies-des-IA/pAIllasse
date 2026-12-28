@@ -72,3 +72,5 @@ npm run check
 Le build génère `app.bundle.js`, `collaboration.bundle.js`, `presentation-demo.bundle.js` et le site statique dans `dist/`. Le workflow GitHub Actions construit et valide `dist/` avant publication. Pour le premier déploiement, un administrateur doit activer GitHub Pages dans **Settings → Pages** et choisir **GitHub Actions** comme source. Tant que ce réglage manque, la CI valide le build et signale que la publication est ignorée.
 
 Les endpoints distants doivent utiliser HTTPS. HTTP est accepté uniquement sur localhost/loopback pour les services locaux.
+
+Une session collaborative persistante compose les adaptateurs Yjs, le journal IndexedDB append-only et le hub de synchronisation ; elle vérifie l'accès local et l'autorisation de chaque pair avant l'attachement d'un canal.
