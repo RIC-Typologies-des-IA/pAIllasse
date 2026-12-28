@@ -26,7 +26,7 @@ const BLOCK_LABELS = {
   code: "Code", "list-item": "Élément de liste", divider: "Séparateur", table: "Tableau"
 };
 
-export async function renderPersonalDocumentsWorkspace({ root, product, storageState, onBack, presentationControls }) {
+export async function renderPersonalDocumentsWorkspace({ root, product, storageState, onBack, presentationControls, onSendSelectionToChat }) {
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
@@ -348,6 +348,34 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
         commentButton.disabled = dirty || saving;
         commentButton.title = dirty ? "Enregistrez le document avant de commenter." : "Ajouter un commentaire au passage sélectionné.";
         card.append(commentButton);
+        const sendSelectionButton = button("Interroger le chat sur la sélection", "button button-secondary button-small", () => {
+          const start = textarea.selectionStart;
+          const end = textarea.selectionEnd;
+          if (start === end) {
+            setStatus("Sélectionnez d'abord le passage à transmettre au chat.", "warning");
+            textarea.focus();
+            return;
+          }
+          const quote = textarea.value.slice(start, end);
+          if (!quote.trim()) {
+            setStatus("La sélection ne contient aucun texte à transmettre.", "warning");
+            return;
+          }
+          if (quote.length > 20_000) {
+            setStatus("La sélection dépasse la limite de 20 000 caractères.", "warning");
+            return;
+          }
+          onSendSelectionToChat?.({
+            type: "document-selection",
+            documentId: activeDocument.id,
+            documentTitle: documentState.title,
+            blockId: block.id,
+            quote
+          });
+        });
+        sendSelectionButton.disabled = !onSendSelectionToChat || saving;
+        sendSelectionButton.title = "Transmettre uniquement le passage sélectionné au chat.";
+        card.append(sendSelectionButton);
         const blockAnnotations = annotations.filter(thread => thread.anchor.blockId === block.id);
         for (const thread of blockAnnotations) {
           card.append(renderAnnotationThread(thread, resolveAnnotationAnchor(documentState, thread)));

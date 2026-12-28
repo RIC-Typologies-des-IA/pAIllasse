@@ -32,7 +32,7 @@ Les contenus restent textuels dans cette première interface. Les commentaires c
 
 - L'export Markdown couvre les structures prises en charge, sans garantir la conservation d'extensions ou de mises en forme inconnues.
 - Les documents personnels sont locaux à ce navigateur et à cette base produit.
-- Les fils de commentaires sont enregistrés dans le même enregistrement IndexedDB que le document, avec une révision indépendante pour éviter qu'un onglet écrase les commentaires d'un autre. Chaque mutation vérifie atomiquement la révision du contenu et celle des commentaires ; une écriture concurrente obsolète est refusée et doit être rechargée.
+- Les fils de commentaires sont enregistrés dans le même enregistrement IndexedDB que le document, avec une révision indépendante pour éviter qu'un onglet écrase les commentaires d'un autre. Chaque mutation vérifie atomiquement la révision du contenu et celle des commentaires ; une écriture concurrente obsolète est refusée et doit être rechargée. Chaque mutation vérifie atomiquement la révision du contenu et celle des commentaires ; une écriture concurrente obsolète est refusée et doit être rechargée.
 - Les commentaires ciblés sont actuellement disponibles sur les blocs textuels ; les cellules de tableaux et les sélections traversant plusieurs blocs ne sont pas encore ciblées.
 - Aucun mécanisme de synchronisation multi-appareil n'est activé pour ces documents.
 - Les documents de projet partagés utiliseront les grants et l'adaptateur Yjs, avec une politique explicite ; ils ne sont pas créés par cette interface.

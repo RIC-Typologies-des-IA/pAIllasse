@@ -146,6 +146,21 @@ try {
   await page.getByText(/Enregistré · révision 1/).waitFor({ timeout: 10000 });
   const documentBlock = page.locator(".block-textarea");
   await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
+  await page.getByRole("button", { name: "Interroger le chat sur la sélection" }).click();
+  await page.getByText(/Passage documentaire joint · Notes de test/).waitFor({ timeout: 5000 });
+  await page.locator(".chat-input").fill("Explique ce passage.");
+  await page.getByRole("button", { name: "Envoyer" }).click();
+  const contextualMessage = page.locator(".chat-message.message-user").filter({ hasText: "Explique ce passage." }).last();
+  await contextualMessage.waitFor({ timeout: 5000 });
+  const contextualMessageText = await contextualMessage.locator(".message-content").textContent();
+  if (!contextualMessageText.includes("Notes de test") || !contextualMessageText.includes("\nBloc")) {
+    throw new Error("Le contexte documentaire sélectionné n'a pas été joint au message utilisateur.");
+  }
+  await page.waitForFunction(() => document.querySelectorAll(".chat-message.message-assistant").length >= 2);
+  await page.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await page.getByRole("button", { name: "Notes de test", exact: true }).click();
+  await page.locator(".block-textarea").waitFor();
+  await documentBlock.evaluate(node => { node.focus(); node.setSelectionRange(0, 4); });
   await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
   await page.getByRole("button", { name: "Commenter la sélection" }).click();
   await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });

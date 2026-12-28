@@ -50,7 +50,7 @@ function statusLabel(status) {
   return ({ streaming: "Génération…", complete: "", error: "Échec", stopped: "Interrompu" })[status] || "";
 }
 
-export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, presentationControls }) {
+export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, presentationControls, initialDocumentContext = null }) {
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
@@ -75,6 +75,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   let activeProfileId = "";
   let controller = null;
   let busy = false;
+  let documentContext = normalizeDocumentContext(initialDocumentContext);
 
   const shell = element("div", "chat-workspace");
   const sidebar = element("aside", "chat-sidebar");
@@ -97,6 +98,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   messageList.setAttribute("aria-live", "polite");
   const emptyState = element("div", "chat-empty-state");
   const composer = element("form", "chat-composer");
+  const documentContextPanel = element("section", "chat-document-context");
   const textarea = element("textarea", "chat-input");
   textarea.rows = 2;
   textarea.placeholder = "Écrire un message…";
@@ -108,7 +110,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const stopButton = button("Arrêter", "button button-secondary", () => controller?.abort());
   stopButton.hidden = true;
   composerActions.append(status, stopButton, sendButton);
-  composer.append(textarea, composerActions);
+  composer.append(documentContextPanel, textarea, composerActions);
   main.append(mainHeader, messageList, composer);
   sidebarHeader.append(element("div", "chat-sidebar-title", "Conversations"));
   sidebarHeader.append(button("+ Nouvelle", "button button-primary button-small", () => createNewConversation()));
@@ -131,6 +133,33 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   if (presentationControls) navigation.append(presentationControls);
   topbar.append(brand, navigation, element("span", "platform-label", "pAIllasse · Chat IA"));
   root.replaceChildren(topbar, shell);
+
+  function normalizeDocumentContext(value) {
+    if (!value || value.type !== "document-selection" ||
+        typeof value.documentId !== "string" || !value.documentId ||
+        typeof value.blockId !== "string" || !value.blockId ||
+        typeof value.quote !== "string" || !value.quote.trim() || value.quote.length > 20_000) return null;
+    return {
+      type: "document-selection",
+      documentId: value.documentId,
+      documentTitle: String(value.documentTitle || "Document sans titre").slice(0, 200),
+      blockId: value.blockId,
+      quote: value.quote
+    };
+  }
+
+  function renderDocumentContext() {
+    documentContextPanel.replaceChildren();
+    documentContextPanel.hidden = !documentContext;
+    if (!documentContext) return;
+    const heading = element("strong", "", "Passage documentaire joint · " + documentContext.documentTitle);
+    const quote = element("p", "chat-document-context-quote", documentContext.quote);
+    const remove = button("Retirer", "button button-secondary button-small", () => {
+      documentContext = null;
+      renderDocumentContext();
+    });
+    documentContextPanel.append(heading, quote, remove);
+  }
 
   function setStatus(message, kind = "") {
     status.textContent = message;
@@ -267,6 +296,11 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     event.preventDefault();
     const text = textarea.value.trim();
     if (!text || busy || !activeConversation) return;
+    const messageContent = documentContext
+      ? "Demande :\n" + text + "\n\nContexte documentaire sélectionné (« " +
+        documentContext.documentTitle + " », document " + documentContext.documentId + ", bloc " +
+        documentContext.blockId + ") :\n" + documentContext.quote
+      : text;
     const profile = effectiveProfile();
     if (!profile || !profile.model) {
       setStatus("Choisissez un modèle dans la configuration du moteur.", "warning");
@@ -281,8 +315,10 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     textarea.value = "";
     try {
       const userAppend = await appendConversationMessage(database, productId, {
-        conversationId: activeConversation.id, role: "user", content: text, createdAt: now(), status: "complete"
+        conversationId: activeConversation.id, role: "user", content: messageContent, createdAt: now(), status: "complete"
       }, { actorId });
+      documentContext = null;
+      renderDocumentContext();
       activeConversation = userAppend.conversation;
       title.textContent = activeConversation.title || "Nouvelle conversation";
       const history = await listConversationMessages(database, productId, activeConversation.id, { actorId });
@@ -634,6 +670,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     dialog.showModal();
   }
 
+  renderDocumentContext();
   refreshProfileSelect();
   refreshPromptSelect();
   await refreshConversations();
