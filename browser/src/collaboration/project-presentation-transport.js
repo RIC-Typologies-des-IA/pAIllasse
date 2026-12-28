@@ -68,6 +68,7 @@ function parseMessage(data) {
  */
 export function createProjectPresentationTransport({
   signaling,
+  projectId,
   meshFactory,
   authorizePeer,
   identityProofProvider,
@@ -79,6 +80,7 @@ export function createProjectPresentationTransport({
   onSnapshot = () => {}
 } = {}) {
   if (!signaling || typeof signaling.publicKey !== "string" ||
+      typeof projectId !== "string" || !projectId ||
       typeof identityProofProvider !== "function" || typeof authorizePeer !== "function" ||
       typeof meshFactory !== "function" || !Array.isArray(localPermissions) ||
       typeof onPeerState !== "function" || typeof onError !== "function" ||
@@ -138,7 +140,7 @@ export function createProjectPresentationTransport({
   }
 
   function sendHello(peerId) {
-    return send(peerId, "hello", { projectId: signaling.projectId || null });
+    return send(peerId, "hello", { projectId: projectId || null });
   }
 
   function isAuthorizedPresenter(peerId) {
@@ -150,7 +152,7 @@ export function createProjectPresentationTransport({
   }
 
   function acceptSnapshot(peerId, snapshot) {
-    if (coordinator || !snapshot || snapshot.projectId !== signaling.projectId ||
+    if (coordinator || !snapshot || snapshot.projectId !== projectId ||
         snapshot.coordinatorId !== peerId || snapshot.status !== "active" ||
         !Number.isSafeInteger(snapshot.epoch) || !Number.isSafeInteger(snapshot.sequence) ||
         snapshot.epoch < lastEpoch ||
@@ -169,7 +171,7 @@ export function createProjectPresentationTransport({
     const snapshot = session?.getSnapshot();
     if (!snapshot || !authorization?.allowed) return;
     if (message.type === "hello") {
-      if (message.projectId !== signaling.projectId) return;
+      if (message.projectId !== projectId) return;
       session.addParticipant(peerId);
       send(peerId, "snapshot", { snapshot: session.getSnapshot() });
       publishSnapshot();
@@ -304,7 +306,7 @@ export function createProjectPresentationTransport({
       if (mesh) return;
       mesh = meshFactory({
         signaling,
-        projectId: signaling.projectId,
+        projectId: projectId,
         identityProofProvider,
         accessGrant,
         iceServers,
@@ -327,14 +329,19 @@ export function createProjectPresentationTransport({
       const sessionId = randomId();
       session = createPresentationSession({
         sessionId,
-        projectId: signaling.projectId,
+        projectId: projectId,
         coordinatorId: localParticipantId,
         leadPresenterId: localParticipantId,
         presenters: [localParticipantId],
         participants: [localParticipantId],
-        initialState: safeState(initialState, signaling.projectId)
+        initialState: safeState(initialState, projectId)
       });
       coordinator = true;
+      for (const [peerId, authorization] of authorizations) {
+        if (authorization?.allowed === true && authorization.permissions?.includes("read")) {
+          session.addParticipant(peerId);
+        }
+      }
       session.subscribe(emitLocalSnapshot);
       publishSnapshot();
       return session.getSnapshot();
@@ -349,7 +356,7 @@ export function createProjectPresentationTransport({
       ensureLocalPresenter();
       if (coordinator) {
         const command = session.command(localParticipantId, kind,
-          kind === "navigate" ? safeState(payload, signaling.projectId) : payload, commandId);
+          kind === "navigate" ? safeState(payload, projectId) : payload, commandId);
         publishSnapshot();
         return command;
       }
@@ -359,7 +366,7 @@ export function createProjectPresentationTransport({
       }
       if (!send(snapshot.coordinatorId, "command-intent", {
         actorId: localParticipantId, epoch: snapshot.epoch, commandId, kind,
-        payload: kind === "navigate" ? safeState(payload, signaling.projectId) : payload
+        payload: kind === "navigate" ? safeState(payload, projectId) : payload
       })) throw new Error("Le séquenceur de présentation n'est pas joignable.");
       return true;
     },
