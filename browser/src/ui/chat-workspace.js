@@ -113,7 +113,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   main.append(mainHeader, messageList, composer);
   sidebarHeader.append(element("div", "chat-sidebar-title", navigationLabels.home || "Conversations"));
   sidebarHeader.append(button("+ Nouvelle", "button button-primary button-small", () => createNewConversation()));
-  sidebar.append(sidebarHeader, conversationList, button("Configurer les moteurs", "button button-secondary sidebar-configure", () => openProviderSettings()));
+  sidebar.append(sidebarHeader, conversationList, button(navigationLabels.inference || "Configurer les moteurs", "button button-secondary sidebar-configure", () => openProviderSettings()));
   shell.append(sidebar, main);
 
   const topbar = element("header", "topbar");
