@@ -2,6 +2,7 @@ import { assertBlockDocument, createBlock, createBlockDocument } from "./block-m
 
 const RESOURCE_ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,127}$/;
 const CATALOG_ENTRY_PREFIX = "catalog-entry-";
+const CATALOG_COLLECTION_PREFIX = "catalog-collection-";
 
 function requireText(value, label, maximum = 200) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > maximum) {
@@ -30,6 +31,19 @@ export function createProjectCatalogEntry({ resourceId, title, createdAt = new D
   });
 }
 
+export function createProjectCatalogCollection({ collectionId, title, createdAt = new Date().toISOString() } = {}) {
+  const id = requireResourceId(collectionId);
+  const label = requireText(title, "Le nom de la collection");
+  if (typeof createdAt !== "string" || !Number.isFinite(Date.parse(createdAt))) {
+    throw new TypeError("Date de création de la collection invalide.");
+  }
+  return createBlock("paragraph", {
+    id: CATALOG_COLLECTION_PREFIX + id,
+    text: label,
+    attrs: { catalogCollection: true, collectionId: id, collectionStatus: "active", createdAt }
+  });
+}
+
 export function createProjectCatalogDocument({ projectId, projectTitle, mainResourceId = "main-document" } = {}) {
   const id = requireText(projectId, "L'identifiant du projet", 256);
   const title = requireText(projectTitle, "Le nom du projet");
@@ -43,8 +57,17 @@ export function createProjectCatalogDocument({ projectId, projectTitle, mainReso
 export function listProjectCatalogEntries(document) {
   assertBlockDocument(document);
   const resources = new Set();
+  const collections = new Set();
   const entries = [];
   for (const block of document.blocks) {
+    if (block.attrs?.catalogCollection === true) {
+      const collectionId = requireResourceId(block.attrs.collectionId);
+      if (collections.has(collectionId)) throw new Error("Une collection apparaît plusieurs fois dans le catalogue.");
+      collections.add(collectionId);
+      if (block.attrs.collectionStatus !== "active") throw new Error("État de collection invalide.");
+      requireText(block.text || "Collection sans nom", "Le nom de la collection");
+      continue;
+    }
     if (block.attrs?.catalogEntry !== true) continue;
     const resourceId = requireResourceId(block.attrs.resourceId);
     if (resources.has(resourceId)) throw new Error("Une ressource documentaire apparaît plusieurs fois dans le catalogue.");
@@ -60,7 +83,8 @@ export function listProjectCatalogEntries(document) {
       resourceId,
       title,
       createdAt: block.attrs.createdAt || null,
-      status
+      status,
+      collectionId: block.attrs.collectionId ? requireResourceId(block.attrs.collectionId) : null
     });
   }
   return entries;
@@ -78,4 +102,35 @@ export function archiveProjectCatalogEntry(adapter, entryId) {
     throw new TypeError("Un adaptateur de catalogue modifiable est requis.");
   }
   adapter.setBlockAttribute(entryId, "documentStatus", "archived");
+}
+
+
+export function listProjectCatalogCollections(document) {
+  assertBlockDocument(document);
+  const collections = [];
+  const ids = new Set();
+  for (const block of document.blocks) {
+    if (block.attrs?.catalogCollection !== true || block.attrs.collectionStatus !== "active") continue;
+    const collectionId = requireResourceId(block.attrs.collectionId);
+    if (ids.has(collectionId)) throw new Error("Une collection apparaît plusieurs fois dans le catalogue.");
+    ids.add(collectionId);
+    collections.push({
+      id: block.id,
+      collectionId,
+      title: requireText(block.text || "Collection sans nom", "Le nom de la collection"),
+      createdAt: block.attrs.createdAt || null
+    });
+  }
+  return collections;
+}
+
+export function moveProjectCatalogEntry(adapter, entryId, collectionId = null) {
+  if (!adapter || typeof adapter.setBlockAttribute !== "function") {
+    throw new TypeError("Un adaptateur de catalogue modifiable est requis.");
+  }
+  if (collectionId === null) {
+    adapter.setBlockAttribute(entryId, "collectionId", null);
+    return;
+  }
+  adapter.setBlockAttribute(entryId, "collectionId", requireResourceId(collectionId));
 }
