@@ -241,8 +241,12 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
         kind: "text-selection", blockId: "p-1",
         start: Array.from(caret.start), end: Array.from(caret.end)
       });
-      await waitFor(() => rightPresence.some(state => state.presence?.start?.join(",") === Array.from(caret.start).join(",")));
-      const receivedCaret = rightPresence.find(state => state.presence?.start?.join(",") === Array.from(caret.start).join(",")).presence;
+      await waitFor(() => rightPresence.some(state =>
+        state.presence?.start?.join(",") === Array.from(caret.start).join(",") &&
+        state.presence?.end?.join(",") === Array.from(caret.end).join(",")));
+      const receivedCaret = rightPresence.find(state =>
+        state.presence?.start?.join(",") === Array.from(caret.start).join(",") &&
+        state.presence?.end?.join(",") === Array.from(caret.end).join(",")).presence;
       const resolvedCaret = right.blocks.resolveRelativeTextSelection(
         "p-1", Uint8Array.from(receivedCaret.start), Uint8Array.from(receivedCaret.end)
       );
