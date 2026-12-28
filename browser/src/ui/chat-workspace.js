@@ -647,6 +647,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   }
 
   refreshProfileSelect();
+  refreshPromptSelect();
   await refreshConversations();
   if (conversations.length) await openConversation(conversations[0].id);
   else if (profiles.length) await createNewConversation();
