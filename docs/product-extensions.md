@@ -23,7 +23,7 @@ Le contrat public actuel est volontairement réduit à `initializeStorage({ prod
 
 ## Propriété des migrations
 
-- pAIllasse possède l'ouverture de sa base, les magasins génériques, les transactions, les marqueurs, les primitives cryptographiques génériques et les API de lecture historique en lecture seule.
+- pAIllasse possède l'ouverture de sa base, les magasins génériques, les transactions, les marqueurs, les primitives cryptographiques génériques et les API de lecture historique en lecture seule (`openExistingDatabaseReadOnly`). Les imports sont ajoutés par `commitProductImportBatch`, qui écrit atomiquement un lot et son marqueur sans écraser les enregistrements existants.
 - Le produit possède la découverte de ses anciennes bases, la compréhension de ses magasins historiques, les transformations métier, les correspondances d'identifiants et la politique de reprise de ses préférences.
 - Une migration produit est explicite, idempotente, non destructive et signale les conflits. La source historique n'est jamais supprimée par le runtime générique.
 - Une extension absente signifie « aucune migration produit requise » ; le runtime ne doit pas inférer un produit à partir de son identifiant ou d'un nom de base.
