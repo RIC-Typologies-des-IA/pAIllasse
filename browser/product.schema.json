@@ -339,6 +339,70 @@
           }
         }
       }
+    },
+    "presentation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "workspaceTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "laboratoryTitle": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "navigation": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "home": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "prompts": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "inference": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "documents": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            }
+          }
+        },
+        "principles": {
+          "type": "array",
+          "maxItems": 6,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "title",
+              "description"
+            ],
+            "properties": {
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 120
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              }
+            }
+          }
+        }
+      }
     }
   }
 }
