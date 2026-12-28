@@ -2,7 +2,8 @@ import { createLocalParticipantIdentity } from "../collaboration/identity-vault.
 import { createBlock } from "../documents/block-model.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
-  createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom
+  createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
+  listProjectMembers, revokeProjectMember
 } from "../documents/project-space.js";
 
 const el = (tag, className = "", text) => {
@@ -53,7 +54,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   const brandText = el("div", "brand-text");
   brandText.append(el("div", "brand-copy", product.identity.title), el("p", "brand-subtitle", "Laboratoire IA du RIC"));
   brand.append(logo, brandText);
-  topbar.append(brand, button("Chat", "button button-secondary", () => leaveRoom().then(() => onBack?.())),
+  topbar.append(brand, button("Chat", "button button-secondary", () => leaveRoom().then(() => {
+    invitation?.secret?.fill(0);
+    invitation = null;
+    onBack?.();
+  })),
     el("span", "platform-label", "pAIllasse · Projets"));
 
   const page = el("main", "projects-workspace");
@@ -96,7 +101,6 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       renderProjectList();
       invitation = accepted.invitation;
       await openProject(accepted.project, invitation);
-      invitation = null;
     } catch (error) {
       status.textContent = error?.message || "Impossible de rejoindre ce projet.";
     }
@@ -145,8 +149,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     invitePanel.append(el("p", "", "Ouvrez d'abord le document pour travailler seul ou avec des participants déjà invités."));
     invitePanel.append(button("Ouvrir le document", "button button-secondary", async () => {
       try {
-        const ownerInvitation = await createProjectRoomInvitation(database, productId, activeProject.id);
-        await openProject(activeProject, ownerInvitation);
+        if (!invitation || invitation.expiresAt <= Date.now()) {
+          invitation?.secret?.fill(0);
+          invitation = await createProjectRoomInvitation(database, productId, activeProject.id);
+        }
+        await openProject(activeProject, invitation);
       } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
     }));
     invitePanel.append(el("h3", "", "Inviter un participant"));
@@ -161,21 +168,35 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     }
     const invitationOutput = textarea("Le paquet d'invitation signé apparaîtra ici.", "Paquet d'invitation");
     invitationOutput.readOnly = true;
-    const generate = button("Générer le lien et ouvrir la salle", "button button-primary", async () => {
+    const openWithInvitation = button("Ouvrir la salle avec ce lien", "button button-secondary", async () => {
+      if (!invitation) return;
+      try {
+        const selectedInvitation = invitation;
+        await openProject(activeProject, selectedInvitation);
+      } catch (error) { status.textContent = error?.message || "Ouverture de la salle impossible."; }
+    });
+    openWithInvitation.disabled = !invitation;
+    const generate = button("Générer le paquet d'invitation", "button button-primary", async () => {
       try {
         const created = await createProjectSharePackage(database, productId, activeProject.id, {
           participantPublicKey: participantKey.value,
           roleId: role.value,
-          baseUrl: location.href.split("#")[0]
+          baseUrl: location.href.split("#")[0],
+          invitation
         });
         invitation = created.invitation;
         sharePackageText = created.packageText;
         invitationOutput.value = created.packageText;
-        await openProject(activeProject, invitation);
-        invitation = null;
-      } catch (error) { status.textContent = error?.message || "Création du lien impossible."; }
+        openWithInvitation.disabled = false;
+        status.dataset.kind = "success";
+        status.textContent = "Paquet signé créé. Vous pouvez le transmettre même avant d'ouvrir la salle.";
+      } catch (error) {
+        status.dataset.kind = "error";
+        status.textContent = error?.message || "Création du lien impossible.";
+      }
     });
-    invitePanel.append(participantKey, role, generate, invitationOutput,
+    if (invitation) invitationOutput.value = sharePackageText;
+    invitePanel.append(participantKey, role, generate, openWithInvitation, invitationOutput,
       button("Copier le paquet", "button button-secondary", async () => {
         if (!invitationOutput.value) return;
         try {
@@ -184,6 +205,33 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         } catch { status.textContent = "Copie impossible : sélectionnez et copiez le texte manuellement."; }
       }));
     detail.append(invitePanel);
+
+    const membersPanel = el("section", "project-invite-panel");
+    membersPanel.append(el("h3", "", "Membres et accès"));
+    const members = await listProjectMembers(database, productId, activeProject.id);
+    if (!members.length) membersPanel.append(el("p", "", "Aucun accès externe n'a encore été accordé."));
+    for (const member of members) {
+      const row = el("article", "project-member");
+      const roleName = activeProject.roles.find(item => item.id === member.roleId)?.label || member.roleId;
+      const key = member.subjectPublicKey && typeof member.subjectPublicKey === "object"
+        ? JSON.stringify(member.subjectPublicKey) : "clé publique invalide";
+      const grantLabel = String(member.grantId || "grant inconnu");
+      row.append(el("strong", "", roleName + " · " + member.status),
+        el("small", "", "Clé participante : " + key.slice(0, 42) + "…"),
+        el("small", "", "Grant : " + grantLabel.slice(0, 12)));
+      if (member.status === "active") {
+        row.append(button("Révoquer l'accès", "button button-danger button-small", async () => {
+          if (!globalThis.confirm("Révoquer cet accès ? Le participant ne pourra plus se reconnecter à ce projet.")) return;
+          try {
+            await revokeProjectMember(database, productId, activeProject.id, member.grantId);
+            status.textContent = "Accès révoqué. La révocation est signée et sera vérifiée à chaque nouvelle connexion.";
+            await selectProject(activeProject.id);
+          } catch (error) { status.textContent = error?.message || "Révocation impossible."; }
+        }));
+      }
+      membersPanel.append(row);
+    }
+    detail.append(membersPanel);
   }
 
   async function openProject(project, invite) {
@@ -373,7 +421,10 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   }
 
   function dispose() {
-    return leaveRoom();
+    const closing = leaveRoom();
+    invitation?.secret?.fill(0);
+    invitation = null;
+    return closing;
   }
 
   renderProjectList();
