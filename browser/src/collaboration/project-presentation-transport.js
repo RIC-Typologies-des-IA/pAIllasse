@@ -14,8 +14,7 @@ function randomId() {
 
 function safeState(value, projectId) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
-      typeof value.route !== "string" || !value.route.startsWith("/") ||
-      value.route.startsWith("//") || value.route.length > MAX_ROUTE_LENGTH ||
+      value.route !== "/projects" || value.route.length > MAX_ROUTE_LENGTH ||
       /[\u0000-\u001f\\\\]/.test(value.route)) {
     throw new TypeError("État de présentation invalide.");
   }
@@ -159,17 +158,31 @@ export function createProjectPresentationTransport({
   function acceptSnapshot(peerId, snapshot) {
     if (coordinator || !snapshot || !isAuthorizedPresenter(peerId) ||
         snapshot.projectId !== projectId || snapshot.coordinatorId !== peerId ||
+        typeof snapshot.sessionId !== "string" || !snapshot.sessionId ||
         endedSessions.has(snapshot.sessionId) ||
         (remoteSnapshot && (remoteSnapshot.sessionId !== snapshot.sessionId ||
           remoteSnapshot.coordinatorId !== snapshot.coordinatorId)) || snapshot.status !== "active" ||
-        !Number.isSafeInteger(snapshot.epoch) || !Number.isSafeInteger(snapshot.sequence) ||
+        !Number.isSafeInteger(snapshot.epoch) || snapshot.epoch < 1 ||
+        !Number.isSafeInteger(snapshot.sequence) || snapshot.sequence < 0 ||
         snapshot.epoch < lastEpoch ||
         (snapshot.epoch === lastEpoch && snapshot.sequence < lastSequence) ||
         !Array.isArray(snapshot.participants) || !Array.isArray(snapshot.presenters) ||
-        !snapshot.participants.includes(localParticipantId)) return false;
+        !snapshot.participants.includes(localParticipantId) ||
+        !snapshot.participants.includes(snapshot.coordinatorId) ||
+        !snapshot.presenters.includes(snapshot.leadPresenterId) ||
+        snapshot.presenters.some(id => !snapshot.participants.includes(id)) ||
+        new Set(snapshot.participants).size !== snapshot.participants.length ||
+        new Set(snapshot.presenters).size !== snapshot.presenters.length) return false;
+    let state;
+    try { state = safeState(snapshot.state, projectId); }
+    catch { return false; }
     lastEpoch = snapshot.epoch;
     lastSequence = snapshot.sequence;
-    remoteSnapshot = structuredClone(snapshot);
+    remoteSnapshot = {
+      ...structuredClone(snapshot),
+      state,
+      lastCommand: null
+    };
     publishSnapshot();
     return true;
   }
@@ -188,7 +201,9 @@ export function createProjectPresentationTransport({
     if (message.type === "command-intent") {
       if (!isAuthorizedPresenter(peerId) || message.actorId !== peerId ||
           message.epoch !== snapshot.epoch || typeof message.commandId !== "string") return;
-      const command = session.command(peerId, message.kind, message.payload, message.commandId);
+      const payload = message.kind === "navigate"
+        ? safeState(message.payload, projectId) : message.payload;
+      const command = session.command(peerId, message.kind, payload, message.commandId);
       if (command) publishSnapshot();
       return;
     }
