@@ -40,7 +40,7 @@ Le chat propose un sélecteur de prompt par conversation. Les prompts intégrés
 
 Le bouton **Mes documents** ouvre un éditeur distinct du chat et des documents de produit. Les documents personnels utilisent un modèle à blocs stable : paragraphes, titres, citations, code, listes, séparateurs et tableaux. Les blocs peuvent être ajoutés, déplacés, modifiés et supprimés ; le document peut être exporté en Markdown.
 
-L'enregistrement est explicite et protégé par un contrôle de révision dans une transaction IndexedDB : si un autre onglet a enregistré une version plus récente, l'écriture obsolète est refusée. Les documents sont privés, isolés par produit et identité locale ; ils ne sont pas partagés automatiquement avec un projet.
+L'enregistrement est explicite et protégé par un contrôle de révision dans une transaction IndexedDB : si un autre onglet a enregistré une version plus récente, l'écriture obsolète est refusée. Les documents sont privés, isolés par produit et identité locale ; ils ne sont pas partagés automatiquement avec un projet. Une sélection textuelle peut être transmise explicitement au chat : le contexte documentaire est affiché avant envoi et reste modifiable ou retirable.
 
 ## Scoring des expériences
 
@@ -48,22 +48,15 @@ Le module `src/inference/scoring.js` évalue un texte à partir du profil `scori
 
 ## Collaboration
 
-Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Le suivi de présentation est raccordé aux vrais espaces Chat et Documents entre onglets de même origine ; le transport multi-appareils et l'orchestration complète des grants restent à finaliser.
+Le socle contient les primitives de collaboration : invitations avec secret dans le fragment URL, signalisation Nostr chiffrée, négociation WebRTC, synchronisation Yjs, identités ECDSA locales, grants et révocations signés, et journal d'opérations append-only. Le contrôle d'accès est refusé par défaut. Ces primitives sont testées, mais leur orchestration dans un parcours utilisateur complet, la découverte de pairs et les essais avec de vrais relais restent à finaliser.
 
-## Présentation collaborative
+## Présentation collaborative (banc d'essai)
 
-Dans les espaces Chat et Documents, les contrôles de présentation sont disponibles dans la barre supérieure :
+Depuis l'application, utiliser le bouton **Tester la présentation**, ou ouvrir directement `presentation-demo.html`. Le banc d'essai utilise désormais `BroadcastChannel` : chaque onglet est un participant indépendant, et les commandes de navigation du présentateur sont réellement propagées aux onglets qui ont choisi de suivre. Le suiveur peut quitter puis reprendre le suivi ; sa route personnelle est restaurée. Les participants peuvent être promus co-présentateurs et le transfert de main conserve l'état courant.
 
-- **Présenter** crée une session et affiche un code à communiquer aux autres participants.
-- **Rejoindre** permet de saisir le code depuis un autre onglet.
-- **Suivre** applique la navigation partagée uniquement après consentement.
-- **Quitter le suivi** restaure l'espace personnel ; **Reprendre** rejoint le dernier état partagé.
-- Le présentateur peut inviter un participant comme co-présentateur. Après acceptation, celui-ci peut piloter la navigation.
-- **Donner la main** propose le transfert au participant choisi ; celui-ci doit l'accepter. L'état et la séquence de présentation sont conservés.
+Pour tester : ouvrir la page dans un premier onglet, créer une session avec un code, puis ouvrir la même page dans un second onglet avec ce code et rejoindre la session. Cliquer sur **Suivre la présentation** dans le second onglet, puis naviguer depuis le premier : la route doit changer dans le second. Le banc d'essai vérifie également le retour à l'interface personnelle et la reprise au dernier état partagé.
 
-Le transport actuel utilise `BroadcastChannel` : les participants doivent utiliser le même navigateur, la même origine et le même profil de navigation. La page `presentation-demo.html` reste disponible pour tester isolément le moteur de session.
-
-**Limites importantes :** ce parcours n'est pas encore multi-appareils. Il ne met pas en œuvre le transport WebRTC de présentation ni l'autorisation des participants par grants signés de projet. Seules les routes Chat/Documents sont partagées : aucun identifiant de conversation, de document privé ou contenu personnel n'est transmis. Les espaces personnels sont conservés dans le DOM pendant le suivi, y compris les modifications non enregistrées.
+**Limite importante :** ce transport est inter-onglets et limité à la même origine/navigateur. Il ne constitue pas encore le transport WebRTC entre appareils, ni une validation des grants signés d'un projet réel. Il ne transmet aucune donnée de document ou de projet.
 
 ## Développement et déploiement
 
