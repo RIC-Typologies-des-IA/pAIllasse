@@ -115,7 +115,8 @@ export function listProjectCatalogCollections(document) {
   const collections = [];
   const ids = new Set();
   for (const block of document.blocks) {
-    if (block.attrs?.catalogCollection !== true || block.attrs.collectionStatus !== "active") continue;
+    if (block.attrs?.catalogCollection !== true) continue;
+    if (block.attrs.collectionStatus !== "active") throw new Error("État de collection invalide.");
     const collectionId = requireResourceId(block.attrs.collectionId);
     if (ids.has(collectionId)) throw new Error("Une collection apparaît plusieurs fois dans le catalogue.");
     ids.add(collectionId);
@@ -137,5 +138,10 @@ export function moveProjectCatalogEntry(adapter, entryId, collectionId = null) {
     adapter.setBlockAttribute(entryId, "collectionId", null);
     return;
   }
-  adapter.setBlockAttribute(entryId, "collectionId", requireResourceId(collectionId));
+  const targetId = requireResourceId(collectionId);
+  if (typeof adapter.snapshot !== "function" ||
+      !listProjectCatalogCollections(adapter.snapshot()).some(collection => collection.collectionId === targetId)) {
+    throw new Error("La collection cible n'existe pas dans le catalogue partagé.");
+  }
+  adapter.setBlockAttribute(entryId, "collectionId", targetId);
 }
