@@ -28,7 +28,7 @@ async function start() {
     });
     document.documentElement.lang = product.identity.locale;
     document.title = product.identity.title + " · " + (product.identity.subtitle || "Laboratoire IA du RIC");
-    const storageState = await initializeProductStorage({ product });
+    const storageState = await initializeProductStorage({\n      product,\n      initializeProduct: globalThis.PAILLASSE_PRODUCT_EXTENSION?.initializeStorage || null\n    });
     let currentWorkspace = null;
     let currentRoute = "/chat";
     const views = new Map();
