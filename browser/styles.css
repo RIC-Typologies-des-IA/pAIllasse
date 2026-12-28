@@ -200,3 +200,9 @@ h1 { margin: .4rem 0 1rem; color: #172b4d; font-size: clamp(2rem, 6vw, 3.4rem); 
 .annotation-orphans { margin: 1rem 0 2rem; border-color: #e4c78e; border-left-color: #b9852d; background: #fffaf0; }
 .annotation-orphans h3 { margin: 0; color: #7a5418; font-size: .95rem; }
 .annotation-orphans > p { margin: 0; color: #806b46; font-size: .82rem; line-height: 1.5; }
+
+
+.chat-document-context { display: flex; flex-direction: column; align-items: flex-start; gap: .45rem; margin-bottom: .65rem; padding: .7rem .85rem; border: 1px solid #cbd9e9; border-left: 3px solid #4776a8; border-radius: 9px; background: #f3f7fc; color: #334b66; }
+.chat-document-context[hidden] { display: none; }
+.chat-document-context strong { font-size: .82rem; }
+.chat-document-context-quote { max-height: 7rem; margin: 0; overflow: auto; color: #40546d; font-size: .85rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
