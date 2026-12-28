@@ -193,7 +193,6 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
-
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Projets", exact: true }).click();
   await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
@@ -203,7 +202,6 @@ try {
   await page.getByRole("button", { name: "Créer le projet" }).click();
   await page.getByRole("heading", { name: "Projet navigateur", exact: true }).waitFor();
   await page.getByRole("heading", { name: "Inviter un participant", exact: true }).waitFor();
-
   const participantPublicKey = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
@@ -246,6 +244,23 @@ try {
   await page.getByRole("button", { name: "Révoquer l'accès" }).click();
   await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
 
+  await page.getByRole("button", { name: "Ouvrir le document" }).click();
+  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  await page.getByText(/Présence en direct/).waitFor();
+  await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Doc secondaire");
+  await page.getByRole("button", { name: "Créer un document" }).click();
+  await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
+  await page.getByRole("button", { name: "Retour à la bibliothèque" }).click();
+  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  const secondaryDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire" });
+  await secondaryDocument.waitFor();
+  await page.evaluate(() => { window.prompt = () => "Doc secondaire renommé"; });
+  await secondaryDocument.getByRole("button", { name: "Renommer" }).click();
+  await page.getByText("Doc secondaire renommé", { exact: true }).waitFor();
+  const renamedDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire renommé" });
+  await renamedDocument.getByRole("button", { name: "Archiver" }).click();
+  await renamedDocument.waitFor({ state: "detached" });
+
   const projectStorage = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
@@ -261,7 +276,7 @@ try {
     } finally { db.close(); }
   });
   const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
-  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false) {
+  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== false) {
     throw new Error("Le projet créé n'a pas été correctement persisté.");
   }
   if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
