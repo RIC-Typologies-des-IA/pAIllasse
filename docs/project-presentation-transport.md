@@ -6,6 +6,9 @@ It does not reuse the Yjs document synchronization channel.
 ## Boundaries
 
 - Nostr is used only for encrypted rendezvous and WebRTC offer/answer/ICE signaling.
+- Document and presentation rendezvous derive distinct encrypted topics from the same
+  invitation secret (`collaboration` legacy default versus `presentation` scope),
+  preventing independent meshes from consuming each other's SDP/ICE messages.
 - Presentation snapshots and intents travel on the dedicated
   `paillasse-presentation-v1` WebRTC DataChannel.
 - Document updates remain on `paillasse-sync-v1` and are handled by the
@@ -35,9 +38,13 @@ personal workspace state is sent by this transport.
 
 ## Current acceptance boundary
 
-The deterministic transport tests exercise the separate channel, signed-role
-capability checks, co-presenter acceptance, command sequencing and private
-resource filtering. They do not prove connectivity across public networks,
+The deterministic transport tests exercise the separate channel, scoped Nostr
+topics, signed-role capability checks, co-presenter acceptance, command
+sequencing and private resource filtering. A Chromium smoke test also uses two
+independent BrowserContexts and a deterministic Nostr relay to exercise real
+WebRTC DataChannels, co-presentation, accepted handoff, sequenced scroll and
+session end. This validates independent browser storage and peer connections,
+but it does not prove connectivity across public networks,
 NAT traversal, relay reliability, or browser lifecycle recovery. Those require
 independent-browser/device tests with real signaling relays and suitable ICE
 servers before multi-device production readiness can be claimed.
