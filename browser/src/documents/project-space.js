@@ -278,6 +278,7 @@ export async function openLocalProjectRoom(database, productId, projectId, {
   initialDocument: suppliedInitialDocument = null,
   iceServers = [],
   onPeerState = () => {},
+  onPeerPresence = () => {},
   onError = () => {},
   onPersistenceError = () => {}
 } = {}) {
@@ -366,6 +367,7 @@ export async function openLocalProjectRoom(database, productId, projectId, {
       initialDocument,
       onPersistenceError,
       onPeerState,
+      onPeerPresence,
       onError
     });
     if (initialDocument) {
