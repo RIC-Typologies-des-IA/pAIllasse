@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   commitProductImportBatch,
+  countProductRecords,
   getMigrationMarker,
   listProjects,
   openExistingDatabaseReadOnly,
@@ -72,6 +73,7 @@ test("an import batch and its marker commit atomically and reject overwrites", a
     marker
   });
   assert.equal((await listProjects(db, productId))[0].title, "Imported");
+  assert.equal(await countProductRecords(db, "projects", productId), 1);
   assert.deepEqual(await getMigrationMarker(db, marker.id), marker);
   await assert.rejects(commitProductImportBatch(db, {
     productId,
