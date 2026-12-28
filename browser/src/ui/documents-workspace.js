@@ -346,7 +346,9 @@ export async function renderPersonalDocumentsWorkspace({ root, product, storageS
         card.append(textarea);
         let commentSelection = null;
         const captureCommentSelection = () => {
-          commentSelection = { start: textarea.selectionStart, end: textarea.selectionEnd };
+          const start = textarea.selectionStart;
+          const end = textarea.selectionEnd;
+          if (start !== end) commentSelection = { start, end };
         };
         textarea.addEventListener("select", captureCommentSelection);
         const commentButton = button("Commenter la sélection", "button button-secondary button-small", () =>
