@@ -367,6 +367,9 @@ export async function deleteDocument(db, productId, id) {
 const IMPORTABLE_STORES = new Set([
   "projects", "turns", "settings", "operations", "conversations", "messages", "documents"
 ]);
+const PRODUCT_COUNTABLE_STORES = new Set([
+  "projects", "turns", "settings", "operations", "conversations", "documents"
+]);
 
 /**
  * Open an existing database without creating it or exposing write operations.
@@ -444,7 +447,7 @@ export async function commitProductImportBatch(db, { productId, storeName, recor
 
 export async function countProductRecords(db, storeName, productId) {
   requireId(productId, "productId");
-  if (!IMPORTABLE_STORES.has(storeName)) throw new Error("Magasin de stockage non autorisé : " + storeName);
+  if (!PRODUCT_COUNTABLE_STORES.has(storeName)) throw new Error("Magasin non indexé par produit pour le comptage : " + storeName);
   const store = db.transaction(storeName, "readonly").objectStore(storeName);
   if (!store.indexNames.contains("byProduct")) throw new Error("Index byProduct absent dans " + storeName);
   return requestValue(store.index("byProduct").count(productId));
