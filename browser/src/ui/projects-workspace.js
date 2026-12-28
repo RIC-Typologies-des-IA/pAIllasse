@@ -43,6 +43,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let presentation = null;
   let presentationFollower = null;
   let presentationSnapshot = null;
+  let hasFollowedPresentation = false;
   let pendingPromotion = false;
   let activeProject = null;
   let unsubscribeBlocks = null;
@@ -283,6 +284,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       onError: error => { status.textContent = error?.message || "Erreur de présentation."; }
     });
     renderRoom();
+    renderPresentationControls();
     unsubscribeBlocks = room.blocks.observe(() => renderDocument());
     unsubscribeComments = room.comments.observe(() => renderComments());
     status.textContent = "Salle ouverte. Les droits proviennent de l'identité et du grant vérifiés.";
@@ -297,7 +299,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   function renderPresentationControls() {
     const panel = detail.querySelector(".project-presentation-controls");
     if (!panel || !presentation) return;
-    const snapshot = presentationSnapshot || presentation.getSnapshot();
+    const candidate = presentationSnapshot || presentation.getSnapshot();
+    const snapshot = candidate?.status === "active" ? candidate : null;
     const statusLine = panel.querySelector(".project-presentation-status");
     if (statusLine) {
       statusLine.textContent = snapshot
@@ -313,10 +316,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const end = panel.querySelector('[data-action="end"]');
     if (start) start.hidden = !room.permissions.includes("present") || Boolean(snapshot);
     if (join) join.hidden = Boolean(snapshot);
-    if (follow) follow.hidden = !snapshot || presentation.isCoordinator || presentationFollower?.following;
+    if (follow) follow.hidden = !snapshot || presentation.isCoordinator ||
+      presentationFollower?.following || hasFollowedPresentation;
     if (leave) leave.hidden = !presentationFollower?.following;
     if (resume) resume.hidden = !snapshot || presentation.isCoordinator ||
-      presentationFollower?.following || !presentationFollower?.following === false;
+      presentationFollower?.following || !hasFollowedPresentation;
     if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation.localParticipantId);
   }
 
@@ -362,7 +366,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const followPresentation = button("Suivre", "button button-secondary", () => {
       const snapshot = presentation.getSnapshot();
       if (!snapshot) return;
-      try { presentationFollower.follow(snapshot); renderPresentationControls(); }
+      try {
+        presentationFollower.follow(snapshot);
+        hasFollowedPresentation = true;
+        renderPresentationControls();
+      }
       catch (error) { status.textContent = error?.message || "Suivi impossible."; }
     });
     followPresentation.dataset.action = "follow";
