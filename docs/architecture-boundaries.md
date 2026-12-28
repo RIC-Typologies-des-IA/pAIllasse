@@ -43,6 +43,14 @@ La configuration déclare l'identité éditoriale du produit, les ressources doc
 
 Une configuration ne peut pas injecter du JavaScript arbitraire. Elle sélectionne des capacités enregistrées dans le socle ou des extensions explicitement autorisées et versionnées.
 
+### 3. Les extensions exécutables restent exceptionnelles
+
+La logique métier ordinaire appartient au descripteur et aux ressources du produit : prompts, critères, consignes, corpus, workflows déclaratifs et politiques configurables.
+
+Une extension JavaScript n'est justifiée que lorsqu'un adaptateur impératif est nécessaire, par exemple pour lire un ancien format propriétaire, traduire un protocole externe ou appeler un outil métier non exprimable par le contrat déclaratif. Elle reste dans le dépôt du produit, est versionnée, testée et explicitement incluse dans un build approuvé. Le runtime expose un contrat d'extension versionné ; il ne charge jamais de code à partir d'une URL contenue dans le descripteur.
+
+Une extension ne doit pas devenir un second runtime métier caché. Si plusieurs produits ont besoin de la même opération, son mécanisme générique doit être extrait dans pAIllasse.
+
 ### 3. La collaboration est indépendante du domaine
 
 pAIllasse fournit les mécanismes techniques communs : identité de réplique, découverte, établissement de session, présence, invitations, autorisation technique, transport, synchronisation, journal et reprise après déconnexion.
