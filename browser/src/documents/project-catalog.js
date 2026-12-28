@@ -87,6 +87,11 @@ export function listProjectCatalogEntries(document) {
       collectionId: block.attrs.collectionId ? requireResourceId(block.attrs.collectionId) : null
     });
   }
+  for (const entry of entries) {
+    if (entry.collectionId && !collections.has(entry.collectionId)) {
+      throw new Error("Le document référence une collection absente du catalogue.");
+    }
+  }
   return entries;
 }
 
