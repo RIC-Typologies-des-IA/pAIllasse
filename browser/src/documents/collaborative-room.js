@@ -67,7 +67,8 @@ export async function openCollaborativeBlockDocumentRoom({
         verifiedPeers.set(peerId, authorization);
         try {
           const detach = await session.attachDataChannel(peerId, channel, {
-            source: MESH_AUTHORIZATION_CONTEXT
+            source: MESH_AUTHORIZATION_CONTEXT,
+            capabilities
           });
           return () => {
             verifiedPeers.delete(peerId);
