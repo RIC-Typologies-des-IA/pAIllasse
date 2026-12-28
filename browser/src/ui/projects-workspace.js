@@ -45,6 +45,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let presentationSnapshot = null;
   let hasFollowedPresentation = false;
   let pendingPromotion = false;
+  let presentationScrollHandler = null;
+  let presentationScrollTimer = null;
   let activeProject = null;
   let unsubscribeBlocks = null;
   let unsubscribeComments = null;
@@ -274,6 +276,13 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       invitation: invite,
       onSnapshot: snapshot => {
         presentationSnapshot = snapshot;
+        if (!snapshot) {
+          if (presentationFollower?.following) {
+            try { presentationFollower.leave(); } catch {}
+          }
+          hasFollowedPresentation = false;
+          pendingPromotion = false;
+        }
         if (snapshot?.pendingPromotion === true) pendingPromotion = true;
         if (presentationFollower?.following && snapshot?.state) {
           try { presentationFollower.update(snapshot); } catch {}
@@ -322,6 +331,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (resume) resume.hidden = !snapshot || presentation.isCoordinator ||
       presentationFollower?.following || !hasFollowedPresentation;
     if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation.localParticipantId);
+    const acceptPromotion = panel.querySelector('[data-action="accept-promotion"]');
+    if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion;
   }
 
   function renderRoom() {
@@ -386,16 +397,37 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       catch (error) { status.textContent = error?.message || "Reprise impossible."; }
     });
     resumePresentation.dataset.action = "resume";
+    const acceptPromotionButton = button("Accepter la co-présentation", "button button-secondary", () => {
+      try {
+        presentation.acceptCoPresentation();
+        pendingPromotion = false;
+        renderPresentationControls();
+      } catch (error) { status.textContent = error?.message || "Acceptation impossible."; }
+    });
+    acceptPromotionButton.dataset.action = "accept-promotion";
     const endPresentation = button("Terminer la présentation", "button button-secondary", () => {
       try { presentation.end(); presentationSnapshot = null; renderPresentationControls(); }
       catch (error) { status.textContent = error?.message || "Fin impossible."; }
     });
     endPresentation.dataset.action = "end";
     presentationPanel.append(presentationStatus, startPresentation, joinPresentation,
-      followPresentation, leavePresentation, resumePresentation, endPresentation);
+      followPresentation, leavePresentation, resumePresentation, acceptPromotionButton, endPresentation);
     panel.append(presentationPanel);
     const editor = el("div", "project-document-editor");
     editor.dataset.role = room.permissions.includes("write") ? "write" : "read";
+    presentationScrollHandler = () => {
+      if (presentationScrollTimer !== null) clearTimeout(presentationScrollTimer);
+      presentationScrollTimer = setTimeout(() => {
+        presentationScrollTimer = null;
+        const snapshot = presentation?.getSnapshot();
+        if (!snapshot || snapshot.status !== "active" ||
+            !snapshot.presenters.includes(presentation.localParticipantId) ||
+            !snapshot.state.options.synchronizeScroll) return;
+        try { presentation.command("scroll", { x: detail.scrollLeft, y: detail.scrollTop }); }
+        catch (error) { status.textContent = error?.message || "Synchronisation du défilement impossible."; }
+      }, 100);
+    };
+    detail.addEventListener("scroll", presentationScrollHandler, { passive: true });
     const title = el("input", "project-document-title");
     title.setAttribute("aria-label", "Titre du document partagé");
     const saveTitle = () => {
@@ -527,8 +559,13 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     if (presentationFollower?.following) {
       try { presentationFollower.leave(); } catch {}
     }
+    if (presentationScrollHandler) detail.removeEventListener("scroll", presentationScrollHandler);
+    presentationScrollHandler = null;
+    if (presentationScrollTimer !== null) clearTimeout(presentationScrollTimer);
+    presentationScrollTimer = null;
     presentationFollower = null;
     presentationSnapshot = null;
+    hasFollowedPresentation = false;
     pendingPromotion = false;
     if (presentation) {
       const currentPresentation = presentation;
