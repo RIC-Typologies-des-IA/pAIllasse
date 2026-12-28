@@ -1,4 +1,5 @@
 import * as Y from "yjs";
+import { WEBRTC_PRESENCE_CAPABILITY } from "./protocol.js";
 
 const PROTOCOL_VERSION = 1;
 const MESSAGE_STATE_VECTOR = 1;
@@ -151,7 +152,10 @@ export function createPeerSyncHub({
       }
 
       channel.binaryType = "arraybuffer";
-      const peer = { channel, permissions: remoteRights };
+      const peer = {
+        channel, permissions: remoteRights,
+        presenceEnabled: Array.isArray(context.capabilities) && context.capabilities.includes(WEBRTC_PRESENCE_CAPABILITY)
+      };
       const send = (type, payload) => {
         if (channel.readyState !== "open") return false;
         channel.send(encodeFrame(type, payload, maxMessageBytes));
@@ -192,7 +196,7 @@ export function createPeerSyncHub({
         void (async () => {
           const frame = decodeFrame(await messageBytes(event.data), maxMessageBytes);
           if (frame.type === MESSAGE_PRESENCE) {
-            if (!peer.permissions.has("read")) return;
+            if (!peer.presenceEnabled || !peer.permissions.has("read")) return;
             const presence = normalizePresence(JSON.parse(decoder.decode(frame.payload)));
             if (presence === null) presences.delete(peerId);
             else presences.set(peerId, presence);
@@ -243,7 +247,7 @@ export function createPeerSyncHub({
       const payload = encoder.encode(JSON.stringify(presence));
       let delivered = 0;
       for (const peer of peers.values()) {
-        if (!peer.permissions.has("read") || peer.channel.readyState !== "open") continue;
+        if (!peer.presenceEnabled || !peer.permissions.has("read") || peer.channel.readyState !== "open") continue;
         if (peer.channel.bufferedAmount > 64 * 1024) continue;
         try {
           peer.channel.send(encodeFrame(MESSAGE_PRESENCE, payload, maxMessageBytes));
