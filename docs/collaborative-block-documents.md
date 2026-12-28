@@ -96,3 +96,10 @@ Le paquet de partage contient un lien d'invitation et le grant signé. Le propri
 - La politique de rôles initiale est un preset de démarrage, pas une politique universelle du socle. À la frontière du moteur de synchronisation, les permissions métier sont réduites aux droits génériques `read` et `write`.
 
 Les données des documents personnels ne sont ni déplacées ni converties. Les projets réutilisent les stores `projects`, `operations` et `documents` déjà présents.
+
+
+## Gouvernance des membres
+
+L'espace Projet peut lister les grants signés avec leur état (actif, expiré, révoqué ou invalide). Seule l'identité propriétaire locale peut consulter cette liste ou révoquer un grant. La révocation est un nouvel événement signé, append-only et idempotent : répéter la commande retrouve la révocation existante au lieu de créer une série d'événements contradictoires.
+
+Les autorisations distantes vérifient la signature du grant et l'ensemble des révocations avant d'accepter un pair. La révocation empêche les reconnexions ; elle ne pousse pas encore une fermeture distante en temps réel à un participant déjà connecté depuis un autre appareil.
