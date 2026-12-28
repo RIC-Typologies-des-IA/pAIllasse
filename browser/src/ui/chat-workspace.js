@@ -208,7 +208,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     messageList.replaceChildren();
     if (!messages.length) {
       const guidance = [
-        element("h2", "", product.presentation?.workspaceTitle || "Que souhaitez-vous explorer ?"),
+        element("h2", "", "Que souhaitez-vous explorer ?"),
         element("p", "", product.content?.welcome || "Choisissez un moteur, puis démarrez votre échange. Les conversations restent privées sur cet appareil.")
       ];
       const principles = product.presentation?.principles || [];
