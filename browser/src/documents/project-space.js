@@ -424,6 +424,7 @@ export async function openLocalProjectPresentationRoom(database, productId, proj
     signaling = await createNostrSignalingSession({
       relays: invitation.relays,
       projectId,
+      scope: "presentation",
       inviteSecret: signalingSecret,
       onError
     });
