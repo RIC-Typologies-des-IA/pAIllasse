@@ -1,6 +1,6 @@
 # Contrat de stockage pAIllasse
 
-Statut : contrat v1 implémenté dans le client navigateur. Le shell initialise le stockage pour chaque produit et lance la reprise non destructive lorsque le produit chargé est Assistant ICARE.
+Statut : contrat v1 du runtime navigateur. Les magasins et primitives sont génériques ; les adaptateurs de reprise propres à un produit résident dans le dépôt de ce produit.
 
 ## Base
 
@@ -25,7 +25,7 @@ Projet :
 
 ```json
 {
-  "productId": "org.ric.assistant-icare",
+  "productId": "org.example.product",
   "id": "project-id",
   "schemaVersion": 1,
   "title": "Titre du projet",
@@ -39,7 +39,7 @@ Tour de conversation :
 
 ```json
 {
-  "productId": "org.ric.assistant-icare",
+  "productId": "org.example.product",
   "id": "turn-id",
   "projectId": "project-id",
   "schemaVersion": 1,
@@ -52,7 +52,7 @@ Paramètre :
 
 ```json
 {
-  "productId": "org.ric.assistant-icare",
+  "productId": "org.example.product",
   "key": "workspace:project-id",
   "projectId": "project-id",
   "schemaVersion": 1,
@@ -62,29 +62,34 @@ Paramètre :
 
 Le socle n'interprète pas les champs contenus dans `payload` ou `value`. Le produit reste responsable de leur schéma et de leur évolution.
 
-## API actuelle
+## API générique
 
-Le module `browser/src/storage/indexeddb.js` expose l'ouverture de la base, les opérations sur les projets, les tours et les paramètres, ainsi que la suppression d'un projet dans le périmètre d'un seul produit. `browser/src/storage/initialize.js` ouvre le stockage au démarrage et déclenche la migration uniquement lorsque l'identifiant du produit est `org.ric.assistant-icare`.
+Le module `browser/src/storage/indexeddb.js` expose l'ouverture de la base, les opérations sur les projets, les tours et les paramètres, ainsi que la suppression d'un projet dans le périmètre d'un seul produit.
 
-Les clés composées assurent l'isolation. La suppression d'un projet ne touche ni un autre produit, ni les paramètres globaux qui ne sont pas rattachés à ce projet.
+Pour les reprises historiques, le socle fournit uniquement des primitives neutres :
 
-## Reprise ICARE
+- `openExistingDatabaseReadOnly({ name })` ouvre une base existante sans la créer et n'expose que `hasStore`, `get`, `getAll` et `close`.
+- `countProductRecords(db, storeName, productId)` compte les enregistrements déjà présents dans un périmètre produit avant import.
+- `commitProductImportBatch(db, { productId, storeName, records, marker })` ajoute un lot et son marqueur dans une transaction atomique. Les écritures sont add-only ; elles ne remplacent jamais un enregistrement existant.
 
-L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit la base `icare-browser` version 1 et convertit chaque enregistrement vers une enveloppe pAIllasse.
+Le socle ne connaît ni le nom d'une base historique, ni les noms de ses magasins, ni les clés de paramètres, ni les transformations de domaine.
 
-- Le produit cible est `org.ric.assistant-icare`.
-- Les identifiants historiques sont conservés.
-- Les objets d'origine restent intacts dans `payload` ou `value`.
-- Les clés `CryptoKey` et les secrets chiffrés sont copiés comme données structurées, sans les déchiffrer ni les afficher.
-- Chaque magasin possède un marqueur de migration écrit dans la même transaction que ses données.
-- Une migration interrompue peut reprendre magasin par magasin.
-- Une migration ne remplace jamais des données pAIllasse préexistantes sans marqueur.
-- La base historique n'est jamais modifiée ni supprimée.
+## Extensions produit et reprise
 
-La copie des préférences localStorage est séparée et non destructive. Les anciennes clés restent présentes. Le shell affiche l'état de la reprise et les volumes copiés ; en cas d'échec, il signale que la base historique est restée intacte.
+`browser/src/storage/initialize.js` ouvre le stockage générique puis, si le build a explicitement inclus une extension approuvée, appelle son contrat versionné `PAILLASSE_PRODUCT_EXTENSION` API v1.
+
+- Le descripteur JSON ne charge jamais de code exécutable.
+- Le produit implémente son adaptateur de reprise dans son propre dépôt.
+- L'adaptateur découvre et lit ses sources historiques en lecture seule.
+- Il conserve les identifiants et les payloads d'origine avant de les interpréter.
+- Il utilise des marqueurs idempotents et signale les conflits plutôt que d'écraser des données cibles.
+- La source historique n'est jamais modifiée ni supprimée par pAIllasse.
+- En cas d'échec, le runtime ferme la connexion cible et expose une erreur de reprise.
+
+Les primitives cryptographiques génériques et le coffre de credentials restent dans pAIllasse. Le produit peut conserver ou transformer ses formats historiques chiffrés sans exposer de secrets en clair au descripteur ou aux journaux.
 
 ## Limites
 
-Le parcours d'import de sauvegardes inter-origines n'est pas encore branché. Si la PWA ne partage pas l'origine de l'ancienne application, aucune base locale ICARE ne sera visible et l'import manuel restera nécessaire.
+Le socle ne fournit pas de migration universelle entre produits. Chaque produit doit tester son adaptateur sur une copie de ses données historiques, y compris les reprises partielles, les conflits, les credentials et les interruptions.
 
-Les enregistrements ICARE sont conservés sous forme opaque. Le futur adaptateur produit ICARE sera seul à les interpréter et à les transformer vers son modèle métier.
+Le parcours d'import de sauvegardes inter-origines et la restauration complète de la PWA restent des capacités distinctes du simple accès en lecture seule à une base historique.
