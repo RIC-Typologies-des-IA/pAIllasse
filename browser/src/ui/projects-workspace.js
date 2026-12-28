@@ -283,7 +283,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       onPeerPresence: ({ peerId, presence }) => {
         if (presence === null) peerSelections.delete(peerId);
         else peerSelections.set(peerId, presence);
-        if (activeResourceId !== PROJECT_CATALOG_RESOURCE_ID) renderDocument();
+        if (activeResourceId !== PROJECT_CATALOG_RESOURCE_ID) refreshRemoteSelections();
       },
       onError: error => { status.textContent = error?.message || "Erreur de collaboration."; },
       onPersistenceError: error => {
@@ -416,6 +416,15 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         label.textContent = "Participant " + String(peerId).slice(0, 12) + "…" + quote;
         article.append(label);
       } catch {}
+    }
+  }
+
+  function refreshRemoteSelections() {
+    const container = detail.querySelector(".project-document-blocks");
+    if (!container) return;
+    for (const article of container.querySelectorAll(".project-rich-block[data-block-id]")) {
+      for (const label of article.querySelectorAll(".project-remote-selection")) label.remove();
+      renderRemoteSelections(article.dataset.blockId, article);
     }
   }
 
