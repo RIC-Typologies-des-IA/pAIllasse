@@ -6,6 +6,7 @@ CONSTANTS Owner, Reader, Resource, V1, V2, V3, Bundle,
 
 ASSUME Owner # Reader
 ASSUME {V1, V2, V3} \subseteq AvailableVersions
+ASSUME RequiredBundleItems \subseteq AvailableVersions
 
 VARIABLES committed, head, grantMode, grantRevoked, acquired,
           revokedAt, derivations, bundleState, bundleItems,
@@ -16,7 +17,7 @@ vars == <<committed, head, grantMode, grantRevoked, acquired,
           visibleBundles>>
 
 Init ==
-  /\ committed = {V1}
+  /\ committed = RequiredBundleItems
   /\ head = V1
   /\ grantMode = "none"
   /\ grantRevoked = FALSE
@@ -71,14 +72,15 @@ DeriveHistorical(version) ==
 
 PrepareBundle ==
   /\ bundleState = "absent"
-  /\ {V1} \subseteq committed
+  /\ RequiredBundleItems \subseteq committed
   /\ bundleState' = "prepared"
-  /\ bundleItems' = {V1}
+  /\ bundleItems' = RequiredBundleItems
   /\ UNCHANGED <<committed, head, grantMode, grantRevoked, acquired,
                  revokedAt, derivations, visibleBundles>>
 
 CommitBundle ==
   /\ bundleState = "prepared"
+  /\ bundleItems = RequiredBundleItems
   /\ bundleItems \subseteq committed
   /\ bundleState' = "committed"
   /\ visibleBundles' = visibleBundles \cup {Bundle}
