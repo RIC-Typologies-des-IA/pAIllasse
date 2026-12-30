@@ -4,9 +4,9 @@ Statut : architecture de référence. Les contrats décrits ici guident les dév
 
 ## Objectif
 
-pAIllasse est le socle PWA générique du Laboratoire IA du Réseau Intelligence de la Complexité. Un produit spécialisé, tel qu'Assistant ICARE, utilise les capacités de pAIllasse par configuration et interfaces publiques.
+pAIllasse est le socle PWA générique du Laboratoire IA du Réseau Intelligence de la Complexité. Les produits spécialisés utilisent les capacités de pAIllasse par configuration et interfaces publiques.
 
-La dépendance va toujours du produit vers le socle. pAIllasse ne connaît pas la méthode, le vocabulaire métier ni les référentiels d'ICARE.
+La dépendance va toujours du produit vers le socle. pAIllasse ne connaît pas la méthode, le vocabulaire métier ni les référentiels d'un produit.
 
 ## Répartition des responsabilités
 
@@ -29,9 +29,9 @@ La dépendance va toujours du produit vers le socle. pAIllasse ne connaît pas l
 
 ## Principes de conception
 
-### 1. Le socle ne connaît pas ICARE
+### 1. Le socle ne connaît aucun domaine produit
 
-Le code pAIllasse ne contient aucune règle sur les cinq dimensions I, C, A, R et E, la maïeutique, le référentiel ICARE, ses statuts métier ou ses outils agentiques.
+Le code pAIllasse ne contient aucune règle métier propre à un produit, aucun référentiel spécialisé, aucun statut métier ni aucun outil agentique spécifique.
 
 ### 2. Le produit configure, le socle exécute
 
@@ -45,7 +45,7 @@ Un produit peut exprimer le contexte fonctionnel d'une ressource, mais le contr�
 
 ### 4. Le scoring sépare exécution et méthode
 
-Le socle exécute une tâche générique de scoring et conserve sa provenance. Le produit définit ses critères et leur interprétation. ICARE déclare ses cinq dimensions ; un autre produit peut déclarer un ensemble différent.
+Le socle exécute une tâche générique de scoring et conserve sa provenance. Le produit définit ses critères et leur interprétation. Chaque produit déclare ses propres critères ; un autre produit peut déclarer un ensemble différent.
 
 ### 5. Données isolées et portables
 
@@ -63,11 +63,11 @@ pAIllasse
 │   ├── Documents et annotations
 │   └── Stockage, import et export
 └── Produits chargés par configuration
-    └── Assistant ICARE
+    └── Produit spécialisé
         ├── Méthode maïeutique
         ├── Prompts et référentiel
         ├── Cinq dimensions de scoring
-        └── Parcours et règles métier ICARE
+        └── Parcours et règles métier du produit
 ```
 
 Le produit dépend des interfaces publiques de pAIllasse. Les modules internes du socle ne dépendent pas du produit.

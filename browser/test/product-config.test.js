@@ -79,7 +79,7 @@ test("validates generic product presentation labels and principles", () => {
   const descriptor = product();
   descriptor.presentation = {
     workspaceTitle: "Dialogue maïeutique",
-    laboratoryTitle: "Référentiel ICARE",
+    laboratoryTitle: "Espace d'analyse",
     navigation: {
       home: "Dialogue",
       prompts: "Prompts système",
@@ -185,14 +185,14 @@ test("rejects unknown descriptor properties", () => {
 
 test("rejects unknown inference capabilities", () => {
   const invalid = product();
-  invalid.capabilities.inference.push("icare-five-dimensions");
+  invalid.capabilities.inference.push("unregistered-domain-capability");
   assert.throws(() => validateProductConfiguration(invalid), /Capacité d'inférence inconnue/);
 });
 
 test("resolves relative resources and blocks unapproved origins", () => {
   assert.equal(
-    resolveProductResourceUrl("./content/guide.md", "https://example.test/products/icare/product.json").href,
-    "https://example.test/products/icare/content/guide.md"
+    resolveProductResourceUrl("./content/guide.md", "https://example.test/products/example/product.json").href,
+    "https://example.test/products/example/content/guide.md"
   );
   assert.throws(
     () => resolveProductResourceUrl("https://other.test/guide.md", "https://example.test/product.json"),
@@ -222,7 +222,7 @@ test("loads, validates and caches a product descriptor", async () => {
 
 test("uses a validated cached descriptor when the network is unavailable", async () => {
   const cacheStorage = memoryCache();
-  const url = "https://example.test/Assistant-ICARE/product.json";
+  const url = "https://example.test/products/previous-product/product.json";
   await loadProductConfiguration(url, {
     baseUrl: "https://example.test/pAIllasse/",
     fetchImpl: async () => new Response(JSON.stringify(product()), { status: 200 }),

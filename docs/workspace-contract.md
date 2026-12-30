@@ -27,7 +27,7 @@ Les propriétés inconnues des anciens états sont conservées lors de la normal
 
 `loadWorkspace` cherche d'abord l'espace projet puis utilise l'espace global comme valeur de départ. `saveWorkspace` écrit dans l'espace projet lorsqu'un identifiant de projet est fourni.
 
-L'adaptateur de migration copie les anciennes clés ICARE vers ces enveloppes sans modifier la source. L'adaptateur `legacy-icare-backup.js` permet de réimporter les fichiers historiques `icare-personal-customizations` dans le format de sauvegarde générique.
+L'adaptateur de migration copie les anciennes clés du produit source vers ces enveloppes sans modifier la source. Un adaptateur de sauvegarde historique permet de réimporter les fichiers de personnalisation pris en charge dans le format de sauvegarde générique.
 
 ## Commentaires et ancres
 
@@ -63,6 +63,6 @@ La transmission reste explicite : créer une proposition ne l'envoie à aucun se
 
 ## Frontière produit
 
-Le socle ne contient aucun prompt ICARE, aucune consigne de maïeutique, aucune ontologie ni aucun barème. Le produit fournit son catalogue documentaire, ses prompts, ses libellés, ses ressources et ses canaux de contribution.
+Le socle ne contient aucun prompt métier, aucune consigne spécialisée, aucune ontologie ni aucun barème. Le produit fournit son catalogue documentaire, ses prompts, ses libellés, ses ressources et ses canaux de contribution.
 
-Le module d'interface historique `laboratory.js` n'est pas déplacé en bloc : il mélange le moteur générique et les presets, chemins, textes et intégrations propres à ICARE. Seul le cœur générique est extrait ici.
+Le module d'interface historique `laboratory.js` n'est pas déplacé en bloc : il mélange le moteur générique et les presets, chemins, textes et intégrations propres au produit source. Seul le cœur générique est extrait ici.

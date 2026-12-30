@@ -66,14 +66,14 @@ Le socle reçoit une liste de critères fournie par le produit :
 ]
 ```
 
-Le nombre de critères est libre. Les identifiants sont stables et uniques. Le socle ne réserve aucun identifiant, n'impose aucun nombre de dimensions et ne connaît pas les cinq dimensions ICARE.
+Le nombre de critères est libre. Les identifiants sont stables et uniques. Le socle ne réserve aucun identifiant, n'impose aucun nombre de dimensions et ne connaît pas les critères métier déclarés par le produit.
 
 Chaque critère peut déclarer un type de valeur (`number`, `boolean` ou `category`). Un critère numérique peut déclarer ses propres bornes (`scale.min`, `scale.max`) ; sans bornes, toute valeur numérique finie est acceptée. Un critère catégoriel déclare ses valeurs autorisées. Les valeurs manquantes ou incompatibles avec le type et l'échelle sont rejetées. Le socle ne calcule pas la signification métier du score.
 
-Assistant ICARE fournira ses cinq dimensions et leurs consignes dans son descripteur produit. Un autre laboratoire pourra fournir un ensemble entièrement différent.
+Chaque produit fournit ses critères et leurs consignes dans son descripteur. Un autre laboratoire pourra fournir un ensemble entièrement différent.
 
 ## Frontière avec les adaptateurs
 
 Les adaptateurs OpenAI-compatible, Anthropic, Lemonade/SystemOne et scoring HTTP générique sont enregistrés séparément et testés contre ces interfaces. Lemonade reste limité à la boucle locale ; les autres endpoints distants exigent HTTPS.
 
-Les anciennes routes et payloads ICARE restent dans l'adaptateur produit ICARE tant que leur conversion vers le contrat générique n'a pas été validée. Aucune migration ne doit envoyer les cinq dimensions ICARE à un fournisseur générique par défaut.
+Les anciennes routes et payloads spécifiques restent dans l'adaptateur du produit source tant que leur conversion vers le contrat générique n'a pas été validée. Aucune migration ne doit envoyer les critères métier déclarés par le produit à un fournisseur générique par défaut.

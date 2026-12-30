@@ -25,7 +25,7 @@ Le moteur conserve les propriétés supplémentaires d'un état expérimental lo
 - Chargement : `loadExperimentState(db, productId, projectId)`
 - Sauvegarde : `saveExperimentState(db, productId, projectId, state)`
 
-L'adaptateur de reprise ICARE copie les enregistrements historiques vers ce magasin sans réécrire leur payload.
+L'adaptateur de reprise historique copie les enregistrements historiques vers ce magasin sans réécrire leur payload.
 
 ## Workflows
 
@@ -55,7 +55,7 @@ Le workflow par défaut est une définition générique score → modèle → sc
 
 ## Frontière produit
 
-Le moteur ne contient ni la méthode maïeutique, ni les cinq dimensions ICARE, ni leurs libellés, ni leurs consignes. Le produit fournit :
+Le moteur ne contient ni la méthode maïeutique, ni les critères métier du produit, ni leurs libellés, ni leurs consignes. Le produit fournit :
 
 - ses critères de scoring ;
 - ses profils et fournisseurs d'inférence ;

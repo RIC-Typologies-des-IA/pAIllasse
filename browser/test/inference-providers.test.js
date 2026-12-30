@@ -119,7 +119,7 @@ test("Lemonade discovery selects only local SystemOne scoring and transcription 
   await assert.rejects(() => listLemonadeScoringModels({ baseUrl: "https://remote.example", fetchImpl }), /doit rester local/);
 });
 
-test("Lemonade SystemOne accepts arbitrary product criteria, not fixed ICARE dimensions", async () => {
+test("Lemonade SystemOne accepts arbitrary product criteria, not fixed domain dimensions", async () => {
   let captured;
   const result = await scoreWithLemonadeSystemOne({
     baseUrl: "http://127.0.0.1:13305/v1",

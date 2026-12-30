@@ -18,7 +18,7 @@ test("définit trois tâches génériques et conserve les alias historiques", ()
   assert.deepEqual(INFERENCE_TASKS, ["llm", "transcription", "scoring"]);
   assert.equal(normalizeInferenceTask("text"), "llm");
   assert.equal(normalizeInferenceTask("audio"), "transcription");
-  assert.throws(() => normalizeInferenceTask("icare"), /Tâche d'inférence inconnue/);
+  assert.throws(() => normalizeInferenceTask("unregistered-product-task"), /Tâche d'inférence inconnue/);
 });
 
 test("valide un nombre quelconque de critères de scoring sans dimension réservée", () => {
