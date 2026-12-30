@@ -153,3 +153,7 @@ Chaque événement porte un identifiant, l'acteur, le temps, la ressource, la ve
 - Les permissions effectives n'excèdent jamais les contraintes de tous les conteneurs parents.
 - Une publication est tout-ou-rien du point de vue du manifeste visible.
 - Une exécution est rattachée aux versions effectives réellement utilisées.
+
+## 9. Périmètre du modèle TLC initial
+
+Le modèle exécutable de cette première tranche borne l'espace d'états à une ressource, un destinataire, trois versions candidates et un bundle. Il vérifie la séparation snapshot/flux, l'acquisition avant révocation, l'absence d'acquisition après révocation, la dérivation limitée aux versions acquises et la visibilité tout-ou-rien du bundle, avec revalidation du grant au commit. Il ne prétend pas encore vérifier le calcul complet des ACL imbriquées personnelles/équipe/publiques, les multi-appareils, les forks de conversation, les versions de harness ni la résolution des conflits CRDT. Ces dimensions sont définies dans le modèle de domaine et feront l'objet de modèles finis dédiés avant leur implémentation.
