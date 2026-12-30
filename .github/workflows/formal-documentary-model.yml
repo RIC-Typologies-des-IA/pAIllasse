@@ -62,8 +62,8 @@ jobs:
 
       - name: Model-check harness dependency closure and sharing
         run: |
-          java -cp /tmp/tla2tools.jar tlc2.TLC \\
-            -config spec/HarnessBundle.cfg \\
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/HarnessBundle.cfg \
             spec/HarnessBundle.tla
 
       - name: Model-check group inference broker
