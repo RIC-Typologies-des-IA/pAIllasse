@@ -45,7 +45,7 @@ Coût : davantage d'identifiants, de références et de métadonnées ; nécessi
 | Artifact | Contenu ou résultat adressable : document, message, sortie, trace, configuration, pièce jointe, table, etc. |
 | Conversation | Ressource contenant un graphe de messages et d'exécutions, avec historique. |
 | ConversationBranch | Branche issue d'un point précis ; elle hérite d'un préfixe figé et poursuit une trajectoire indépendante. |
-| Harness | Configuration versionnée de l'exécution : prompts, paramètres, modèles, fournisseurs, outils et graphe de routage. |
+| Harness | Configuration exécutable versionnée et composable : graphe de tâches et de chaînage, sélecteurs/bindings de moteurs, paramètres, prompts référencés, outils et modules algorithmiques additionnels. |
 | Run | Exécution d'un harness à partir d'une entrée et d'un contexte figés ; conserve les versions effectivement utilisées et la trace. |
 | Experience | Agrégat versionné et extensible de ressources, versions, branches, exécutions, objectifs et relations. |
 | Publication | Opération transactionnelle qui rend un instantané ou un flux de versions accessible à une audience. |
@@ -78,15 +78,15 @@ Comparer deux tableurs ne doit pas être limité à comparer leurs octets : une 
 
 ## 5. Conversations, branches et harnais
 
-Une conversation est un graphe de messages et d'exécutions, pas seulement une liste de chaînes.
+Une conversation est un graphe de messages et d'exécutions, pas seulement une liste de chaînes. Le **harnais** est l'unité de configuration exécutable que l'on construit, versionne et partage pour faire fonctionner un produit sur pAIllasse. Un produit publié référence un `HarnessRelease` précis ; partager un produit revient donc à partager son harnais exécutable et ses dépendances autorisées, et non une collection de réglages volatils.
 
 Chaque message ou exécution conserve une provenance stable. Un embranchement à un message donné fixe la version de conversation et le message source ; le préfixe hérité exact ; le parent et le point de fork ; la configuration de harnais de départ ; les documents et contextes référencés avec leurs versions exactes.
 
-La branche peut ensuite évoluer indépendamment. Elle peut modifier le prompt système, les prompts de rôle ou le prompt utilisateur ; les paramètres d'inférence et options du modèle ; les fournisseurs, modèles et gateways ; le graphe de chaînage entre moteurs et outils ; les conditions, transformations et sorties du workflow ; les documents et contextes injectés.
+La branche peut ensuite évoluer indépendamment. Elle peut modifier le prompt système, les prompts de rôle ou le prompt utilisateur ; les paramètres d'inférence et options du modèle ; les fournisseurs, modèles et gateways ; le graphe de chaînage entre moteurs et outils ; les conditions, transformations et sorties du workflow ; les modules algorithmiques additionnels ; les documents et contextes injectés. Ces éléments constituent ensemble le harnais : ce ne sont pas des configurations indépendantes simplement juxtaposées.
 
-La version de Harness est un instantané immuable du graphe complet et de ses paramètres. Une exécution (Run) référence exactement cette version, la version de conversation source, les versions des documents et contextes effectivement injectés, les modèles réellement utilisés, les paramètres effectifs, les sorties et la trace. Un identifiant de configuration seul ne suffit pas : une exécution doit rester reproductible autant que possible.
+La version de Harness est un instantané immuable du graphe complet et de ses paramètres, avec les références exactes et empreintes des modules algorithmiques, des prompts et des composants requis. Elle doit permettre de reconstruire la composition effective, même si les moteurs distants évoluent ensuite. Une exécution (Run) référence exactement cette version, la version de conversation source, les versions des documents et contextes effectivement injectés, les modèles réellement utilisés, les paramètres effectifs, les sorties et la trace. Un identifiant de configuration seul ne suffit pas : une exécution doit rester reproductible autant que possible.
 
-Un changement de prompt ou de chaîne produit une nouvelle version de harness, même si le document de conversation ne change pas. Une branche peut avancer avec plusieurs versions de harness et plusieurs exécutions.
+Un changement de prompt, de paramètre, de moteur sélectionné, de liaison, d'ordre de chaînage, de condition ou de module algorithmique produit une nouvelle version de harnais, même si le document de conversation ne change pas. Une branche peut avancer avec plusieurs versions de harness et plusieurs exécutions.
 
 Les messages hérités sont référencés, pas dupliqués comme s'ils avaient été écrits dans la nouvelle branche. Les messages propres à la branche ont leur propre identité. Une fusion éventuelle est une opération explicite qui crée une nouvelle version et enregistre ses deux parents.
 
@@ -337,3 +337,54 @@ Le retrait ou la révocation interdit les nouveaux dispatchs. Une tentative déj
 - Une modification du pool s'applique aux runs suivants, jamais rétroactivement.
 - Chaque sous-étape (inférence, scoring, outil, etc.) possède une trace avec son moteur effectif.
 - Les secrets et jetons d'accès ne sont jamais inclus dans les versions documentaires ou les traces répliquées.
+
+
+## 17. Le harnais comme unité de composition et de partage d'un produit
+
+Le terme **harnais** désigne ici la configuration exécutable complète, et non un simple jeu de paramètres de génération. C'est l'objet de composition central du produit construit sur pAIllasse.
+
+### 17.1 Contenu du harnais
+
+Un `HarnessVersion` est un graphe exécutable versionné qui contient ou référence de manière immuable :
+
+- les étapes et leur ordre causal, leurs conditions et leurs dépendances ;
+- les moteurs d'inférence et capacités utilisés à chaque étape, avec leurs bindings ou leurs règles de sélection ;
+- les liens de chaînage entre moteurs, outils, sous-workflows et sorties ;
+- les paramètres effectifs de chaque étape et les politiques de repli autorisées ;
+- les prompts et modèles de contexte utilisés par les étapes ;
+- les bouts d'algorithme additionnels, transformations, fonctions de scoring, validateurs et adaptateurs ;
+- les schémas d'entrée/sortie, contrats de données et versions de composants ;
+- les règles d'erreur, de reprise, d'annulation et de branchement.
+
+Les composants référencés doivent être adressables et vérifiables (identité/version/empreinte). Une référence mutable telle que « dernière version » ne suffit pas pour garantir la provenance d'un run. Les secrets et credentials restent dans les coffres/espaces privés des propriétaires de moteurs et ne sont jamais incorporés au harnais partagé.
+
+### 17.2 Produit et publication
+
+Un produit pAIllasse est construit autour d'un harnais publié : le `ProductRelease` référence un `HarnessRelease` exact, ainsi que les éventuelles ressources métier, textes, schémas d'interface et extensions propres au produit. Le contrat exécutable partagé est le harnais ; les éléments métier complémentaires sont liés explicitement et ne dupliquent pas le moteur d'exécution.
+
+Partager un produit revient à publier un harnais (et sa fermeture de dépendances autorisées) sous forme d'un manifeste immuable. Le destinataire obtient le droit d'utiliser cette version, pas de modifier l'original ni d'accéder aux secrets des moteurs. Il peut créer sa propre dérivation privée, puis publier une nouvelle version avec un nouveau grant.
+
+### 17.3 Identité des versions et reproductibilité
+
+Chaque version de harnais possède une empreinte de composition calculée sur le graphe canonique, les versions des composants, les paramètres, les règles de routage et les algorithmes référencés. Les bindings runtime peuvent résoudre une capacité abstraite vers un pair concret ; cette résolution ne modifie pas la version du harnais. Elle est enregistrée dans la trace d'exécution.
+
+Une mise à jour de moteur distant (fournisseur, modèle, capacité, endpoint ou version) peut nécessiter une nouvelle version du harnais si elle change la composition ou le contrat attendu. Si le harnais conserve une règle abstraite de sélection, le moteur effectivement choisi est consigné au niveau de chaque étape de run.
+
+### 17.4 Trace : harnais effectif et résolution effective
+
+Chaque run référence le `HarnessVersion` exact qui a été figé au démarrage, son empreinte et, si nécessaire, les versions de composants résolues. Chaque événement de trace de sous-étape conserve aussi le même identifiant de harnais effectif, ainsi que la résolution réelle de cette étape : pair, propriétaire, moteur, fournisseur, modèle, version/capacité, tentative, paramètres effectifs et empreintes des algorithmes exécutés.
+
+Il faut donc conserver deux niveaux complémentaires :
+1. **Composition déclarée** : le harnais partagé, immuable, qui décrit ce qui doit être exécuté et les règles de sélection/repli.
+2. **Exécution observée** : la trace qui prouve ce qui a réellement été exécuté, par quel pair et moteur, avec quels composants et dans quel ordre.
+
+Si A et B utilisent le même harnais partagé, leurs traces peuvent diverger parce que la résolution de capacité a sélectionné des pairs ou modèles différents. La trace ne modifie pas le harnais partagé ; elle enregistre la résolution effective. Un changement du harnais pendant un run ne modifie jamais ce run : il crée une nouvelle version, applicable aux exécutions suivantes.
+
+### 17.5 Invariants du harnais
+
+- Un run est lié à une seule version immuable de harnais.
+- Chaque sous-étape référence le harnais effectif du run et son composant/algorithme exact.
+- Les moteurs réellement utilisés sont enregistrés séparément de ceux seulement proposés ou essayés.
+- Un harnais partagé ne contient aucun secret de fournisseur ou credential de pair.
+- Un produit publié référence une version exacte de harnais, pas une tête mutable.
+- Une dérivation de harnais est privée par défaut et ne modifie jamais la version partagée.
