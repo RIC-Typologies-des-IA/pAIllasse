@@ -254,3 +254,17 @@ Le harnais est le contrat exécutable partagé du produit. Une version est un gr
 Le produit référence un `HarnessRelease` exact. La publication du produit publie atomiquement ce harnais et les dépendances autorisées dans un manifeste ; les ressources métier et l'interface sont des extensions référencées. Les exécutions référencent la version exacte du harnais. Chaque événement de trace répète cette référence et consigne la résolution runtime effective (pair, moteur, fournisseur, modèle, algorithme et paramètres de l'étape).
 
 Une mise à jour du harnais crée une nouvelle version. Un run déjà commencé reste attaché à son instantané initial. Le partage d'un harnais n'expose pas les secrets du fournisseur ni ne donne accès aux espaces privés des propriétaires de moteurs.
+
+
+## 14. Vérification du gel de harnais pendant un run
+
+Le modèle fini `spec/HarnessPinning.tla` complète le broker. Il distingue le pointeur de harnais courant du produit (`currentHarness`) et la référence immuable épinglée au démarrage de chaque run (`pinnedHarness`). La publication d'une nouvelle version déplace uniquement le pointeur courant : elle ne modifie aucun run déjà démarré.
+
+Le modèle vérifie notamment :
+
+- qu'un run démarré possède une version de harnais épinglée ;
+- qu'un run terminé trace la même version, la même empreinte et le même bundle algorithmique que ceux épinglés au démarrage ;
+- que les métadonnées de chaque événement de trace sont cohérentes avec la version de harnais qu'il référence ;
+- qu'une branche épingle le harnais courant au moment de son propre démarrage, indépendamment de la version utilisée par un run principal antérieur.
+
+Ce modèle fini couvre deux versions de harnais et deux exécutions (principale et branche). Il vérifie la non-rétroactivité de la publication ; il ne modélise pas encore la validation cryptographique des composants, la résolution de dépendances, les conflits de publication concurrente ni la révocation d'une dépendance en cours d'exécution.
