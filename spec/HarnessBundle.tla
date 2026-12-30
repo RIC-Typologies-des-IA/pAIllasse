@@ -3,10 +3,11 @@ EXTENDS Naturals, FiniteSets
 
 CONSTANTS
   Components, HasPrompt, HasEngine, EngineHasAlgorithm,
-  Shareable, InitialExternalGrant, HarnessRoot, NoComponent
+  Shareable, InitialExternalGrant, HarnessRoot, PromptV1, EngineV1,
+  AlgorithmV1, NoComponent
 
 ASSUME
-  /\ Components \subseteq {HarnessRoot, NoComponent, "promptV1", "engineV1", "algorithmV1"}
+  /\ Components \subseteq {HarnessRoot, NoComponent, PromptV1, EngineV1, AlgorithmV1}
   /\ HarnessRoot \in Components
   /\ NoComponent \notin Components
   /\ HasPrompt \in BOOLEAN
@@ -17,9 +18,9 @@ ASSUME
   /\ Shareable \cap InitialExternalGrant = {}
 
 Dependency(c, d) ==
-  \/ (c = HarnessRoot /\ d = "promptV1" /\ HasPrompt)
-  \/ (c = HarnessRoot /\ d = "engineV1" /\ HasEngine)
-  \/ (c = "engineV1" /\ d = "algorithmV1" /\ EngineHasAlgorithm)
+  \/ (c = HarnessRoot /\ d = PromptV1 /\ HasPrompt)
+  \/ (c = HarnessRoot /\ d = EngineV1 /\ HasEngine)
+  \/ (c = EngineV1 /\ d = AlgorithmV1 /\ EngineHasAlgorithm)
 
 Closed(s) ==
   \A c \in s :
