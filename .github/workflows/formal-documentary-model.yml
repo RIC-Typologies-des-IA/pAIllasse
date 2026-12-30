@@ -1,0 +1,39 @@
+name: Formal documentary model
+
+on:
+  pull_request:
+    paths:
+      - "spec/DocumentaryLifecycle.tla"
+      - "spec/DocumentaryLifecycle.cfg"
+      - ".github/workflows/formal-documentary-model.yml"
+  push:
+    branches: [main]
+    paths:
+      - "spec/DocumentaryLifecycle.tla"
+      - "spec/DocumentaryLifecycle.cfg"
+      - ".github/workflows/formal-documentary-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  documentary-lifecycle:
+    name: Check documentary lifecycle invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download pinned TLA+ tools
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
+            --output /tmp/tla2tools.jar
+          echo "125b1b2e65ce3d6568a7a0d4b6305f3b64ecd23b  /tmp/tla2tools.jar" | sha1sum --check -
+      - name: Model-check documentary lifecycle
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/DocumentaryLifecycle.cfg \
+            spec/DocumentaryLifecycle.tla
