@@ -58,7 +58,7 @@ Seul committed est découvrable et lisible comme publication complète. prepared
 
 | Commande | Préconditions | Effet atomique | Échec |
 |---|---|---|---|
-| checkpoint | Droit write sur workspace, parent attendu connu | Crée une version immuable et déplace la tête de branche | Conflit ; aucune écriture partielle |
+| checkpoint | Droits edit_workspace et commit_version sur workspace, parent attendu connu | Crée une version immuable et déplace la tête de branche | Conflit ; aucune écriture partielle |
 | fork | Version source acquise et droit derive | Crée un workspace privé avec provenance | Refus si version non acquise |
 | grantSnapshot | Droit publish, version committed | Grant limité à la version et acquisition lors de réception | Pas de grant si la version change ou n'est pas lisible |
 | grantStream | Droit publish et manage_access | Grant couvrant les versions futures selon politique | Pas d'abonnement implicite |
@@ -66,7 +66,7 @@ Seul committed est découvrable et lisible comme publication complète. prepared
 | revoke | Droit manage_access | Journalise la révocation et ferme les abonnements futurs | Idempotent ; aucun retour à active |
 | derive | Version déjà acquise, droit historique derive | Crée une nouvelle lignée privée | Ne réactive pas le grant source |
 | publishBundle | Toutes dépendances résolues, droits vérifiés | Publie manifeste, contenu et grant en une transaction logique | Aucun bundle visible |
-| merge | Deux parents acquis et droit write sur destination | Crée une version avec deux parents et résolution explicite | Conflit non résolu : pas de commit |
+| merge | Deux parents acquis et droits edit_workspace et commit_version sur destination | Crée une version avec deux parents et résolution explicite | Conflit non résolu : pas de commit |
 
 ## 3. Cas critique : partager une version puis révoquer
 
@@ -108,14 +108,17 @@ Si une ressource est exclue, le manifeste indique cette exclusion. Si une dépen
 Pour une ressource R incluse dans un espace de projet P, lui-même membre d'une équipe T :
 
 ```
-effective(actor, R, operation, version) =
-  local_grants(actor, R, operation, version)
-  ∩ parent_constraints(actor, P, operation, version)
-  ∩ team_constraints(actor, T, operation, version)
-  ∩ temporal_and_revocation_constraints
+candidate_grants = union(
+  inherited_grants(actor, R, P, T, operation, version)
+)
+effective = candidate_grants
+            ∩ parent_permission_ceilings
+            ∩ local_restrictions
+            ∩ temporal_and_revocation_constraints
+            minus_applicable_explicit_denials
 ```
 
-Cette intersection représente les permissions permises par chaque niveau ; un refus à un niveau parent ne peut pas être annulé par un grant plus bas. Les délégations explicites peuvent transmettre un sous-ensemble des droits, jamais davantage que ceux que le délégant détient.
+Les grants explicitement héritables sont cumulés, puis bornés par les plafonds de chaque niveau. L'absence de grant local ne bloque donc pas un droit hérité. Un refus à un niveau parent ne peut pas être annulé par un grant plus bas. Les délégations explicites peuvent transmettre un sous-ensemble des droits, jamais davantage que ceux que le délégant détient. Un droit d'équipe peut s'appliquer aux ressources incluses selon la politique ; un droit public reste une publication explicite.
 
 Une ressource peut être personnelle, d'équipe ou publique. Le changement de portée n'est pas une simple mutation de champ : il crée une transition de publication avec validation des dépendances et un événement d'audit.
 
