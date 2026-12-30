@@ -25,6 +25,8 @@ Init ==
   /\ revokedAt = {}
   /\ derivations = {}
   /\ bundleState = "absent"
+  /\ grantMode # "none"
+  /\ ~grantRevoked
   /\ bundleItems = {}
   /\ visibleBundles = {}
 
@@ -72,6 +74,8 @@ DeriveHistorical(version) ==
 
 PrepareBundle ==
   /\ bundleState = "absent"
+  /\ grantMode # "none"
+  /\ ~grantRevoked
   /\ RequiredBundleItems \subseteq committed
   /\ bundleState' = "prepared"
   /\ bundleItems' = RequiredBundleItems
@@ -80,6 +84,8 @@ PrepareBundle ==
 
 CommitBundle ==
   /\ bundleState = "prepared"
+  /\ grantMode # "none"
+  /\ ~grantRevoked
   /\ bundleItems = RequiredBundleItems
   /\ bundleItems \subseteq committed
   /\ bundleState' = "committed"
@@ -89,6 +95,8 @@ CommitBundle ==
 
 AbortBundle ==
   /\ bundleState = "prepared"
+  /\ grantMode # "none"
+  /\ ~grantRevoked
   /\ bundleState' = "aborted"
   /\ bundleItems' = {}
   /\ UNCHANGED <<committed, head, grantMode, grantRevoked, acquired,
