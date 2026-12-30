@@ -4,7 +4,7 @@ Statut : inventaire et stratégie de référence. L'adaptateur de copie non dest
 
 ## Objectif
 
-Construire un stockage propre pour pAIllasse sans perdre la possibilité de reprendre les données créées par Assistant ICARE.
+Construire un stockage propre pour pAIllasse sans perdre la possibilité de reprendre les données créées par application source historique.
 
 La priorité est la qualité du nouveau modèle. La compatibilité avec les données existantes est recherchée lorsqu'elle reste simple, vérifiable et non destructive. Elle ne doit pas imposer au socle une architecture incohérente.
 
@@ -25,7 +25,7 @@ Clés identifiées dans le code :
 
 | Clé ou préfixe | Contenu |
 |---|---|
-| `workspace:<projectId>` | espace de travail ICARE, dimensions, propositions, relations, documents, pièces jointes et instantanés |
+| `workspace:<projectId>` | espace de travail du produit source, critères, propositions, relations, documents, pièces jointes et instantanés |
 | `experiments:<projectId>` | branches, exécutions et instantanés de configuration expérimentale |
 | `laboratory:workspace:<projectId>` | profils, documents personnalisés, bibliothèque de prompts, commentaires, annotations, propositions communautaires et traces |
 | `inference`, `inference-text`, `inference-transcription` | paramètres des fournisseurs d'inférence |
