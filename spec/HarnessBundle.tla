@@ -1,0 +1,135 @@
+---------------- MODULE HarnessBundle ----------------
+EXTENDS Naturals, FiniteSets
+
+CONSTANTS
+  Components, DependsOn, Shareable, InitialExternalGrant,
+  HarnessRoot, NoComponent
+
+ASSUME
+  /\ Components \subseteq {HarnessRoot, NoComponent, "promptV1", "engineV1", "algorithmV1"}
+  /\ HarnessRoot \in Components
+  /\ NoComponent \notin Components
+  /\ DependsOn \subseteq Components \X Components
+  /\ Shareable \subseteq Components
+  /\ InitialExternalGrant \subseteq Components
+  /\ Shareable \cap InitialExternalGrant = {}
+
+Closed(s) ==
+  \A c \in s :
+    \A d \in Components :
+      <<c, d>> \in DependsOn => d \in s
+
+HarnessClosure ==
+  UNION {s \in SUBSET Components :
+           HarnessRoot \in s /\ Closed(s)}
+
+VARIABLES releaseStatus, externalGrants, preparedIncluded,
+          preparedExternal, manifestIncluded, manifestExternal,
+          authorizedAtPublish
+
+vars == <<releaseStatus, externalGrants, preparedIncluded,
+          preparedExternal, manifestIncluded, manifestExternal,
+          authorizedAtPublish>>
+
+Init ==
+  /\ releaseStatus = "none"
+  /\ externalGrants = InitialExternalGrant
+  /\ preparedIncluded = {}
+  /\ preparedExternal = {}
+  /\ manifestIncluded = {}
+  /\ manifestExternal = {}
+  /\ authorizedAtPublish = {}
+
+Prepare ==
+  /\ releaseStatus = "none"
+  /\ HarnessClosure \subseteq Shareable \cup externalGrants
+  /\ preparedIncluded' = HarnessClosure \cap Shareable
+  /\ preparedExternal' = HarnessClosure \ Shareable
+  /\ releaseStatus' = "prepared"
+  /\ UNCHANGED <<externalGrants, manifestIncluded,
+                  manifestExternal, authorizedAtPublish>>
+
+Commit ==
+  /\ releaseStatus = "prepared"
+  /\ preparedIncluded \cup preparedExternal = HarnessClosure
+  /\ preparedIncluded \subseteq Shareable
+  /\ preparedExternal \subseteq externalGrants
+  /\ manifestIncluded' = preparedIncluded
+  /\ manifestExternal' = preparedExternal
+  /\ authorizedAtPublish' = preparedExternal
+  /\ releaseStatus' = "published"
+  /\ UNCHANGED <<externalGrants, preparedIncluded, preparedExternal>>
+
+AbortPrepared ==
+  /\ releaseStatus = "prepared"
+  /\ releaseStatus' = "none"
+  /\ preparedIncluded' = {}
+  /\ preparedExternal' = {}
+  /\ UNCHANGED <<externalGrants, manifestIncluded,
+                  manifestExternal, authorizedAtPublish>>
+
+RevokeExternalGrant(c) ==
+  /\ c \in externalGrants
+  /\ externalGrants' = externalGrants \ {c}
+  /\ IF releaseStatus = "published" /\ c \in manifestExternal
+        THEN releaseStatus' = "blocked"
+        ELSE UNCHANGED releaseStatus
+  /\ UNCHANGED <<preparedIncluded, preparedExternal,
+                  manifestIncluded, manifestExternal, authorizedAtPublish>>
+
+Next ==
+  \/ Prepare
+  \/ Commit
+  \/ AbortPrepared
+  \/ \E c \in Components : RevokeExternalGrant(c)
+  \/ UNCHANGED vars
+
+TypeOK ==
+  /\ releaseStatus \in {"none", "prepared", "published", "blocked"}
+  /\ externalGrants \subseteq Components
+  /\ preparedIncluded \subseteq Components
+  /\ preparedExternal \subseteq Components
+  /\ manifestIncluded \subseteq Components
+  /\ manifestExternal \subseteq Components
+  /\ authorizedAtPublish \subseteq Components
+
+PreparedClosureComplete ==
+  releaseStatus = "prepared"
+    => preparedIncluded \cup preparedExternal = HarnessClosure
+
+PublishedClosureComplete ==
+  releaseStatus \in {"published", "blocked"}
+    => manifestIncluded \cup manifestExternal = HarnessClosure
+
+NoPrivateComponentEmbedded ==
+  /\ preparedIncluded \subseteq Shareable
+  /\ manifestIncluded \subseteq Shareable
+
+ExternalDependenciesAuthorizedAtPublication ==
+  releaseStatus \in {"published", "blocked"}
+    => manifestExternal \subseteq authorizedAtPublish
+
+PublishedReleaseRunnable ==
+  releaseStatus = "published"
+    => manifestExternal \subseteq externalGrants
+
+RevocationBlocksFutureUse ==
+  releaseStatus = "blocked"
+    => ~(manifestExternal \subseteq externalGrants)
+
+NoSilentDependencySubstitution ==
+  releaseStatus \in {"published", "blocked"}
+    => manifestIncluded \cup manifestExternal = HarnessClosure
+
+Spec == Init /\ [][Next]_vars
+
+THEOREM Spec => []TypeOK
+THEOREM Spec => []PreparedClosureComplete
+THEOREM Spec => []PublishedClosureComplete
+THEOREM Spec => []NoPrivateComponentEmbedded
+THEOREM Spec => []ExternalDependenciesAuthorizedAtPublication
+THEOREM Spec => []PublishedReleaseRunnable
+THEOREM Spec => []RevocationBlocksFutureUse
+THEOREM Spec => []NoSilentDependencySubstitution
+
+===============================================================
