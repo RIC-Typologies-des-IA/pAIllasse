@@ -287,3 +287,6 @@ Cycle de publication :
 Le modèle fini vérifie les invariants suivants : fermeture complète, absence d'inclusion d'un composant non partageable, preuve qu'une dépendance externe était autorisée à la publication, blocage après révocation et absence de substitution silencieuse. Les références externes restent identifiées dans le manifeste même lorsque le release devient bloqué.
 
 Limites de cette tranche : le modèle ne vérifie pas encore les signatures et attestations cryptographiques, les licences multi-juridictions, les mises à jour concurrentes de plusieurs composants, la disponibilité/réplication des blobs, ni la migration contrôlée d'un release vers une nouvelle fermeture. Ces sujets doivent être ajoutés avant de considérer la publication de harnais comme entièrement spécifiée.
+
+
+Le cycle comprend maintenant une étape **Validate** explicite entre Prepare et Commit. La validation vérifie la fermeture complète, le classement des composants et les grants externes. Si un grant requis est révoqué après validation mais avant le commit, le rapport devient `stale` et le commit est interdit ; il faut revalider après correction ou abandonner la préparation. Le modèle TLC vérifie qu'aucun release publié ne provient d'une préparation non validée.
