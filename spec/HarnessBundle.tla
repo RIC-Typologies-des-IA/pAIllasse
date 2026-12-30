@@ -20,7 +20,7 @@ Closed(s) ==
       <<c, d>> \in DependsOn => d \in s
 
 HarnessClosure ==
-  UNION {s \in SUBSET Components :
+  INTERSECTION {s \in SUBSET Components :
            HarnessRoot \in s /\ Closed(s)}
 
 VARIABLES releaseStatus, externalGrants, preparedIncluded,
