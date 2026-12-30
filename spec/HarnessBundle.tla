@@ -34,16 +34,17 @@ HarnessClosure ==
     /\ \A t \in SUBSET Components :
          (HarnessRoot \in t /\ Closed(t)) => s \subseteq t
 
-VARIABLES releaseStatus, externalGrants, preparedIncluded,
+VARIABLES releaseStatus, validationStatus, externalGrants, preparedIncluded,
           preparedExternal, manifestIncluded, manifestExternal,
           authorizedAtPublish
 
-vars == <<releaseStatus, externalGrants, preparedIncluded,
+vars == <<releaseStatus, validationStatus, externalGrants, preparedIncluded,
           preparedExternal, manifestIncluded, manifestExternal,
           authorizedAtPublish>>
 
 Init ==
   /\ releaseStatus = "none"
+  /\ validationStatus = "notValidated"
   /\ externalGrants = InitialExternalGrant
   /\ preparedIncluded = {}
   /\ preparedExternal = {}
@@ -56,12 +57,24 @@ Prepare ==
   /\ HarnessClosure \subseteq Shareable \cup externalGrants
   /\ preparedIncluded' = HarnessClosure \cap Shareable
   /\ preparedExternal' = HarnessClosure \ Shareable
+  /\ validationStatus' = "notValidated"
   /\ releaseStatus' = "prepared"
   /\ UNCHANGED <<externalGrants, manifestIncluded,
                   manifestExternal, authorizedAtPublish>>
 
+Validate ==
+  /\ releaseStatus = "prepared"
+  /\ preparedIncluded \cup preparedExternal = HarnessClosure
+  /\ preparedIncluded \subseteq Shareable
+  /\ preparedExternal \subseteq externalGrants
+  /\ validationStatus' = "validated"
+  /\ UNCHANGED <<releaseStatus, externalGrants, preparedIncluded,
+                  preparedExternal, manifestIncluded, manifestExternal,
+                  authorizedAtPublish>>
+
 Commit ==
   /\ releaseStatus = "prepared"
+  /\ validationStatus = "validated"
   /\ preparedIncluded \cup preparedExternal = HarnessClosure
   /\ preparedIncluded \subseteq Shareable
   /\ preparedExternal \subseteq externalGrants
@@ -69,11 +82,12 @@ Commit ==
   /\ manifestExternal' = preparedExternal
   /\ authorizedAtPublish' = preparedExternal
   /\ releaseStatus' = "published"
-  /\ UNCHANGED <<externalGrants, preparedIncluded, preparedExternal>>
+  /\ UNCHANGED <<validationStatus, externalGrants, preparedIncluded, preparedExternal>>
 
 AbortPrepared ==
   /\ releaseStatus = "prepared"
   /\ releaseStatus' = "none"
+  /\ validationStatus' = "notValidated"
   /\ preparedIncluded' = {}
   /\ preparedExternal' = {}
   /\ UNCHANGED <<externalGrants, manifestIncluded,
@@ -85,11 +99,15 @@ RevokeExternalGrant(c) ==
   /\ IF releaseStatus = "published" /\ c \in manifestExternal
         THEN releaseStatus' = "blocked"
         ELSE UNCHANGED releaseStatus
+  /\ IF releaseStatus = "prepared" /\ c \in preparedExternal
+        THEN validationStatus' = "stale"
+        ELSE UNCHANGED validationStatus
   /\ UNCHANGED <<preparedIncluded, preparedExternal,
                   manifestIncluded, manifestExternal, authorizedAtPublish>>
 
 Next ==
   \/ Prepare
+  \/ Validate
   \/ Commit
   \/ AbortPrepared
   \/ \E c \in Components : RevokeExternalGrant(c)
@@ -97,6 +115,7 @@ Next ==
 
 TypeOK ==
   /\ releaseStatus \in {"none", "prepared", "published", "blocked"}
+  /\ validationStatus \in {"notValidated", "validated", "stale"}
   /\ externalGrants \subseteq Components
   /\ preparedIncluded \subseteq Components
   /\ preparedExternal \subseteq Components
@@ -120,6 +139,9 @@ ExternalDependenciesAuthorizedAtPublication ==
   releaseStatus \in {"published", "blocked"}
     => manifestExternal \subseteq authorizedAtPublish
 
+ValidationRecordedBeforePublication ==
+  releaseStatus \in {"published", "blocked"} => validationStatus = "validated"
+
 PublishedReleaseRunnable ==
   releaseStatus = "published"
     => manifestExternal \subseteq externalGrants
@@ -139,6 +161,7 @@ THEOREM Spec => []PreparedClosureComplete
 THEOREM Spec => []PublishedClosureComplete
 THEOREM Spec => []NoPrivateComponentEmbedded
 THEOREM Spec => []ExternalDependenciesAuthorizedAtPublication
+THEOREM Spec => []ValidationRecordedBeforePublication
 THEOREM Spec => []PublishedReleaseRunnable
 THEOREM Spec => []RevocationBlocksFutureUse
 THEOREM Spec => []NoSilentDependencySubstitution
