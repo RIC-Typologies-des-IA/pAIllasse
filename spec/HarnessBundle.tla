@@ -28,8 +28,11 @@ Closed(s) ==
       Dependency(c, d) => d \in s
 
 HarnessClosure ==
-  INTERSECTION {s \in SUBSET Components :
-           HarnessRoot \in s /\ Closed(s)}
+  CHOOSE s \in SUBSET Components :
+    /\ HarnessRoot \in s
+    /\ Closed(s)
+    /\ \A t \in SUBSET Components :
+         (HarnessRoot \in t /\ Closed(t)) => s \subseteq t
 
 VARIABLES releaseStatus, externalGrants, preparedIncluded,
           preparedExternal, manifestIncluded, manifestExternal,
