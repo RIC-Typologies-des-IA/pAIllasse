@@ -2,7 +2,7 @@
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Owner, Reader, Resource, V1, V2, V3, Bundle,
-          AvailableVersions
+          AvailableVersions, RequiredBundleItems
 
 ASSUME Owner # Reader
 ASSUME {V1, V2, V3} \subseteq AvailableVersions
