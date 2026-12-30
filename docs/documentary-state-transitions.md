@@ -268,3 +268,22 @@ Le modèle vérifie notamment :
 - qu'une branche épingle le harnais courant au moment de son propre démarrage, indépendamment de la version utilisée par un run principal antérieur.
 
 Ce modèle fini couvre deux versions de harnais et deux exécutions (principale et branche). Il vérifie la non-rétroactivité de la publication ; il ne modélise pas encore la validation cryptographique des composants, la résolution de dépendances, les conflits de publication concurrente ni la révocation d'une dépendance en cours d'exécution.
+
+
+## 15. Publication atomique et fermeture de dépendances d'un harnais
+
+Le modèle `spec/HarnessBundle.tla` vérifie la publication d'un harnais dont les dépendances peuvent être embarquées ou rester externes sous grant indépendant.
+
+Cycle de publication :
+
+1. **Resolve** : résoudre chaque alias et chaque référence mutable vers une identité, une version et une empreinte exactes.
+2. **Close** : calculer la fermeture transitive des dépendances du graphe racine.
+3. **Classify** : classer chaque dépendance en embarquée (redistribution autorisée) ou externe (grant indépendant du destinataire).
+4. **Prepare** : construire un manifeste candidat invisible, qui énumère la fermeture complète et les deux catégories.
+5. **Revalidate** : au commit, revérifier empreintes, existence, versions et autorisations ; toute modification depuis Prepare invalide la préparation.
+6. **Commit** : rendre le manifeste et son grant visibles atomiquement, ou ne rien publier.
+7. **Revoke** : si une dépendance externe est révoquée, bloquer les nouveaux runs de ce release sans modifier le manifeste historique.
+
+Le modèle fini vérifie les invariants suivants : fermeture complète, absence d'inclusion d'un composant non partageable, preuve qu'une dépendance externe était autorisée à la publication, blocage après révocation et absence de substitution silencieuse. Les références externes restent identifiées dans le manifeste même lorsque le release devient bloqué.
+
+Limites de cette tranche : le modèle ne vérifie pas encore les signatures et attestations cryptographiques, les licences multi-juridictions, les mises à jour concurrentes de plusieurs composants, la disponibilité/réplication des blobs, ni la migration contrôlée d'un release vers une nouvelle fermeture. Ces sujets doivent être ajoutés avant de considérer la publication de harnais comme entièrement spécifiée.
