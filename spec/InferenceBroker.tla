@@ -5,6 +5,7 @@ CONSTANTS
   OwnerA, OwnerB, PeerA, PeerB,
   EngineA, EngineB, NoEngine,
   ProviderA, ProviderB, ModelA, ModelB,
+  HarnessV1, HarnessDigestV1, AlgorithmBundleV1,
   PrimaryRun, BranchOne
 
 Engines == {EngineA, EngineB}
@@ -41,7 +42,10 @@ Event(runId, kind, e) ==
    owner |-> OwnerOf(e),
    peer |-> PeerOf(e),
    provider |-> ProviderOf(e),
-   model |-> ModelOf(e)]
+   model |-> ModelOf(e),
+   harnessVersion |-> HarnessV1,
+   harnessDigest |-> HarnessDigestV1,
+   algorithmBundle |-> AlgorithmBundleV1]
 
 Init ==
   /\ enabled = Engines
@@ -244,14 +248,20 @@ TypeOK ==
                      owner : {OwnerA, OwnerB},
                      peer : Peers,
                      provider : {ProviderA, ProviderB},
-                     model : {ModelA, ModelB}])
+                     model : {ModelA, ModelB},
+                     harnessVersion : {HarnessV1},
+                     harnessDigest : {HarnessDigestV1},
+                     algorithmBundle : {AlgorithmBundleV1}])
   /\ branchTrace \in Seq([kind : {"dispatched", "failed", "completed"},
                            run : {BranchOne},
                            engine : Engines,
                            owner : {OwnerA, OwnerB},
                            peer : Peers,
                            provider : {ProviderA, ProviderB},
-                           model : {ModelA, ModelB}])
+                           model : {ModelA, ModelB},
+                           harnessVersion : {HarnessV1},
+                           harnessDigest : {HarnessDigestV1},
+                           algorithmBundle : {AlgorithmBundleV1}])
   /\ Len(trace) <= 4
   /\ Len(branchTrace) <= 4
 
@@ -274,6 +284,9 @@ CompletedRunHasActualEngineTrace ==
        /\ trace[Len(trace)].provider = ProviderOf(completedBy)
        /\ trace[Len(trace)].model = ModelOf(completedBy)
        /\ trace[Len(trace)].owner = OwnerOf(completedBy)
+       /\ trace[Len(trace)].harnessVersion = HarnessV1
+       /\ trace[Len(trace)].harnessDigest = HarnessDigestV1
+       /\ trace[Len(trace)].algorithmBundle = AlgorithmBundleV1
 
 BranchIsolatedFromPrimary ==
   /\ branchHead \in Nat
@@ -286,6 +299,9 @@ CompletedBranchHasActualEngineTrace ==
        /\ Len(branchTrace) > 0
        /\ branchTrace[Len(branchTrace)].kind = "completed"
        /\ branchTrace[Len(branchTrace)].engine \in Engines
+       /\ branchTrace[Len(branchTrace)].harnessVersion = HarnessV1
+       /\ branchTrace[Len(branchTrace)].harnessDigest = HarnessDigestV1
+       /\ branchTrace[Len(branchTrace)].algorithmBundle = AlgorithmBundleV1
 
 Spec == Init /\ [][Next]_vars
 
