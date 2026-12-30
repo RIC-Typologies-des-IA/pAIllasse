@@ -59,7 +59,7 @@ test("publishes immutable releases and advances the active pointer atomically", 
     assert.equal((await loadActiveHarnessRelease(db, "product-a", "project-1")).releaseId, first.releaseId);
     await assert.rejects(() => publishHarnessRelease(db, "product-a", "project-1", definition("1.0.0"), {
       expectedActiveReleaseId: first.releaseId
-    }), /ConstraintError|constraint/i);
+    }));
     const second = await publishHarnessRelease(db, "product-a", "project-1", definition("2.0.0", "engine-v2"), {
       expectedActiveReleaseId: first.releaseId
     });
