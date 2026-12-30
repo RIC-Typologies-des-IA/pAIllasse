@@ -18,11 +18,13 @@ ModelOf(e) == IF e = EngineA THEN ModelA ELSE ModelB
 
 VARIABLES enabled, consented, authorized, online, synchronized,
           failed, requestStatus, activePrimary, selectedEngine,
-          completedBy, primaryHead, branchRuns, trace
+          completedBy, primaryHead, branchRuns, branchStatus,
+          branchEngine, branchHead, trace, branchTrace
 
 vars == <<enabled, consented, authorized, online, synchronized,
           failed, requestStatus, activePrimary, selectedEngine,
-          completedBy, primaryHead, branchRuns, trace>>
+          completedBy, primaryHead, branchRuns, branchStatus,
+          branchEngine, branchHead, trace, branchTrace>>
 
 CanUse(e) ==
   e \in enabled
@@ -32,9 +34,9 @@ CanUse(e) ==
   /\ PeerOf(e) \in online
   /\ PeerOf(e) \in synchronized
 
-Event(kind, e) ==
+Event(runId, kind, e) ==
   [kind |-> kind,
-   run |-> PrimaryRun,
+   run |-> runId,
    engine |-> e,
    owner |-> OwnerOf(e),
    peer |-> PeerOf(e),
@@ -54,21 +56,26 @@ Init ==
   /\ completedBy = NoEngine
   /\ primaryHead = 0
   /\ branchRuns = {}
+  /\ branchStatus = "absent"
+  /\ branchEngine = NoEngine
+  /\ branchHead = 0
   /\ trace = <<>>
+  /\ branchTrace = <<>>
 
 StartPrimary ==
   /\ requestStatus = "pending"
   /\ ~activePrimary
   /\ (CanUse(EngineA) \/ CanUse(EngineB))
-  /\ selectedEngine' =
-       IF CanUse(EngineA) THEN EngineA ELSE EngineB
+  /\ selectedEngine' = IF CanUse(EngineA) THEN EngineA ELSE EngineB
   /\ requestStatus' = "running"
   /\ activePrimary' = TRUE
-  /\ trace' = Append(trace, Event("dispatched",
-       IF CanUse(EngineA) THEN EngineA ELSE EngineB))
+  /\ trace' = Append(trace,
+       Event(PrimaryRun, "dispatched",
+         IF CanUse(EngineA) THEN EngineA ELSE EngineB))
   /\ UNCHANGED <<enabled, consented, authorized, online,
                  synchronized, failed, completedBy, primaryHead,
-                 branchRuns>>
+                 branchRuns, branchStatus, branchEngine, branchHead,
+                 branchTrace>>
 
 CompletePrimary ==
   /\ requestStatus = "running"
@@ -78,9 +85,10 @@ CompletePrimary ==
   /\ activePrimary' = FALSE
   /\ completedBy' = selectedEngine
   /\ primaryHead' = primaryHead + 1
-  /\ trace' = Append(trace, Event("completed", selectedEngine))
+  /\ trace' = Append(trace, Event(PrimaryRun, "completed", selectedEngine))
   /\ UNCHANGED <<enabled, consented, authorized, online,
-                 synchronized, failed, selectedEngine, branchRuns>>
+                 synchronized, failed, selectedEngine, branchRuns,
+                 branchStatus, branchEngine, branchHead, branchTrace>>
 
 FailSelectedEngine ==
   /\ requestStatus = "running"
@@ -89,32 +97,35 @@ FailSelectedEngine ==
   /\ failed' = failed \cup {selectedEngine}
   /\ requestStatus' = "pending"
   /\ activePrimary' = FALSE
-  /\ trace' = Append(trace, Event("failed", selectedEngine))
+  /\ trace' = Append(trace, Event(PrimaryRun, "failed", selectedEngine))
   /\ selectedEngine' = NoEngine
   /\ UNCHANGED <<enabled, consented, authorized, online,
-                 synchronized, completedBy, primaryHead, branchRuns>>
+                 synchronized, completedBy, primaryHead, branchRuns,
+                 branchStatus, branchEngine, branchHead, branchTrace>>
 
 DetachA ==
   /\ EngineA \in enabled
   /\ enabled' = enabled \ {EngineA}
-  /\ UNCHANGED <<consented, authorized, online, synchronized,
-                 failed, requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+  /\ UNCHANGED <<consented, authorized, online, synchronized, failed,
+                 requestStatus, activePrimary, selectedEngine,
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 AttachA ==
   /\ EngineA \notin enabled
   /\ enabled' = enabled \cup {EngineA}
-  /\ failed' = failed \ {EngineA}
-  /\ UNCHANGED <<consented, authorized, online, synchronized,
+  /\ UNCHANGED <<consented, authorized, online, synchronized, failed,
                  requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 RevokeA ==
   /\ EngineA \in authorized
   /\ authorized' = authorized \ {EngineA}
   /\ UNCHANGED <<enabled, consented, online, synchronized, failed,
                  requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 DisconnectA ==
   /\ PeerA \in online
@@ -122,14 +133,16 @@ DisconnectA ==
   /\ synchronized' = synchronized \ {PeerA}
   /\ UNCHANGED <<enabled, consented, authorized, failed,
                  requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 ReconnectA ==
   /\ PeerA \notin online
   /\ online' = online \cup {PeerA}
   /\ UNCHANGED <<enabled, consented, authorized, synchronized,
                  failed, requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 SynchronizeA ==
   /\ PeerA \in online
@@ -137,21 +150,60 @@ SynchronizeA ==
   /\ synchronized' = synchronized \cup {PeerA}
   /\ UNCHANGED <<enabled, consented, authorized, online, failed,
                  requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 DesynchronizeA ==
   /\ PeerA \in synchronized
   /\ synchronized' = synchronized \ {PeerA}
   /\ UNCHANGED <<enabled, consented, authorized, online, failed,
                  requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, branchRuns, trace>>
+                 completedBy, primaryHead, branchRuns, branchStatus,
+                 branchEngine, branchHead, trace, branchTrace>>
 
 ForkParallelBranch ==
-  /\ BranchOne \notin branchRuns
+  /\ branchStatus = "absent"
   /\ branchRuns' = branchRuns \cup {BranchOne}
+  /\ branchStatus' = "pending"
   /\ UNCHANGED <<enabled, consented, authorized, online, synchronized,
                  failed, requestStatus, activePrimary, selectedEngine,
-                 completedBy, primaryHead, trace>>
+                 completedBy, primaryHead, branchEngine, branchHead,
+                 trace, branchTrace>>
+
+StartParallelBranch ==
+  /\ branchStatus = "pending"
+  /\ (CanUse(EngineA) \/ CanUse(EngineB))
+  /\ branchEngine' = IF CanUse(EngineA) THEN EngineA ELSE EngineB
+  /\ branchStatus' = "running"
+  /\ branchTrace' = Append(branchTrace,
+       Event(BranchOne, "dispatched",
+         IF CanUse(EngineA) THEN EngineA ELSE EngineB))
+  /\ UNCHANGED <<enabled, consented, authorized, online, synchronized,
+                 failed, requestStatus, activePrimary, selectedEngine,
+                 completedBy, primaryHead, branchRuns, branchHead, trace>>
+
+CompleteParallelBranch ==
+  /\ branchStatus = "running"
+  /\ branchEngine \in Engines
+  /\ branchStatus' = "completed"
+  /\ branchHead' = branchHead + 1
+  /\ branchTrace' = Append(branchTrace,
+       Event(BranchOne, "completed", branchEngine))
+  /\ UNCHANGED <<enabled, consented, authorized, online, synchronized,
+                 failed, requestStatus, activePrimary, selectedEngine,
+                 completedBy, primaryHead, branchRuns, branchEngine, trace>>
+
+FailParallelBranch ==
+  /\ branchStatus = "running"
+  /\ branchEngine \in Engines
+  /\ failed' = failed \cup {branchEngine}
+  /\ branchStatus' = "pending"
+  /\ branchEngine' = NoEngine
+  /\ branchTrace' = Append(branchTrace,
+       Event(BranchOne, "failed", branchEngine))
+  /\ UNCHANGED <<enabled, consented, authorized, online, synchronized,
+                 requestStatus, activePrimary, selectedEngine,
+                 completedBy, primaryHead, branchRuns, branchHead, trace>>
 
 Next ==
   \/ StartPrimary
@@ -165,6 +217,9 @@ Next ==
   \/ SynchronizeA
   \/ DesynchronizeA
   \/ ForkParallelBranch
+  \/ StartParallelBranch
+  \/ CompleteParallelBranch
+  \/ FailParallelBranch
   \/ UNCHANGED vars
 
 TypeOK ==
@@ -180,6 +235,9 @@ TypeOK ==
   /\ completedBy \in Engines \cup {NoEngine}
   /\ primaryHead \in Nat
   /\ branchRuns \subseteq Branches
+  /\ branchStatus \in {"absent", "pending", "running", "completed"}
+  /\ branchEngine \in Engines \cup {NoEngine}
+  /\ branchHead \in Nat
   /\ trace \in Seq([kind : {"dispatched", "failed", "completed"},
                      run : {PrimaryRun},
                      engine : Engines,
@@ -187,6 +245,15 @@ TypeOK ==
                      peer : Peers,
                      provider : {ProviderA, ProviderB},
                      model : {ModelA, ModelB}])
+  /\ branchTrace \in Seq([kind : {"dispatched", "failed", "completed"},
+                           run : {BranchOne},
+                           engine : Engines,
+                           owner : {OwnerA, OwnerB},
+                           peer : Peers,
+                           provider : {ProviderA, ProviderB},
+                           model : {ModelA, ModelB}])
+  /\ Len(trace) <= 4
+  /\ Len(branchTrace) <= 4
 
 SingleFlightPrimary ==
   activePrimary => requestStatus = "running"
@@ -209,7 +276,16 @@ CompletedRunHasActualEngineTrace ==
        /\ trace[Len(trace)].owner = OwnerOf(completedBy)
 
 BranchIsolatedFromPrimary ==
-  branchRuns \subseteq Branches
+  /\ branchHead \in Nat
+  /\ (branchHead > 0 => BranchOne \in branchRuns)
+  /\ branchStatus = "absent" => branchHead = 0
+
+CompletedBranchHasActualEngineTrace ==
+  branchStatus = "completed"
+    => /\ branchHead > 0
+       /\ Len(branchTrace) > 0
+       /\ branchTrace[Len(branchTrace)].kind = "completed"
+       /\ branchTrace[Len(branchTrace)].engine \in Engines
 
 Spec == Init /\ [][Next]_vars
 
@@ -219,5 +295,6 @@ THEOREM Spec => []PendingDoesNotAdvance
 THEOREM Spec => []NoEngineMeansWaiting
 THEOREM Spec => []CompletedRunHasActualEngineTrace
 THEOREM Spec => []BranchIsolatedFromPrimary
+THEOREM Spec => []CompletedBranchHasActualEngineTrace
 
 ===============================================================
