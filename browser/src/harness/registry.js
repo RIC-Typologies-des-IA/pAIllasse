@@ -3,7 +3,7 @@ import { validateWorkflow, executeWorkflow } from "../workflows/engine.js";
 
 const ID = /^[a-zA-Z0-9][a-zA-Z0-9.@:_-]{0,159}$/;
 const VERSION = /^[0-9A-Za-z][0-9A-Za-z.+_-]{0,79}$/;
-const FORBIDDEN_KEY = /^(?:secret|secrets|password|passwd|token|accessToken|refreshToken|apiKey|authorization|privateKey|credential)$/i;
+const FORBIDDEN_KEY = /^(?:secret|secrets|password|passwd|token|accessToken|refreshToken|apiKey|authorization|privateKey|credentials?)$/i;
 const releasePrefix = scopeId => "harness:release:" + scopeId + ":";
 const activeKey = scopeId => "harness:active:" + scopeId;
 const clone = value => structuredClone(value);
@@ -102,6 +102,22 @@ export function normalizeHarnessDefinition(input) {
     visited.add(id);
   }
   for (const id of byId.keys()) visit(id);
+  const componentKindById = new Map(normalized.map(component => [component.id, component.kind]));
+  for (const step of input.graph.steps) {
+    if (step.engineRef && componentKindById.get(step.engineRef) !== "engine") {
+      throw new Error("Le moteur référencé par l'étape " + step.id + " n'est pas déclaré dans le manifeste : " + step.engineRef);
+    }
+    const algorithmRefs = step.algorithmRefs ?? [];
+    if (!Array.isArray(algorithmRefs)) throw new TypeError("algorithmRefs doit être un tableau pour l'étape " + step.id + ".");
+    for (const ref of algorithmRefs) if (componentKindById.get(ref) !== "algorithm") {
+      throw new Error("L'algorithme référencé par l'étape " + step.id + " n'est pas déclaré : " + ref);
+    }
+    const promptRefs = step.promptRefs ?? [];
+    if (!Array.isArray(promptRefs)) throw new TypeError("promptRefs doit être un tableau pour l'étape " + step.id + ".");
+    for (const ref of promptRefs) if (componentKindById.get(ref) !== "prompt") {
+      throw new Error("Le prompt référencé par l'étape " + step.id + " n'est pas déclaré : " + ref);
+    }
+  }
   return Object.freeze({
     schemaVersion: 1, id: input.id, version: input.version, graph: clone(input.graph),
     components: Object.freeze(normalized),

@@ -36,6 +36,9 @@ test("normalizes a composable harness and rejects secret-bearing manifests", () 
   assert.equal(normalized.graph.steps[0].engineRef, "engine-v1");
   assert.equal(normalized.components.length, 2);
   assert.throws(() => normalizeHarnessDefinition({ ...definition(), metadata: { apiKey: "never" } }), /Champ secret interdit/);
+  const missingEngine = definition();
+  missingEngine.graph.steps[0].engineRef = "unlisted-engine";
+  assert.throws(() => normalizeHarnessDefinition(missingEngine), /moteur référencé.*pas déclaré/);
 });
 
 test("validates exact dependency closure and rejects substitution and cycles", async () => {
