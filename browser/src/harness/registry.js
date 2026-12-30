@@ -147,9 +147,12 @@ function transactionResult(db, write) {
     let result;
     try { result = write(transaction); }
     catch (error) { transaction.abort(); reject(error); return; }
+    let requestError = null;
+    transaction.addEventListener("error", event => {
+      requestError = event.target?.error || transaction.error || requestError;
+    });
     transaction.oncomplete = () => resolve(result);
-    transaction.onabort = () => reject(transaction.error || new Error("Transaction de publication interrompue."));
-    transaction.onerror = () => reject(transaction.error || new Error("Échec de transaction de publication."));
+    transaction.onabort = () => reject(requestError || transaction.error || new Error("Transaction de publication interrompue."));
   });
 }
 
