@@ -21,9 +21,11 @@ jobs:
     name: Check documentary lifecycle invariants
     runs-on: ubuntu-latest
     steps:
+      - name: Configure Git SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
