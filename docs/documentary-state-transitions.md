@@ -245,3 +245,12 @@ Une entrée de trace de sous-étape référence le run, la branche, le numéro d
 ## 12. Propriétés à vérifier avant implémentation
 
 Le modèle TLA+ `InferenceBroker` vérifie sur un espace fini la sélection ordonnée, le repli après indisponibilité, l'attente sans moteur, l'absence de progression principale sans résultat, la single-flight de la séquence principale, l'isolation d'un run de branche et la présence du moteur effectif dans la trace. Ce modèle est volontairement distinct du modèle de cycle de vie documentaire ; les deux doivent passer avant toute implémentation de ces transitions.
+
+
+## 13. Versionnement du harnais et liaison produit
+
+Le harnais est le contrat exécutable partagé du produit. Une version est un graphe immuable : étapes, ordre, conditions, moteurs/capacités, règles de routage et de repli, outils, prompts, paramètres, algorithmes additionnels et schémas d'entrée/sortie. Les composants sont épinglés par version et empreinte. Les credentials restent hors du manifeste partagé.
+
+Le produit référence un `HarnessRelease` exact. La publication du produit publie atomiquement ce harnais et les dépendances autorisées dans un manifeste ; les ressources métier et l'interface sont des extensions référencées. Les exécutions référencent la version exacte du harnais. Chaque événement de trace répète cette référence et consigne la résolution runtime effective (pair, moteur, fournisseur, modèle, algorithme et paramètres de l'étape).
+
+Une mise à jour du harnais crée une nouvelle version. Un run déjà commencé reste attaché à son instantané initial. Le partage d'un harnais n'expose pas les secrets du fournisseur ni ne donne accès aux espaces privés des propriétaires de moteurs.
