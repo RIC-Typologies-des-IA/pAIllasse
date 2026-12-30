@@ -114,12 +114,13 @@ Le noyau définit un vocabulaire extensible :
 - read : lire une version précise ;
 - derive : créer une dérivation privée depuis une version acquise ;
 - annotate : ajouter des annotations dans un espace autorisé ;
-- write : créer une nouvelle version dans l'espace de travail concerné ;
+- edit_workspace : modifier un espace de travail autorisé ;
+- commit_version : figer une version immuable depuis cet espace de travail ;
 - publish : partager une version ou ouvrir un flux de versions futures ;
 - manage_access : émettre, modifier ou révoquer des grants ;
 - delete_reference : retirer une référence de l'espace contrôlé, sans promettre d'effacer les copies déjà distribuées.
 
-derive n'est pas équivalent à write sur l'original. Lire ou dériver une version ne donne pas le droit de modifier l'historique partagé.
+derive n'est équivalent ni à edit_workspace ni à commit_version sur l'original. Lire ou dériver une version ne donne pas le droit de modifier l'historique partagé.
 
 ### 7.2 Héritage hiérarchique (« poupées russes »)
 
@@ -135,7 +136,7 @@ Règles de résolution :
 6. La visibilité publique est un grant explicite, jamais une conséquence d'un lien ou d'un emplacement.
 7. L'accès à un bundle ne donne accès qu'aux versions et dépendances énumérées dans son manifeste, sauf grant distinct.
 
-Les conflits entre politiques sont résolus par une règle documentée et déterministe : refus prioritaire, contraintes parentales cumulatives, puis intersection des permissions effectives. Les délégations sont limitées par les droits du délégant.
+Les grants applicables sont collectés sur la ressource et ses ancêtres lorsque leur héritage est explicite (union des autorisations candidates). Ils sont ensuite bornés par l'intersection des plafonds de permissions de tous les conteneurs parents, des restrictions locales et temporelles ; tout refus explicite applicable prévaut. Un grant direct sur un enfant ne peut donc pas dépasser le plafond délégué par son parent. L'absence de grant local ne supprime pas un grant hérité. Les droits publics ne s'héritent jamais implicitement d'un conteneur privé ou d'équipe : ils exigent une publication explicite.
 
 ## 8. Partage et acquisition des versions
 
