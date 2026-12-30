@@ -388,3 +388,33 @@ Si A et B utilisent le même harnais partagé, leurs traces peuvent diverger par
 - Un harnais partagé ne contient aucun secret de fournisseur ou credential de pair.
 - Un produit publié référence une version exacte de harnais, pas une tête mutable.
 - Une dérivation de harnais est privée par défaut et ne modifie jamais la version partagée.
+
+
+### 17.6 Fermeture de dépendances et manifeste de partage
+
+La publication calcule la fermeture transitive des dépendances du `HarnessVersion`, à partir de ses composants racines. Cette fermeture comprend les prompts, algorithmes, moteurs/adaptateurs, outils, sous-workflows, schémas, contrats et ressources nécessaires à l'interprétation et à l'exécution du graphe. Une dépendance doit être dans l'un des deux états explicites suivants :
+
+- **Embarquée** : sa version exacte et son contenu adressable sont inclus dans le manifeste publié, sous réserve d'un droit explicite de redistribution.
+- **Externe** : le manifeste conserve sa référence exacte et l'identité de son autorité ; le destinataire doit posséder un grant indépendant valide pour y accéder et l'utiliser.
+
+Une dépendance privée ne devient jamais partageable par simple inclusion dans un graphe. Si elle ne peut être embarquée et qu'aucun grant indépendant n'est disponible, la publication échoue. Il est interdit de produire un manifeste qui paraît complet mais comporte une dépendance non résolue.
+
+Le manifeste conserve pour chaque composant : identité stable, version exacte, empreinte de contenu, type/contrat, relation de dépendance, mode embarqué ou externe, provenance et informations de licence/redistribution si applicables. Il contient également l'empreinte du graphe canonique et celle de la fermeture complète. Une référence symbolique telle que `latest`, un alias de registre ou un endpoint mutable doit être résolu avant publication ; l'alias peut être conservé comme information descriptive, jamais comme identité exécutable.
+
+### 17.7 Revalidation, révocation et exécution
+
+La fermeture est calculée lors de la préparation puis revalidée au commit de publication : existence, empreinte, version, intégrité, droits d'embarquement ou grants externes doivent toujours correspondre. Une modification concurrente d'une dépendance ne peut donc pas transformer silencieusement le bundle en un autre produit.
+
+Une dépendance externe révoquée après publication ne modifie pas le manifeste historique. Le release devient non exécutable pour les nouveaux runs tant que la dépendance n'est pas de nouveau autorisée ou qu'une nouvelle version du harnais n'a pas remplacé explicitement cette dépendance. Aucun moteur, prompt ou algorithme de substitution n'est choisi silencieusement. Les runs déjà démarrés restent épinglés à leurs versions et à leur résolution initiales ; leur clôture suit la politique d'exécution enregistrée.
+
+Une mise à jour d'une dépendance produit une nouvelle version de harnais et un nouveau manifeste. Les destinataires peuvent continuer à utiliser l'ancien release si sa fermeture embarquée reste disponible et si ses dépendances externes demeurent autorisées. Le partage d'un release n'accorde ni accès au workspace source, ni droit de modifier ses composants, ni droit de redistribuer les dépendances externes.
+
+### 17.8 Invariants de publication du harnais
+
+- La fermeture publiée contient toutes les dépendances transitives nécessaires, sans dépendance implicite.
+- Chaque dépendance est embarquée avec droit de redistribution ou référencée comme externe avec grant indépendant.
+- Le manifeste distingue clairement le contenu embarqué des références externes.
+- Les empreintes et versions sont vérifiées à la préparation et au commit.
+- Le destinataire ne voit que les composants embarqués et les dépendances externes auxquelles il est autorisé.
+- La révocation d'une dépendance externe bloque les nouveaux runs concernés sans réécrire le manifeste ni altérer les traces historiques.
+- Aucun repli vers une version ou un composant différent n'est implicite.
