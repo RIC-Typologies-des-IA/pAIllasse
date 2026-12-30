@@ -9,6 +9,8 @@ on:
       - "spec/InferenceBroker.cfg"
       - "spec/HarnessPinning.tla"
       - "spec/HarnessPinning.cfg"
+      - "spec/HarnessBundle.tla"
+      - "spec/HarnessBundle.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -17,6 +19,10 @@ on:
       - "spec/DocumentaryLifecycle.cfg"
       - "spec/InferenceBroker.tla"
       - "spec/InferenceBroker.cfg"
+      - "spec/HarnessPinning.tla"
+      - "spec/HarnessPinning.cfg"
+      - "spec/HarnessBundle.tla"
+      - "spec/HarnessBundle.cfg"
       - ".github/workflows/formal-documentary-model.yml"
 
 permissions:
@@ -53,6 +59,12 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/HarnessPinning.cfg \
             spec/HarnessPinning.tla
+
+      - name: Model-check harness dependency closure and sharing
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \\
+            -config spec/HarnessBundle.cfg \\
+            spec/HarnessBundle.tla
 
       - name: Model-check group inference broker
         run: |
