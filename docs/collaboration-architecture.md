@@ -1,73 +1,80 @@
 # Architecture de collaboration multi-produit
 
-Statut : cible d'architecture ; les capacités décrites ne sont pas toutes livrées.
+Statut : architecture de référence pour le socle technique pAIllasse.
 
-## Décision
+## Décision de responsabilité
 
-pAIllasse possède la tuyauterie de collaboration indépendante du produit : espaces de travail, adhésion, invitations, transport, synchronisation CRDT, présence, coédition, coprésentation, reprise après déconnexion et politiques techniques de partage.
+pAIllasse possède toute la plomberie technique de collaboration et de sécurité : identités durables et d'appareils, cryptographie, authentification, cérémonies de vérification, attestations de confiance, politiques de confiance, invitations, autorisation sur les ressources, découverte, transport, synchronisation, révocation, stockage et récupération.
 
-Le produit possède la sémantique métier : identité métier durable, règles d'autorisation, rôles propres au domaine, objets partagés, transitions et conséquences d'une opération. Le runtime ne déduit jamais une autorisation du seul fait qu'un participant connaît un identifiant de session ou un lien d'invitation.
+ICARE ne porte que sa méthode maïeutique, ses contenus et ses règles métier. Il consomme les capacités exposées par pAIllasse ; il ne possède ni ne réimplémente identité, confiance, vérification, politique d'accès, autorisation ou réseau.
 
-## Identités distinctes
+Cette frontière s'applique également aux autres produits : le socle décide et applique les règles techniques d'accès aux ressources. Les produits peuvent configurer les besoins fonctionnels et les opérations métier, mais ne sont pas propriétaires de l'infrastructure d'identité ou d'autorisation.
 
-Les contrats distinguent quatre identités :
+## Identités et autorisations distinctes
 
-- `productId` : espace logique stable du produit, utilisé pour isoler configuration et données.
-- `projectId` : identité durable d'un projet dans le produit. Elle survit aux invitations, aux sessions réseau et aux changements de transport.
-- `sessionId` : identité éphémère d'une session de collaboration. Elle peut être renouvelée sans créer un nouveau projet.
-- `participantId` : identité technique d'un participant dans une session. Elle n'est pas nécessairement son identité métier ni son identité humaine.
+- `ActorIdentity` : identité cryptographique durable d'un acteur, racine de confiance.
+- `DeviceIdentity` : identité et clé propres à un appareil, certifiées par l'acteur.
+- `SessionIdentity` : identité éphémère liée à un appareil et à un défi frais.
+- `TrustAttestation` : déclaration signée qui précise qui a vérifié quoi, comment, quand, pour quelle portée et jusqu'à quand.
+- `AccessGrant` : décision distincte accordant des permissions sur un projet ou une ressource.
+- `Revocation` : retrait signé d'un appareil, d'une attestation ou d'un grant.
 
-Les liens d'invitation sont des capacités d'accès temporaires, révocables et limitées à un périmètre. Ils ne remplacent ni `projectId`, ni l'authentification, ni l'autorisation métier.
+Une clé prouve la maîtrise de cette clé, pas l'identité humaine attendue. Une attestation de confiance ne donne aucun droit par elle-même. Un grant ne peut être émis qu'après vérification de la politique pAIllasse.
 
-## Responsabilités
-
-| Composant pAIllasse | Contrat | Hors périmètre |
-|---|---|---|
-| `ProjectSpace` | Espace collaboratif, participants et ressources stables | Signification métier d'un projet |
-| `InvitationManager` | Création, expiration, révocation et consommation d'invitations | Décider qu'un rôle métier peut modifier un objet |
-| `AccessAdapter` | Appeler la politique d'accès fournie par le produit | Inventer les rôles ou droits du produit |
-| `SignalingTransport` | Échange des offres/réponses et candidats ICE | Transporter le contenu métier |
-| `WebRTCTransport` | DataChannels, négociation, reconnexion et relais | Définir les règles de fusion métier |
-| `CRDTSync` | Réplication des mises à jour et convergence | Décider quelle valeur métier est légitime |
-| `PresenceManager` | Présence, curseurs, sélections et état éphémère | Persister la présence comme donnée de référence |
-| `DocumentSession` | Session générique d'édition et commentaires ancrés | Définir le type ou le sens métier d'un document |
-| `PresentationSession` | Coprésentation et transfert de contrôle | Définir le parcours métier présenté |
-
-Les produits enregistrent des adaptateurs versionnés pour leurs décisions métier. Les fichiers de configuration peuvent déclarer les rôles, les capacités et les ressources ; le code produit reste responsable des règles qui ne sont pas exprimables de façon sûre et déclarative.
+Chaque appareil possède ses propres clés. L'enrôlement, la certification, la révocation, la rotation et la récupération sont explicites. La copie de la même clé privée sur plusieurs appareils est déconseillée.
 
 ## Découverte et transport
 
-La découverte et la signalisation sont séparées du transport des données :
+1. Un événement public NOSTR ou un lien permet de découvrir un point de rendez-vous.
+2. Le pair présente une identité, un certificat d'appareil et une preuve de possession liée à un défi frais.
+3. pAIllasse vérifie l'identité cryptographique et les attestations disponibles.
+4. Si nécessaire, une cérémonie humaine (QR/SAS en personne, appel vidéo, canal indépendant, empreinte prééchangée) lie la personne reconnue à la clé présentée.
+5. Le propriétaire ou la politique pAIllasse décide explicitement de l'accès et émet un grant signé distinct.
+6. WebRTC transporte ensuite les données autorisées. Les mises à jour CRDT, documents et opérations ne transitent pas par NOSTR.
 
-1. Un produit identifie le projet durable et demande à pAIllasse une session.
-2. pAIllasse émet une invitation opaque, limitée dans le temps et révocable.
-3. Un mécanisme de découverte/signalisaton configurable aide les navigateurs à se retrouver et à négocier la connexion.
-4. ICE privilégie une connexion directe ; STUN aide à découvrir les chemins possibles.
-5. Si le réseau l'exige, un TURN autorisé relaie les paquets. Les identifiants TURN sont temporaires et ne sont jamais embarqués comme secrets permanents dans la PWA.
-6. Après établissement du canal, les messages collaboratifs transitent par WebRTC DataChannels. Le mécanisme de découverte ne devient pas un stockage ni un bus métier permanent.
+NOSTR n'est ni un annuaire de droits, ni une autorité de confiance, ni un mécanisme d'autorisation. Le transport chiffré ne remplace jamais l'autorisation.
 
-Nostr peut être un adaptateur de découverte/signalisaton facultatif. Il ne transporte pas les documents, les opérations CRDT ou les flux audio. Le runtime doit pouvoir remplacer cet adaptateur sans modifier les contrats de stockage ou de synchronisation.
+## Cérémonies et ergonomie
 
-## Synchronisation et persistance
+Les méthodes de vérification ont des garanties différentes et restent explicites : QR/SAS frais, vidéo/voix avec reconnaissance via une relation préexistante, canal indépendant, empreinte prééchangée, attestation organisationnelle ou authentification WebAuthn complémentaire.
 
-- Les mises à jour CRDT sont des opérations de transport/réplication, pas une autorité d'accès.
-- Les messages de présence et curseurs sont éphémères ; ils ne sont pas inclus dans les exports durables par défaut.
-- Les opérations persistantes sont rattachées à `productId`, `projectId`, à une ressource stable et à une version de protocole.
-- Les journaux sont append-only lorsque la convergence ou l'audit l'exige ; les règles de compaction et de suppression restent explicites.
-- Une reconnexion reprend depuis les vecteurs d'état ou marqueurs de synchronisation, sans réécrire les données métier historiques.
-- Une révocation doit empêcher les nouvelles opérations autorisées et fermer les canaux concernés. Elle ne prétend pas effacer les copies déjà reçues par un participant auparavant autorisé.
+Le parcours standard masque le jargon cryptographique. Il présente le nom déclaré comme non vérifié, explique le projet et les permissions, montre l'étape en cours et laisse le choix d'une méthode adaptée. La reconnaissance de la personne et l'octroi de permissions sont deux décisions séparées. Des alternatives accessibles sont prévues si caméra, audio, smartphone ou biométrie ne sont pas disponibles.
 
-## Sécurité et confidentialité
+Aucune vidéo ni donnée biométrique n'est conservée par défaut. Les défis sont frais, liés à la session et à usage unique.
 
-- Un identifiant de projet ou de session n'est jamais une preuve d'identité.
-- La validation des permissions est effectuée à chaque frontière d'opération sensible, pas seulement dans l'interface.
-- Les secrets d'invitation et credentials temporaires ne sont pas écrits dans les journaux.
-- Le relais TURN et les relais de découverte peuvent observer des métadonnées réseau, mais ne doivent pas recevoir le contenu métier en clair.
-- Le transport chiffré ne remplace pas l'autorisation, l'intégrité des messages ni la validation des opérations.
-- Les produits conservent leurs propres règles de confidentialité, de partage et de conservation.
+## Autorisation, révocation et fonctionnement hors ligne
+
+L'autorisation est deny-by-default et vérifiée aux frontières des opérations sensibles, pas seulement dans l'interface. Les invitations, identifiants NOSTR et noms affichés ne donnent aucun droit. Les grants sont limités par projet/ressource, permissions et expiration ; les révocations sont signées et idempotentes.
+
+Une révocation ne peut pas effacer les copies déjà reçues par un participant précédemment autorisé. En situation hors ligne, l'impossibilité d'obtenir un état de révocation suffisamment frais doit conduire à un refus pour les opérations sensibles, ou à une dégradation bornée par une politique explicite.
+
+## Responsabilités des modules
+
+| Module | Responsabilité |
+|---|---|
+| Identity vault | Clés racines/appareils, preuves de possession, signature et vérification |
+| Trust verification | Défis de session, attestations de vérification, méthodes et durée |
+| Access policy | Grants, permissions, révocations et décision d'accès |
+| Invitation manager | Jetons temporaires, expiration et périmètre |
+| NOSTR signaling | Découverte et signalisation chiffrée uniquement |
+| WebRTC mesh | Négociation de canaux entre pairs autorisés |
+| Peer sync | Réplication CRDT sur canaux déjà autorisés |
+| Project space | Ressources et état collaboratif durable |
 
 ## État de réalisation
 
-Les PR de coprésentation, espaces de projet, gouvernance, bibliothèque partagée, transport WebRTC, collections et synchronisation de présence sont des implémentations progressives de cette cible. Leur présence en brouillon ne vaut pas disponibilité de production.
+L'existant fournit des identités participantes ECDSA P-256, des preuves de session, des grants signés, un journal de révocation, des invitations temporaires, une signalisation NOSTR chiffrée et une synchronisation WebRTC/CRDT.
 
-La validation de bout en bout doit couvrir au minimum : deux navigateurs sur deux appareils, réseaux différents, chemin direct et TURN, reconnexion, révocation, participant malveillant, concurrence d'écriture, conservation locale et absence de fuite entre produits.
+Le modèle racine multi-appareils, les cérémonies QR/SAS et vidéo, la récupération, l'anti-rejeu persistant et la politique de fraîcheur hors ligne restent des chantiers à livrer. Le dossier `research/identity-trust/README.md` détaille la gap analysis, les briques candidates, les parcours UX et les critères d'acceptation.
+
+## Validation attendue
+
+- deux appareils distincts avec des clés distinctes ;
+- preuve de session fraîche liée à la clé d'appareil ;
+- rejet des preuves rejouées, expirées ou destinées à une autre session ;
+- vérification humaine liée au même défi que la clé cryptographique ;
+- grant absent ou invalide : refus ;
+- révocation : fermeture du canal et refus des opérations ultérieures ;
+- panne ou retard des relais NOSTR : aucune élévation de privilèges ;
+- tests de convergence et de fuite entre projets/produits ;
+- parcours clavier/lecteur d'écran et test navigateur réel multi-réseaux.
