@@ -5,12 +5,16 @@ on:
     paths:
       - "spec/DocumentaryLifecycle.tla"
       - "spec/DocumentaryLifecycle.cfg"
+      - "spec/InferenceBroker.tla"
+      - "spec/InferenceBroker.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
     paths:
       - "spec/DocumentaryLifecycle.tla"
       - "spec/DocumentaryLifecycle.cfg"
+      - "spec/InferenceBroker.tla"
+      - "spec/InferenceBroker.cfg"
       - ".github/workflows/formal-documentary-model.yml"
 
 permissions:
@@ -41,3 +45,9 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/DocumentaryLifecycle.cfg \
             spec/DocumentaryLifecycle.tla
+
+      - name: Model-check group inference broker
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/InferenceBroker.cfg \
+            spec/InferenceBroker.tla
