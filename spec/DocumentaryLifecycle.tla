@@ -1,10 +1,9 @@
 ---------------- MODULE DocumentaryLifecycle ----------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Owner, Reader, Resource, V1, V2, V3, Bundle,
+CONSTANTS Reader, V1, V2, V3, Bundle,
           AvailableVersions, RequiredBundleItems
 
-ASSUME Owner # Reader
 ASSUME {V1, V2, V3} \subseteq AvailableVersions
 ASSUME RequiredBundleItems \subseteq AvailableVersions
 
