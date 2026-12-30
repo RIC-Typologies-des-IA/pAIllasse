@@ -1,6 +1,6 @@
 # Données existantes et stratégie de migration
 
-Statut : inventaire et stratégie de référence. L'adaptateur de copie non destructive est implémenté et déclenché au démarrage lorsque le descripteur chargé porte l'identifiant `org.ric.assistant-icare`.
+Statut : inventaire et stratégie de référence. L'adaptateur de copie non destructive est implémenté et déclenché au démarrage lorsque le descripteur chargé porte l'identifiant `identifiant du produit source historique`.
 
 ## Objectif
 
@@ -10,9 +10,9 @@ La priorité est la qualité du nouveau modèle. La compatibilité avec les donn
 
 ## Stockage actuel observé
 
-Le client navigateur ICARE ouvre une base IndexedDB :
+Le client navigateur historique ouvre une base IndexedDB :
 
-- Nom : `icare-browser`
+- Nom : `base navigateur historique`
 - Version : `1`
 - Object stores : `projects`, `turns`, `settings`
 - `projects` : clé primaire `id`
@@ -32,7 +32,7 @@ Clés identifiées dans le code :
 | `inference-gateway-config` et anciennes clés de routage | configuration des gateways et des routes |
 | `credential-encryption-key-v1`, `credential-vault-v1` | clé CryptoKey non exportable et secrets chiffrés du coffre local |
 
-Les paramètres de navigation et le thème utilisent aussi localStorage. Les clés observées incluent `icare-navigation-state-v1` et `icare-theme`.
+Les paramètres de navigation et le thème utilisent aussi localStorage. Les clés observées incluent `ancienne clé de navigation` et `ancienne clé de thème`.
 
 Les pièces jointes peuvent contenir le fichier original encodé en base64, ainsi que du texte extrait. Elles peuvent atteindre 25 Mo chacune. Une migration doit donc éviter les copies intermédiaires non bornées et vérifier les tailles avant écriture.
 
@@ -40,7 +40,7 @@ Les pièces jointes peuvent contenir le fichier original encodé en base64, ains
 
 Le client sait produire un export de projet :
 
-- `format` : `icare-project-export`
+- `format` : `format d'export historique de projet`
 - `version` : `1`
 - `project` : projet source
 - `turns` : conversations du projet
@@ -49,15 +49,15 @@ Le client sait produire un export de projet :
 
 L'import crée actuellement un nouvel identifiant de projet et de nouveaux identifiants de tours. Il conserve les identifiants sources dans les métadonnées d'import et remappe les références de branches connues.
 
-Le client reconnaît aussi un format global `icare-browser-export` version 1. Le parcours complet de création de ce format doit être confirmé avant d'en faire une dépendance du nouvel importateur.
+Le client reconnaît aussi un format global `base navigateur historique-export` version 1. Le parcours complet de création de ce format doit être confirmé avant d'en faire une dépendance du nouvel importateur.
 
 Les clés API ne sont pas incluses dans les exports de projet. Le coffre chiffré est conservé dans IndexedDB et repose sur une CryptoKey stockée séparément.
 
 ## Avantage de déploiement sur GitHub Pages
 
-L'application ICARE actuelle est publiée sous :
+L'application source historique est publiée sous :
 
-`https://ric-typologies-des-ia.github.io/Assistant-ICARE/`
+`https://ric-typologies-des-ia.github.io/application source historique/`
 
 Si pAIllasse est publiée sous le même hôte GitHub Pages, par exemple sous le chemin `/pAIllasse/`, les deux applications ont la même origine web. IndexedDB et localStorage sont partagés entre les chemins d'un même hôte, sous réserve de conserver le même schéma, protocole et port.
 
@@ -73,11 +73,11 @@ Lire la base historique sans la modifier. Relever les stores, volumes, clés, ve
 
 ### Étape 2 — Nouveau stockage pAIllasse
 
-Le contrat v1 est implémenté dans `docs/storage-contract.md` et `browser/src/storage/indexeddb.js`. Les clés composées isolent les données par produit. Les objets métier restent opaques dans `payload` ou `value`; le socle n'interprète pas les dimensions ICARE ni les objets de son ontologie.
+Le contrat v1 est implémenté dans `docs/storage-contract.md` et `browser/src/storage/indexeddb.js`. Les clés composées isolent les données par produit. Les objets métier restent opaques dans `payload` ou `value`; le socle n'interprète pas les critères métier du produit source ni les objets de son ontologie.
 
 ### Étape 3 — Adaptateur de reprise
 
-L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit `icare-browser` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source. Un adaptateur distinct permet également de réimporter les anciens fichiers `icare-personal-customizations`. Le module `browser/src/storage/initialize.js` l'exécute au démarrage du produit ICARE et l'interface affiche le résultat.
+L'adaptateur `browser/src/storage/legacy-product-migration.js` lit `base navigateur historique` version 1 et convertit les enregistrements vers les enveloppes pAIllasse sans écrire dans la base source. Un adaptateur distinct permet également de réimporter les anciens fichiers `ancien format de personnalisation`. Le module `browser/src/storage/initialize.js` l'exécute au démarrage du produit source et l'interface affiche le résultat.
 
 La reprise est idempotente magasin par magasin. Un marqueur est écrit dans la même transaction que les données copiées. Une migration interrompue peut reprendre sans dupliquer les enregistrements.
 
@@ -97,11 +97,11 @@ Les clés et secrets ne sont jamais affichés dans les rapports de validation.
 
 ### Étape 5 — Conservation
 
-La base historique `icare-browser` reste intacte après migration. Aucun code ne la supprime automatiquement. Sa suppression éventuelle sera une décision séparée, après sauvegarde et validation de la reprise.
+La base historique `base navigateur historique` reste intacte après migration. Aucun code ne la supprime automatiquement. Sa suppression éventuelle sera une décision séparée, après sauvegarde et validation de la reprise.
 
 ### Étape 6 — Import inter-origines
 
-Conserver un adaptateur d'import pour les exports ICARE existants. L'importeur accepte les versions documentées, vérifie les références et signale les champs inconnus ou non repris. Il ne remplace pas un projet existant sans action explicite.
+Conserver un adaptateur d'import pour les exports historiques existants. L'importeur accepte les versions documentées, vérifie les références et signale les champs inconnus ou non repris. Il ne remplace pas un projet existant sans action explicite.
 
 ## Invariants
 
@@ -119,5 +119,5 @@ Conserver un adaptateur d'import pour les exports ICARE existants. L'importeur a
 - Les valeurs exactes de tous les champs et versions d'objets dans les données réelles des navigateurs.
 - La migration de la CryptoKey non exportable dans tous les navigateurs cibles.
 - Le comportement du stockage local sur les profils de navigateur et installations PWA existants.
-- La création complète du format global `icare-browser-export`.
+- La création complète du format global `base navigateur historique-export`.
 - Les données du runtime Pi et les éventuelles données serveur. Elles ne sont pas dans la base IndexedDB du client navigateur et suivent une stratégie séparée.
