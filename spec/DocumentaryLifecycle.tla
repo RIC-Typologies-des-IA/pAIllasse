@@ -23,8 +23,6 @@ Init ==
   /\ revokedAt = {}
   /\ derivations = {}
   /\ bundleState = "absent"
-  /\ grantMode # "none"
-  /\ ~grantRevoked
   /\ bundleItems = {}
   /\ visibleBundles = {}
 
@@ -93,8 +91,6 @@ CommitBundle ==
 
 AbortBundle ==
   /\ bundleState = "prepared"
-  /\ grantMode # "none"
-  /\ ~grantRevoked
   /\ bundleState' = "aborted"
   /\ bundleItems' = {}
   /\ UNCHANGED <<committed, head, grantMode, grantRevoked, acquired,
