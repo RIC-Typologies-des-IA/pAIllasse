@@ -17,7 +17,7 @@ vars == <<committed, head, grantMode, grantRevoked, acquired,
           visibleBundles>>
 
 Init ==
-  /\ committed = RequiredBundleItems
+  /\ committed = {V1}
   /\ head = V1
   /\ grantMode = "none"
   /\ grantRevoked = FALSE
