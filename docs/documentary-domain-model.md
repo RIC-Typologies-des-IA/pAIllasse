@@ -250,3 +250,90 @@ Cette correspondance est une carte d'évolution, pas une affirmation de compatib
 9. Migration non destructive des documents, conversations et expériences existants.
 
 Aucune migration destructive des données actuelles n'est requise pour introduire ce modèle. Les formats existants doivent être encapsulés ou adaptés, et non réécrits en masse.
+
+
+## 16. Moteurs d'inférence attachés aux conversations de groupe
+
+### 16.1 Deux régimes d'exécution
+
+Une conversation personnelle utilise les moteurs et les secrets configurés par son propriétaire. Elle ne publie pas ces paramètres dans le groupe.
+
+Une conversation de groupe référence un **pool versionné de moteurs proposés** par les participants. Un moteur n'est pas une simple chaîne d'URL : il est une capacité fournie par un pair identifié, à travers un relais pAIllasse, avec une preuve de disponibilité, un contrat d'appel et des autorisations explicites. Le pair héberge ou contrôle le point d'accès au moteur ; pAIllasse gère la découverte, le routage, la session, les droits et la traçabilité. Les secrets du fournisseur ne sont jamais répliqués dans le document de conversation.
+
+Le pool est une ressource versionnée liée à la conversation et à sa branche. Il contient des propositions ordonnées, activables ou désactivables pendant la discussion. Exemple : A propose le moteur A pour le début ; plus tard B propose le moteur B, qui devient prioritaire pour les exécutions suivantes. Le remplacement ne réécrit jamais les exécutions passées.
+
+### 16.2 Proposition, activation et retrait d'un moteur
+
+Une proposition de moteur comporte au minimum :
+- l'identité de son propriétaire humain et de son pair technique ;
+- une référence opaque de capacité/endpoint, résolue par le relais pAIllasse ;
+- les familles de tâches prises en charge (conversation, scoring, transcription, outil spécialisé, etc.) ;
+- les identifiants de fournisseur et de modèle annoncés, versions/capacités et contraintes ;
+- les conditions d'usage, quotas, coût éventuel et limites de contexte ;
+- les permissions d'accès aux entrées et documents de la conversation ;
+- un consentement explicite et révocable du propriétaire ;
+- un ordre de priorité dans la politique de repli.
+
+Les états sont distincts : proposed, validating, eligible, active, suspended, detached, revoked. « Active » signifie éligible au routage ; cela ne signifie pas connecté à cet instant. La disponibilité instantanée est un état dynamique du pair et de la capacité, distinct du cycle de vie de la proposition.
+
+Brancher un moteur crée une nouvelle version du pool. Le débrancher le retire des sélections futures. Une révocation ferme le droit d'usage, même si le pair reste connecté. Une mise à jour de modèle, d'endpoint, de politique ou de capacité crée une nouvelle version de proposition ; elle ne change pas la provenance d'un run déjà exécuté.
+
+### 16.3 Séquence principale et exécutions parallèles
+
+La conversation principale est une séquence ordonnée d'étapes et de runs. À un instant donné, au plus une exécution peut faire avancer cette séquence. Le commit d'un résultat vérifie la tête attendue de la conversation (compare-and-swap) et sa clé d'idempotence.
+
+Une exécution parallèle n'est jamais ajoutée comme une seconde réponse concurrente à la même étape principale. Elle doit d'abord créer une ConversationBranch avec un point de fork explicite et un identifiant propre. La branche peut ensuite exécuter son propre workflow et progresser indépendamment. Une fusion éventuelle est explicite et produit une nouvelle version avec les deux filiations.
+
+Ainsi, le modèle distingue :
+- l'ordre de la conversation principale ;
+- l'ordre indépendant de chaque branche ;
+- l'ordre des tentatives de routage à l'intérieur d'un run ;
+- les sous-étapes d'un workflow (inférence, scoring, transcription, outil, validation).
+
+### 16.4 Politique de repli et pair indisponible
+
+Chaque tâche dispose d'une liste ordonnée de candidats. À l'instant du dispatch, pAIllasse vérifie pour chaque candidat, dans cet ordre : proposition active et non révoquée ; autorisation d'usage encore valide ; pair connecté ; synchronisation du pair suffisamment fraîche ; capacité/endpoint joignable ; compatibilité de la tâche et du modèle ; contraintes de sécurité et de politique satisfaites.
+
+Le premier candidat éligible est réservé pour ce run. Si le candidat 1 est indisponible ou échoue avant acceptation de la requête, le routeur essaie le candidat 2, puis les suivants. La sélection effective est figée pour la tentative acceptée. Une indisponibilité n'est jamais transformée en succès fictif ni en exécution locale silencieuse.
+
+Si aucun candidat n'est utilisable, le run reste **pending / waiting_for_engine** : il ne produit aucun résultat, ne fait pas avancer la tête principale et peut être relancé à la reconnexion, à la resynchronisation ou à l'arrivée d'un nouveau moteur. L'interface peut proposer à l'utilisateur d'attendre, de modifier explicitement l'ordre/le pool, d'annuler la demande, ou de créer une branche pour une autre expérience. Il ne faut pas basculer automatiquement vers un moteur privé ou un fournisseur externe non accepté par le groupe.
+
+Le contrôle de disponibilité est refait au dispatch ; une simple présence dans la liste des pairs ou une ancienne synchronisation ne suffit pas. Les baux/capabilités de routage sont de courte durée et liés à une audience, une tâche, un run et une version de politique. Une panne après acceptation est une tentative échouée enregistrée ; le repli suivant est une nouvelle tentative du même run, avec une clé d'idempotence et une trace distinctes. Le protocole doit empêcher qu'une reprise réseau exécute deux fois une même tentative ou publie deux résultats principaux.
+
+### 16.5 Trace documentaire de chaque étape effective
+
+La trace est un artefact de première classe dans pAIllasse, append-only et lié au RunVersion. Elle doit enregistrer chaque étape, pas seulement le modèle final. Un workflow peut produire plusieurs entrées : routage, tentative, inférence, appel d'outil, résultat d'outil, scoring, transcription, validation, échec et repli.
+
+Chaque entrée porte au minimum :
+- run, branche, étape et numéro d'ordre causal ;
+- type d'opération et statut (préparée, dispatchée, acceptée, terminée, échouée, annulée) ;
+- acteur initiateur, propriétaire du moteur, identifiant du pair et identifiant de tentative ;
+- version du pool, de la politique de routage, du harness/workflow et des prompts pertinents ;
+- fournisseur, moteur, modèle et version/capacité **effectivement utilisés** ;
+- horodatages, durée, code d'erreur et motif de repli, si présents ;
+- empreintes/références des entrées, contextes, sorties et artefacts, avec politique de confidentialité ;
+- informations de reproductibilité et de provenance, sans secrets ni clés d'accès.
+
+Il faut distinguer les candidats examinés, les tentatives échouées et le moteur ayant effectivement produit le résultat. La provenance du résultat final référence la tentative acceptée et réussie, et non le premier moteur configuré. Si le scoring utilise un moteur différent de la génération, sa propre étape et son propre moteur sont enregistrés. La trace conserve les paramètres effectifs nécessaires à l'audit, mais ne copie pas les secrets ni les contenus privés inutiles.
+
+Cette trace relève du socle pAIllasse. Un produit peut fournir des champs métier supplémentaires, mais ne doit pas définir son propre stockage parallèle de traces ni être l'autorité sur l'identité du pair, les permissions ou la preuve de routage.
+
+### 16.6 Droits et consentement
+
+Proposer un moteur ne donne pas automatiquement au groupe le droit de lui transmettre toutes les données. Le propriétaire du moteur accorde une capacité d'exécution pour une conversation/branche, des tâches, une durée et un périmètre d'entrées définis. Le groupe autorise séparément l'usage de ce moteur selon sa gouvernance. L'autorisation d'accéder à une conversation ne vaut pas autorisation d'envoyer son contenu à un moteur donné.
+
+Le routeur doit vérifier l'intersection des droits du groupe, du propriétaire des données, du propriétaire du moteur et de la politique de la tâche. Un refus à l'un de ces niveaux rend le candidat inéligible. Les données documentaires transmises au moteur doivent être limitées aux versions acquises et aux entrées autorisées.
+
+Le retrait ou la révocation interdit les nouveaux dispatchs. Une tentative déjà acceptée est enregistrée et suit une règle explicite de fin/annulation ; aucune nouvelle tentative ne peut être envoyée au moteur révoqué. Les traces historiques demeurent consultables selon les droits d'audit, sans exposer les secrets du fournisseur.
+
+### 16.7 Invariants additionnels
+
+- Une conversation de groupe référence un pool de moteurs versionné ; une conversation privée garde son routage personnel.
+- Un moteur n'est éligible que si consentement, grant, état du pair, synchronisation fraîche et capacité sont valides au dispatch.
+- Aucun run principal n'est lancé en parallèle avec un autre run principal.
+- Toute exécution concurrente appartient à une branche distincte et ne modifie pas directement la tête principale.
+- Une indisponibilité de tous les candidats laisse la demande en attente ; aucun résultat n'est inventé et la tête ne progresse pas.
+- Un fallback conserve les tentatives et désigne le moteur réellement exécutant dans la trace du résultat.
+- Une modification du pool s'applique aux runs suivants, jamais rétroactivement.
+- Chaque sous-étape (inférence, scoring, outil, etc.) possède une trace avec son moteur effectif.
+- Les secrets et jetons d'accès ne sont jamais inclus dans les versions documentaires ou les traces répliquées.
