@@ -160,3 +160,88 @@ Chaque événement porte un identifiant, l'acteur, le temps, la ressource, la ve
 ## 9. Périmètre du modèle TLC initial
 
 Le modèle exécutable de cette première tranche borne l'espace d'états à une ressource, un destinataire, trois versions candidates et un bundle. Il vérifie la séparation snapshot/flux, l'acquisition avant révocation, l'absence d'acquisition après révocation, la dérivation limitée aux versions acquises et la visibilité tout-ou-rien du bundle, avec revalidation du grant au commit. Il ne prétend pas encore vérifier le calcul complet des ACL imbriquées personnelles/équipe/publiques, les multi-appareils, les forks de conversation, les versions de harness ni la résolution des conflits CRDT. Ces dimensions sont définies dans le modèle de domaine et feront l'objet de modèles finis dédiés avant leur implémentation.
+
+
+## 10. Routage des moteurs de groupe et disponibilité des pairs
+
+### 10.1 Machines d'état indépendantes
+
+**Proposition de moteur**
+
+`proposed -> validating -> eligible -> active -> suspended/detached/revoked`
+
+La disponibilité réseau n'est pas un statut de cette machine : un moteur peut être actif mais momentanément indisponible.
+
+**Pair et capacité**
+
+`disconnected <-> connected <-> synchronized`
+
+La synchronisation est associée à un curseur/état observé et à une fraîcheur maximale. Un pair connecté mais trop en retard n'est pas éligible. La perte de synchronisation retire immédiatement le pair des nouveaux dispatchs.
+
+**Demande d'exécution**
+
+`created -> pending -> dispatching -> running -> completed`
+
+Les échecs de tentative reviennent à pending si un candidat de repli existe. Si aucun candidat n'est éligible, l'état reste pending (waiting_for_engine) jusqu'à une modification de disponibilité/politique ou une annulation explicite. Une demande annulée n'avance jamais la conversation.
+
+**Tentative de moteur**
+
+`prepared -> dispatched -> accepted -> succeeded`
+
+ou
+
+`prepared/dispatched -> failed/expired/cancelled`
+
+Chaque tentative a un identifiant idempotent. Une tentative acceptée ne peut pas être redémarrée comme si elle n'avait jamais existé ; sa fin est résolue avant de sélectionner un autre candidat, sauf protocole d'annulation explicite et preuve de non-publication.
+
+### 10.2 Sélection ordonnée
+
+Pour un run R et une tâche T, les candidats sont examinés dans l'ordre versionné du pool. Un candidat est éligible si toutes les conditions sont vraies au point de dispatch :
+
+`eligible(e,R,T) = active(e) AND consent(e) AND grant(e,R,T) AND connected(peer(e)) AND fresh_sync(peer(e)) AND reachable(endpoint(e)) AND supports(e,T) AND policy_allows(e,R,T)`
+
+Le routeur sélectionne le premier candidat éligible. Les contrôles et les tentatives sont journalisés. Une erreur de disponibilité ou un refus avant acceptation conduit au candidat suivant. Un échec après acceptation reste un échec d'exécution du run ; le repli est permis seulement après avoir clôturé la tentative et vérifié qu'elle n'a pas déjà publié un résultat principal.
+
+### 10.3 Comportement si tous les pairs sont indisponibles
+
+- Conserver le run en attente avec son identifiant, son entrée/version source et la version de politique attendue.
+- Ne pas avancer le curseur principal de la conversation.
+- Réessayer lors d'un signal de reconnexion/resynchronisation, avec temporisation et limite de tentatives de contrôle ; éviter une boucle active.
+- Permettre l'annulation idempotente.
+- Permettre à un membre autorisé de modifier l'ordre des candidats ou de brancher un autre moteur ; la modification produit une nouvelle version du pool et ne change pas la demande historique sans décision explicite de replanification.
+- Ne jamais envoyer les données à un moteur non déclaré dans le pool ou non autorisé par le groupe.
+
+L'interface explique « en attente d'un moteur disponible » et indique si le pair est hors ligne, désynchronisé, révoqué, non compatible ou refusé par la politique. Elle ne présente pas une erreur réseau comme une réponse du modèle.
+
+### 10.4 Transfert entre propriétaires
+
+A peut fournir le moteur initial. B peut ensuite proposer le sien. L'activation de celui de B crée une nouvelle version du pool et peut le placer en tête de la liste de repli pour les runs suivants. Les runs antérieurs conservent leur moteur d'origine. Le retrait du moteur A n'interrompt pas rétroactivement une exécution déjà acceptée ; il empêche les dispatchs futurs.
+
+### 10.5 Parallélisme et branches
+
+La séquence principale applique une règle single-flight : un seul run peut réserver et faire avancer sa tête à la fois. Une demande de calcul concurrente doit créer une branche avec parent et point de fork exacts. Son exécution ne change ni l'état ni le curseur de la branche principale. Les branches peuvent utiliser des pools différents. Une fusion exige une commande distincte, des droits et un nouveau checkpoint.
+
+### 10.6 Événements de trace
+
+Événements append-only minimaux :
+
+`EngineProposed, EngineValidated, EngineActivated, EngineDetached, EngineRevoked, PeerAvailabilityObserved, PeerSyncFreshnessChanged, InferenceRunQueued, EngineCandidateRejected, EngineAttemptDispatched, EngineAttemptAccepted, EngineAttemptFailed, EngineFallbackSelected, InferenceStepCompleted, InferenceRunCompleted, InferenceRunCancelled, ConversationBranchForked`.
+
+Une entrée de trace de sous-étape référence le run, la branche, le numéro d'étape, le propriétaire et pair exécutants, le moteur/fournisseur/modèle effectifs, la version de pool et de politique, l'empreinte des entrées/sorties, le statut, les horodatages et la causalité. Aucun secret d'accès n'est stocké dans la trace.
+
+## 11. Courses et défaillances spécifiques à l'inférence
+
+- A se déconnecte entre l'observation de disponibilité et le dispatch : le bail court/handshake échoue, tentative journalisée, B est essayé.
+- A se déconnecte après acceptation : la tentative est clôturée comme échouée/expirée ; le routeur ne relance pas aveuglément une opération qui pourrait avoir produit une sortie.
+- A est révoqué pendant une demande en attente : A n'est plus candidat ; les autres candidats autorisés sont évalués.
+- A est révoqué pendant une exécution acceptée : aucun nouveau dispatch vers A ; la tentative en cours suit sa règle de clôture/annulation, et sa trace est conservée.
+- Le pair est connecté mais non synchronisé ou son état de révocation est trop ancien : il est inéligible.
+- B est activé pendant un run sur A : le run en cours conserve A ; B ne peut être sélectionné qu'au run suivant.
+- Deux demandes tentent de faire avancer la tête principale : un seul compare-and-swap gagne ; l'autre reste en conflit/en attente ou doit être forkée.
+- Deux tentatives de repli reçoivent une réponse tardive : une seule tentative peut committer le résultat du run ; les autres sorties tardives sont conservées comme événements de tentative mais ne deviennent pas un message principal.
+- Un run de branche termine pendant un run principal : les deux traces restent rattachées à leurs branches ; aucune écriture de branche ne déplace la tête de l'autre.
+- Une trace est reçue en double après reconnexion : la clé d'événement/run/attempt rend l'insertion idempotente.
+
+## 12. Propriétés à vérifier avant implémentation
+
+Le modèle TLA+ `InferenceBroker` vérifie sur un espace fini la sélection ordonnée, le repli après indisponibilité, l'attente sans moteur, l'absence de progression principale sans résultat, la single-flight de la séquence principale, l'isolation d'un run de branche et la présence du moteur effectif dans la trace. Ce modèle est volontairement distinct du modèle de cycle de vie documentaire ; les deux doivent passer avant toute implémentation de ces transitions.
