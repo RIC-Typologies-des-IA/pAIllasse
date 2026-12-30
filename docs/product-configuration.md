@@ -6,7 +6,7 @@ Statut : contrat v1 implémenté dans `browser/product.schema.json` et `browser/
 
 Un produit est un ensemble de données déclaratives chargé par la PWA pAIllasse. Il personnalise l'environnement sans embarquer une seconde application ni introduire une dépendance du socle vers le produit.
 
-Le premier consommateur est Assistant-ICARE. Le contrat reste générique : aucun identifiant, dimension de scoring, rôle ou vocabulaire ICARE n'est réservé par pAIllasse.
+Les produits spécialisés sont les consommateurs de ce contrat. Le contrat reste générique : aucun identifiant, critère de scoring, rôle ou vocabulaire métier n'est réservé par pAIllasse.
 
 ## Structure v1
 
