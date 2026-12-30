@@ -7,6 +7,8 @@ on:
       - "spec/DocumentaryLifecycle.cfg"
       - "spec/InferenceBroker.tla"
       - "spec/InferenceBroker.cfg"
+      - "spec/HarnessPinning.tla"
+      - "spec/HarnessPinning.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -45,6 +47,12 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/DocumentaryLifecycle.cfg \
             spec/DocumentaryLifecycle.tla
+
+      - name: Model-check immutable harness pinning
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/HarnessPinning.cfg \
+            spec/HarnessPinning.tla
 
       - name: Model-check group inference broker
         run: |
