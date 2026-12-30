@@ -53,7 +53,7 @@ test("isolates project owner identities by product and project", async () => {
   });
 });
 
-test("reuses the migrated non-exportable ICARE vault key without rewriting the legacy record", async () => {
+test("reuses a migrated non-exportable vault key without rewriting the legacy record", async () => {
   await withDatabase(async (db, productId) => {
     const legacyKey = await crypto.subtle.generateKey({ name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
     const tx = db.transaction("settings", "readwrite");
