@@ -57,7 +57,7 @@ RevokeGrant ==
   /\ grantMode # "none"
   /\ ~grantRevoked
   /\ grantRevoked' = TRUE
-  /\ revokedAt' = committed
+  /\ revokedAt' = acquired
   /\ UNCHANGED <<committed, head, grantMode, acquired,
                  derivations, bundleState, bundleItems, visibleBundles>>
 
