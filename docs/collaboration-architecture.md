@@ -6,7 +6,7 @@ Statut : architecture de référence pour le socle technique pAIllasse.
 
 pAIllasse possède toute la plomberie technique de collaboration et de sécurité : identités durables et d'appareils, cryptographie, authentification, cérémonies de vérification, attestations de confiance, politiques de confiance, invitations, autorisation sur les ressources, découverte, transport, synchronisation, révocation, stockage et récupération.
 
-ICARE ne porte que sa méthode maïeutique, ses contenus et ses règles métier. Il consomme les capacités exposées par pAIllasse ; il ne possède ni ne réimplémente identité, confiance, vérification, politique d'accès, autorisation ou réseau.
+Chaque produit porte ses méthodes, ses contenus et ses règles métier. Il consomme les capacités exposées par pAIllasse ; il ne possède ni ne réimplémente identité, confiance, vérification, politique d'accès, autorisation ou réseau.
 
 Cette frontière s'applique également aux autres produits : le socle décide et applique les règles techniques d'accès aux ressources. Les produits peuvent configurer les besoins fonctionnels et les opérations métier, mais ne sont pas propriétaires de l'infrastructure d'identité ou d'autorisation.
 
