@@ -27,7 +27,7 @@ Les propriétés inconnues des anciens états sont conservées lors de la normal
 
 `loadWorkspace` cherche d'abord l'espace projet puis utilise l'espace global comme valeur de départ. `saveWorkspace` écrit dans l'espace projet lorsqu'un identifiant de projet est fourni.
 
-L'adaptateur de migration copie les anciennes clés du produit source vers ces enveloppes sans modifier la source. L'adaptateur `legacy-product-backup.js` permet de réimporter les fichiers historiques `ancien format de personnalisation` dans le format de sauvegarde générique.
+L'adaptateur de migration copie les anciennes clés du produit source vers ces enveloppes sans modifier la source. Un adaptateur de sauvegarde historique permet de réimporter les fichiers de personnalisation pris en charge dans le format de sauvegarde générique.
 
 ## Commentaires et ancres
 
