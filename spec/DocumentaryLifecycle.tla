@@ -1,11 +1,10 @@
 ---------------- MODULE DocumentaryLifecycle ----------------
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Reader, V1, V2, V3, Bundle,
-          AvailableVersions, RequiredBundleItems
+CONSTANTS Reader, V1, V2, V3, Bundle, RequiredBundleItems
 
-ASSUME {V1, V2, V3} \subseteq AvailableVersions
-ASSUME RequiredBundleItems \subseteq AvailableVersions
+AvailableVersions == {V1, V2, V3}
+
 
 VARIABLES committed, head, grantMode, grantRevoked, acquired,
           revokedAt, derivations, bundleState, bundleItems,
