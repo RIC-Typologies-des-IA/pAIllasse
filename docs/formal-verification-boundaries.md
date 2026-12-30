@@ -31,16 +31,16 @@ Le produit possède les modèles qui expriment son domaine :
 - rôles et autorisations propres au domaine ;
 - formats historiques, schémas de données et règles de migration du produit.
 
-Un modèle de l'ancien stockage ICARE (`icare-browser`, version 1, magasins `projects/turns/settings`) reste dans Assistant-ICARE comme spécification de compatibilité tant que ces données doivent être reprises. Il ne devient pas le schéma générique de pAIllasse.
+Un modèle de l'ancien stockage du produit source (version 1, magasins `projects/turns/settings`) reste dans le dépôt source historique comme spécification de compatibilité tant que ces données doivent être reprises. Il ne devient pas le schéma générique de pAIllasse.
 
 ## Traitement des modèles existants
 
-La PR Assistant-ICARE qui introduit `IcareCore` contient des éléments de deux catégories :
+La modification du dépôt source historique qui introduit le noyau formel contient des éléments de deux catégories :
 
 1. Le modèle de workflow, des types de nœuds, du routage, des expériences et de la filiation des branches est générique. Il a vocation à être porté vers pAIllasse après comparaison avec le moteur réellement livré dans `browser/src/workflows` et `browser/src/experiments`.
-2. Le modèle de persistance `icare-browser` v1 décrit un format historique produit. Il reste dans Assistant-ICARE, auprès de son adaptateur de migration.
+2. Le modèle de persistance historique décrit un format propre au produit. Il reste dans le dépôt source, auprès de son adaptateur de migration.
 
-Tant que le portage n'est pas réalisé, le noyau Lean d'Assistant-ICARE peut rester une spécification de compatibilité de l'ancien runtime. Il ne doit pas être présenté comme le futur moteur métier de la nouvelle PWA.
+Tant que le portage n'est pas réalisé, le noyau Lean du dépôt source historique peut rester une spécification de compatibilité de l'ancien runtime. Il ne doit pas être présenté comme le futur moteur métier du socle générique.
 
 ## Règles de migration
 
