@@ -197,7 +197,7 @@ export async function connectPersonalGateway(db, productId, {
     const updated = await publishGatewayManifest(db, productId, gateway.gatewayId,
       manifestSnapshot.manifest, { verifyManifest: async () => manifestSnapshot.verified === true });
 
-    async function authorizeCapability(capabilityId, { scope = "client", maxManifestAgeMs = 5 * 60 * 1000 } = {}) {
+    async function authorizeCapability(capabilityId, { scope = "client", maxManifestAgeMs = 5 * 60 * 1000, selectedModelId = null } = {}) {
       const grantId = nonce();
       const granted = await grantGatewayCapability(db, productId, gateway.gatewayId, capabilityId, {
         grantId, scope, now: now(), maxManifestAgeMs
