@@ -242,6 +242,7 @@ export function createEncryptedSecretVault({
       const next = { ...records };
       delete next[ref];
       await persist(next);
+      requireUnlocked();
       records = next;
       touch();
       return true;
