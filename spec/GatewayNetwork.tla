@@ -187,6 +187,13 @@ DirectLinksDoNotDependOnGatewayAvailability ==
 PeerKnowledgeSurvivesGatewayLoss ==
   knownPeers = {p \in Peers : \E g \in Gateways : <<g, p>> \in discoverySources}
 
+PeerKnowledgeIsMonotonic ==
+  /\ knownPeers \subseteq knownPeers'
+  /\ discoverySources \subseteq discoverySources'
+
+DirectLinksAreMonotonic ==
+  directLinks \subseteq directLinks'
+
 GatewayRolesAreIndependent ==
   \A r \in relayAllocations :
     r[1] \in Gateways /\
@@ -209,6 +216,8 @@ THEOREM Spec => []DiscoveryWasAuthorized
 THEOREM Spec => []RelayRequiresActiveTurnGrant
 THEOREM Spec => []DirectLinksDoNotDependOnGatewayAvailability
 THEOREM Spec => []PeerKnowledgeSurvivesGatewayLoss
+THEOREM Spec => []PeerKnowledgeIsMonotonic
+THEOREM Spec => []DirectLinksAreMonotonic
 THEOREM Spec => []GatewayRolesAreIndependent
 
 ===============================================================
