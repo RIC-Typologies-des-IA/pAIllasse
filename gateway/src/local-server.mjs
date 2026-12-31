@@ -3,7 +3,6 @@ import { createServer as createHttpsServer } from "node:https";
 import { isIP } from "node:net";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 
-const encoder = new TextEncoder();
 const CAPABILITY_ID = /^[a-z][a-z0-9-]{0,79}$/;
 const BEARER = /^Bearer ([A-Za-z0-9_-]{32,128})$/;
 
@@ -39,12 +38,6 @@ function hashToken(value) {
   return createHash("sha256").update(value, "utf8").digest();
 }
 
-function secureEqual(left, right) {
-  const a = hashToken(left);
-  const b = hashToken(right);
-  return timingSafeEqual(a, b);
-}
-
 /**
  * In-memory pairing authority. Pairing codes are single-use; session tokens are
  * short-lived, origin-bound, capability-scoped, and never persisted by this module.
@@ -76,13 +69,14 @@ export function createLocalSessionAuthority({
     }
     const code = randomBytes(24).toString("base64url");
     const id = randomBytes(16).toString("hex");
+    const expiresAt = now() + ttlMs;
     pairings.set(id, {
       hash: hashToken(code),
       origin: normalizedOrigin,
       scopes: normalizedScopes,
-      expiresAt: now() + ttlMs
+      expiresAt
     });
-    return Object.freeze({ code, expiresAt: now() + ttlMs, origin: normalizedOrigin, scopes: normalizedScopes });
+    return Object.freeze({ code, expiresAt, origin: normalizedOrigin, scopes: normalizedScopes });
   }
 
   function pair({ code, origin } = {}) {
@@ -151,7 +145,7 @@ export function createLocalSessionAuthority({
 
 function isLoopbackHost(host) {
   const value = host.toLowerCase().replace(/^\[|\]$/g, "");
-  return value === "localhost" || (isIP(value) === 4 && value.startsWith("127.")) ||
+  return (isIP(value) === 4 && value.startsWith("127.")) ||
     (isIP(value) === 6 && value === "::1");
 }
 
@@ -213,6 +207,7 @@ export function createLocalGatewayServer({
       host === "*" || !Number.isInteger(port) || port < 0 || port > 65535) {
     throw new TypeError("La gateway doit écouter sur une adresse d'interface explicite, jamais sur un wildcard.");
   }
+  if (tls && (!tls.key || !tls.cert)) throw new Error("TLS exige une clé et un certificat.");
   if (!isLoopbackHost(host) && (!tls || !tls.key || !tls.cert)) {
     throw new Error("Un bind réseau local non-loopback exige un certificat et une clé TLS.");
   }
