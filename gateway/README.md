@@ -1,6 +1,6 @@
 # pAIllasse Personal Gateway (prototype)
 
-This package contains the first runnable building blocks for an optional personal gateway. It is not yet a packaged installer or a production-ready daemon.
+This package contains a runnable personal gateway service and its enrollment tooling. It is not yet a signed desktop installer or an OS-keychain-integrated distribution.
 
 ## Current modules
 
@@ -8,7 +8,7 @@ This package contains the first runnable building blocks for an optional persona
 - src/local-server.mjs: exact-origin and exact-host HTTP boundary, loopback HTTP / LAN HTTPS enforcement, one-time pairing codes, scoped short-lived sessions, self-revocation.
 - src/provider-adapter.mjs: server-side alias-to-provider resolution; injects credentials from the vault and rejects client-supplied secrets or upstream destinations.
 - src/runtime.mjs: composes the vault, shared pAIllasse gateway protocol, local session authority and provider adapters.
-- scripts/vault.mjs: terminal-only vault initialization, credential provisioning, removal and metadata listing.
+- scripts/vault.mjs: terminal-only vault initialization, credential provisioning, removal and metadata listing.\n- src/machine-identity.mjs: machine-key enrollment request, participant-signed certificate validation and browser-compatible proof signing.\n- scripts/gateway.mjs: identity enrollment and loopback gateway service launcher.
 
 ## Tests
 
@@ -30,6 +30,38 @@ npm run vault -- list ~/.config/paillasse-personal-gateway/credentials.vault
 ```
 
 The passphrase and provider credential are requested through hidden terminal input; they are not command-line arguments or environment variables. Store the vault in a dedicated private directory. The runtime still needs a local service launcher and an actual machine-identity proof signer before the full PWA pairing workflow can be started.
+
+
+## Enroll and start the personal gateway
+
+The gateway has its own machine-scoped ECDSA P-256 key. Its private key is stored in the encrypted vault. The participant identity must explicitly approve the machine before the gateway can prove ownership to the PWA.
+
+1. Initialize the vault if needed, then create a machine-link request:
+
+   ```sh
+   npm run vault -- init ~/.config/paillasse-personal-gateway/credentials.vault
+   npm run identity-request -- ~/.config/paillasse-personal-gateway/credentials.vault
+   ```
+
+2. Copy the JSON request printed by the terminal. In the pAIllasse PWA, open **Gateways**, paste the request and approve it with the participant identity. Copy the signed certificate JSON.
+3. Save that certificate to a local file and import it into the gateway vault:
+
+   ```sh
+   npm run identity-accept -- ~/.config/paillasse-personal-gateway/credentials.vault ./gateway-machine-certificate.json
+   ```
+
+4. Copy `gateway.example.json` to a private configuration file and edit the exact PWA origin, provider model aliases, credential references and discovery relay list. The example binds to `127.0.0.1` only.
+5. Start the service:
+
+   ```sh
+   npm run start -- ~/.config/paillasse-personal-gateway/credentials.vault ./gateway-config.json
+   ```
+
+The terminal displays a one-use pairing code. In the PWA **Gateways** panel, enter the endpoint and pairing code. The PWA verifies the signed machine proof and manifest before offering capabilities. Every capability must be explicitly authorized; model-backed capabilities also require an exact model selection.
+
+The machine signing callback reads the private key from the unlocked encrypted vault for each proof. Locking the vault therefore prevents further machine proofs. The service uses a separate vault handle for provider credentials and automatically locks it after inactivity.
+
+The enrollment request expires after five minutes. The signed certificate is bound to the exact machine public key and request nonce; it cannot be replayed for another gateway machine.
 
 ## Security model
 
