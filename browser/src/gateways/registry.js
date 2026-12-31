@@ -83,6 +83,9 @@ export async function discoverGateway(db, productId, input, { now = Date.now() }
   await mutateRegistry(db, productId, registry => {
     const existing = registry.find(item => item.gatewayId === gatewayId);
     if (existing && existing.machineId !== machineId) throw new Error("Identité de gateway revendiquée par une autre machine.");
+    if (existing?.trustStatus === "trusted" && existing.ownerIdentityId !== ownerIdentityId) {
+      throw new Error("Le propriétaire d'une gateway de confiance ne peut pas être remplacé par une simple annonce.");
+    }
     if (existing?.trustStatus === "trusted" && !existing.endpoints.includes(endpoint)) {
       throw new Error("Un nouvel endpoint de gateway doit être vérifié avant d'être ajouté à une identité de confiance.");
     }
@@ -221,6 +224,9 @@ export async function setGatewayRoute(db, productId, capabilityId, route) {
 }
 
 export async function resolveGatewayRoute(db, productId, capabilityId, { now = Date.now(), maxManifestAgeMs = 5 * 60 * 1000 } = {}) {
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(maxManifestAgeMs) || maxManifestAgeMs < 1) {
+    throw new TypeError("Paramètres de fraîcheur du manifeste invalides.");
+  }
   const routes = await getSetting(db, productId, GATEWAY_ROUTES_KEY);
   const route = routes?.[capabilityId] || { mode: "direct", providerId: null };
   if (route.mode === "direct") return Object.freeze({ ...route, capabilityId, ready: true });
@@ -229,7 +235,9 @@ export async function resolveGatewayRoute(db, productId, capabilityId, { now = D
   if (!gateway) throw new Error("Gateway sélectionnée introuvable.");
   const capability = gateway.manifest?.capabilities.find(item => item.id === capabilityId);
   const grant = gateway.grants.find(item => item.capabilityId === capabilityId);
-  const manifestFresh = Number.isSafeInteger(gateway.observedAt) && now - gateway.observedAt <= maxManifestAgeMs;
+  const manifestAge = now - gateway.observedAt;
+  const manifestFresh = Number.isSafeInteger(gateway.observedAt) &&
+    manifestAge >= -30_000 && manifestAge <= maxManifestAgeMs;
   const ready = gateway.trustStatus === "trusted" &&
     gateway.connectionStatus === "authenticated" && Boolean(capability && grant && manifestFresh);
   if (!ready) throw new Error("La route gateway n'est pas utilisable : confiance, connexion, catalogue ou autorisation manquante.");
