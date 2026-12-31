@@ -87,7 +87,7 @@ RegisterGateway(g) ==
   /\ g \in Gateways \ registered
   /\ registered' = registered \cup {g}
   /\ UNCHANGED <<identityVerified, trusted, connecting, connected, authenticated, revoked, advertised,
-                 grants, catalogFresh, catalogModels, directConfigured,
+                 grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
 
