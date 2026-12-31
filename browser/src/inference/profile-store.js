@@ -74,6 +74,21 @@ export async function removeInferenceProfile(db, productId, profileId, { default
   return true;
 }
 
+export async function revokeInferenceProfileBrowserCredentialConsent(db, productId, profileId, {
+  defaultProfiles = [], machineId = null
+} = {}) {
+  const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+  const current = Array.isArray(stored) ? stored : defaultProfiles;
+  const target = current.find(item => item.id === profileId &&
+    (!machineId || !item.machineId || item.machineId === machineId));
+  if (!target || target.browserCredentialExposureAcknowledged !== true) return false;
+  const next = current.map(item => item === target
+    ? { ...item, browserCredentialExposureAcknowledged: false }
+    : item);
+  await putSetting(db, productId, INFERENCE_PROFILES_KEY, next);
+  return normalizeInferenceProfile({ ...target, browserCredentialExposureAcknowledged: false }, { machineId });
+}
+
 export async function credentialForProfile(db, productId, profile) {
   if (!profile?.credentialRef) return "";
   return loadCredential(db, productId, profile.credentialRef);
