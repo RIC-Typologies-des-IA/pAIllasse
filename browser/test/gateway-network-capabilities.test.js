@@ -13,17 +13,17 @@ test("loads peer-discovery relays and TURN credentials through independent capab
     async invoke(capabilityId, request) {
       calls.push({ capabilityId, request });
       if (capabilityId === "peer-discovery") {
-        return { relays: ["wss://relay-a.example", "wss://relay-b.example"], expiresAt: 20_000 };
+        return { result: { relays: ["wss://relay-a.example", "wss://relay-b.example"], expiresAt: 20_000 } };
       }
       if (capabilityId === "turn-relay") {
-        return {
+        return { result: {
           iceServers: [{
             urls: ["turns:turn.example:5349?transport=tcp"],
             username: "temporary-user",
             credential: "temporary-secret"
           }],
           expiresAt: 20_000
-        };
+        } };
       }
       throw new Error("unexpected capability");
     }
