@@ -44,6 +44,7 @@ function hashToken(value) {
  */
 export function createLocalSessionAuthority({
   allowedOrigins,
+  principalIdentityId = null,
   maxSessionTtlMs = 5 * 60 * 1000,
   pairingTtlMs = 2 * 60 * 1000,
   now = Date.now
@@ -52,6 +53,7 @@ export function createLocalSessionAuthority({
     throw new TypeError("Une liste d'origines exactes autorisées est requise.");
   }
   const origins = new Set(allowedOrigins.map(normalizeOrigin));
+  const principalId = principalIdentityId === null ? null : requireText(principalIdentityId, "principalIdentityId", 256);
   if (!Number.isSafeInteger(maxSessionTtlMs) || maxSessionTtlMs < 30_000 || maxSessionTtlMs > 60 * 60 * 1000 ||
       !Number.isSafeInteger(pairingTtlMs) || pairingTtlMs < 10_000 || pairingTtlMs > 10 * 60 * 1000) {
     throw new TypeError("Durées de session ou d'appairage invalides.");
@@ -121,7 +123,7 @@ export function createLocalSessionAuthority({
     }
     return Object.freeze({
       authenticated: true,
-      identityId: "local-gateway-session:" + session.sessionId,
+      identityId: principalId || "local-gateway-session:" + session.sessionId,
       grants: session.scopes.map(capabilityId => Object.freeze({ capabilityId, active: true })),
       sessionExpiresAt: session.expiresAt,
       sessionId: session.sessionId
