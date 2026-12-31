@@ -9,6 +9,7 @@ import {
   resolveGatewayRoute, listGateways, GATEWAY_REGISTRY_KEY
 } from "../src/gateways/registry.js";
 import { GATEWAY_ROUTES_KEY } from "../src/gateways/registry.js";
+import { normalizeInferenceRouting } from "../src/inference/routing.js";
 
 async function withDatabase(run) {
   const name = "gateway-registry-" + crypto.randomUUID();
@@ -164,4 +165,22 @@ test("does not accept an untrusted endpoint or a capability with duplicate model
       capabilities: [{ id: "llm-inference", models: [{ id: "same" }, { id: "same" }] }]
     }, { verifyManifest: async () => true }), /Catalogue de modèles/);
   });
+});
+
+test("does not silently trust a new endpoint added to an already trusted gateway identity", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("alpha"));
+    await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+    await assert.rejects(discoverGateway(db, productId, descriptor("alpha", machineA,
+      "https://new-endpoint.example.test/api")), /nouvel endpoint.*vérifié/);
+  });
+});
+
+test("legacy inference routing accepts more than three gateways and rejects duplicate identifiers", () => {
+  const gateways = Array.from({ length: 5 }, (_, index) => ({
+    id: "gw-" + index, name: "Gateway " + index,
+    baseUrl: "https://gw-" + index + ".example.test/api", capabilities: ["llm"]
+  }));
+  assert.equal(normalizeInferenceRouting({ gateways }).gateways.length, 5);
+  assert.throws(() => normalizeInferenceRouting({ gateways: [gateways[0], gateways[0]] }), /dupliqué/);
 });
