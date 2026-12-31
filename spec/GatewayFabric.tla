@@ -203,6 +203,8 @@ PublishCatalog(g, c, models) ==
   /\ catalogModels' = (catalogModels \ {p \in catalogModels : p[1] = g /\ p[2] = c})
                          \cup {<<g, c, m>> : m \in models}
   /\ catalogFresh' = catalogFresh \cup {<<g, c>>}
+  /\ selectedModels' = [selectedModels EXCEPT
+       ![c] = IF selectedModels[c] \in models THEN selectedModels[c] ELSE NoModel]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, directConfigured, routes, selectedModels,
                  requestStatus, requestCapability, requestGateway,
@@ -216,9 +218,13 @@ MarkCatalogStale(g, c) ==
                  selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
-SelectModel(c, m) ==
+SelectGatewayModel(c, g, m) ==
   /\ c \in ModelCapabilities
+  /\ g \in Gateways
+  /\ routes[c] = g
+  /\ CanUseGateway(g, c)
   /\ m \in Models
+  /\ <<g, c, m>> \in catalogModels
   /\ selectedModels' = [selectedModels EXCEPT ![c] = m]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
@@ -229,6 +235,7 @@ ConfigureDirect(c) ==
   /\ c \in Capabilities
   /\ directConfigured' = directConfigured \cup {c}
   /\ routes' = [routes EXCEPT ![c] = Direct]
+  /\ selectedModels' = [selectedModels EXCEPT ![c] = NoModel]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  selectedModels, requestStatus, requestCapability,
@@ -239,6 +246,7 @@ ConfigureGatewayRoute(c, g) ==
   /\ g \in Gateways
   /\ <<g, c>> \in advertised
   /\ routes' = [routes EXCEPT ![c] = g]
+  /\ selectedModels' = [selectedModels EXCEPT ![c] = NoModel]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, selectedModels, requestStatus,
@@ -386,7 +394,7 @@ Next ==
   \/ \E g \in Gateways, c \in Capabilities, v \in Versions : UpdateCapabilityContract(g, c, v)
   \/ \E g \in Gateways, c \in Capabilities, ms \in SUBSET Models : PublishCatalog(g, c, ms)
   \/ \E g \in Gateways, c \in Capabilities : MarkCatalogStale(g, c)
-  \/ \E c \in ModelCapabilities, m \in Models : SelectModel(c, m)
+  \/ \E c \in ModelCapabilities, g \in Gateways, m \in Models : SelectGatewayModel(c, g, m)
   \/ \E c \in Capabilities : ConfigureDirect(c)
   \/ \E c \in Capabilities, g \in Gateways : ConfigureGatewayRoute(c, g)
   \/ \E g \in Gateways : DisconnectGateway(g)
@@ -423,6 +431,9 @@ TypeOK ==
   /\ catalogFresh \subseteq advertised
   /\ catalogFresh \subseteq {p \in advertised : p[1] \in authenticated}
   /\ catalogModels \subseteq Gateways \X Capabilities \X Models
+  /\ \A c \in ModelCapabilities :
+       selectedModels[c] # NoModel =>
+         \E g \in Gateways : routes[c] = g /\ <<g, c, selectedModels[c]>> \in catalogModels
   /\ directConfigured \subseteq Capabilities
   /\ routes \in [Capabilities -> RouteTargets]
   /\ selectedModels \in [Capabilities -> Models \cup {NoModel}]
@@ -477,6 +488,12 @@ GatewayCapabilityIsolation ==
   \A g \in Gateways, c1 \in Capabilities, c2 \in Capabilities :
     <<g, c1>> \in grants /\ <<g, c2>> \notin grants
       => ~CanUseGateway(g, c2)
+
+SelectedModelBelongsToRoutedGatewayCatalog ==
+  \A c \in ModelCapabilities :
+    selectedModels[c] # NoModel =>
+      \E g \in Gateways :
+        routes[c] = g /\ <<g, c, selectedModels[c]>> \in catalogModels
 
 MultiGatewayIndependentRoutes ==
   routes \in [Capabilities -> RouteTargets]
