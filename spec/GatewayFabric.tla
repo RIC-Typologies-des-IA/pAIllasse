@@ -101,10 +101,11 @@ TrustGateway(g) ==
   /\ g \in identityVerified
   /\ g \notin revoked
   /\ trusted' = trusted \cup {g}
-  /\ UNCHANGED <<registered, identityVerified, connected, authenticated, revoked, advertised,
+  /\ UNCHANGED <<registered, identityVerified, connecting, connected, authenticated, revoked, advertised,
                  grants, catalogFresh, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
+
 
 BeginGatewayConnection(g) ==
   /\ g \in trusted
@@ -113,7 +114,7 @@ BeginGatewayConnection(g) ==
   /\ g \notin connected
   /\ connecting' = connecting \cup {g}
   /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
-  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
+  /\ UNCHANGED <<registered, identityVerified, trusted, connected, authenticated, revoked,
                  advertised, grants, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
@@ -122,7 +123,7 @@ CompleteGatewayConnection(g) ==
   /\ g \in connecting
   /\ connecting' = connecting \ {g}
   /\ connected' = connected \cup {g}
-  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, authenticated, revoked,
+  /\ UNCHANGED <<registered, identityVerified, trusted, authenticated, revoked,
                  advertised, grants, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
@@ -130,10 +131,11 @@ CompleteGatewayConnection(g) ==
 FailGatewayConnection(g) ==
   /\ g \in connecting
   /\ connecting' = connecting \ {g}
-  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
+  /\ UNCHANGED <<registered, identityVerified, trusted, connected, authenticated, revoked,
                  advertised, grants, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
+
 
 AuthenticateGateway(g) ==
   /\ g \in connected
@@ -220,7 +222,6 @@ ConfigureGatewayRoute(c, g) ==
 
 DisconnectGateway(g) ==
   /\ g \in connected
-  /\ connecting' = connecting \ {g}
   /\ connected' = connected \ {g}
   /\ authenticated' = authenticated \ {g}
   /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
@@ -228,6 +229,7 @@ DisconnectGateway(g) ==
                  catalogModels, directConfigured, routes, selectedModels,
                  requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
+
 
 RevokeCapability(g, c) ==
   /\ <<g, c>> \in grants
@@ -242,6 +244,7 @@ RevokeGateway(g) ==
   /\ g \in trusted
   /\ revoked' = revoked \cup {g}
   /\ trusted' = trusted \ {g}
+  /\ connecting' = connecting \ {g}
   /\ connected' = connected \ {g}
   /\ authenticated' = authenticated \ {g}
   /\ grants' = {p \in grants : p[1] # g}
@@ -249,6 +252,7 @@ RevokeGateway(g) ==
   /\ UNCHANGED <<registered, identityVerified, advertised, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
+
 
 StartRequest(c) ==
   /\ requestStatus = "idle"
