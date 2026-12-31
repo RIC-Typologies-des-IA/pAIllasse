@@ -6,7 +6,10 @@ import {
   revokeInferenceProfileBrowserCredentialConsent
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
-import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";\nimport { connectPersonalGateway } from "../gateways/personal.js";\nimport { createCapabilityRouter } from "../gateways/router.js";\nimport { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway, disconnectGateway } from "../gateways/registry.js";
+import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";
+import { connectPersonalGateway } from "../gateways/personal.js";
+import { createCapabilityRouter } from "../gateways/router.js";
+import { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway, disconnectGateway } from "../gateways/registry.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
@@ -41,7 +44,8 @@ const providerIdForPreset = preset => preset.protocol === "anthropic"
   ? "anthropic" : preset.protocol === "lemonade" ? "lemonade" : "openai-compatible";
 
 function responseText(response) {
-  if (typeof response?.content === "string") return response.content;\n  const assistantContent = response?.choices?.[0]?.message?.content;\n  if (typeof assistantContent === "string") return assistantContent;
+  if (typeof response?.content === "string") return response.content;
+  const assistantContent = response?.choices?.[0]?.message?.content;\n  if (typeof assistantContent === "string") return assistantContent;
   if (Array.isArray(response?.content)) {
     return response.content.filter(part => part?.type === "text").map(part => part.text || "").join("\n");
   }
@@ -59,7 +63,10 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const identity = await createLocalParticipantIdentity(database, productId);
   const linkedIdentity = await loadLinkedParticipantIdentity(database, productId);
   const actorId = linkedIdentity?.identityId || identity.identityId || identity.id;
-  const registry = createDefaultInferenceRegistry();\n  const gatewaySessions = new Map();\n  const gatewayConnections = new Map();\n  const capabilityRouter = createCapabilityRouter({\n    db: database, productId,\n    getSessionToken: gatewayId => {\n      const session = gatewaySessions.get(gatewayId);\n      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways : aucune session n’est conservée après rechargement.");\n      return session.getSessionToken();\n    }\n  });
+  const registry = createDefaultInferenceRegistry();
+  const gatewaySessions = new Map();
+  const gatewayConnections = new Map();
+  const capabilityRouter = createCapabilityRouter({\n    db: database, productId,\n    getSessionToken: gatewayId => {\n      const session = gatewaySessions.get(gatewayId);\n      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways : aucune session n’est conservée après rechargement.");\n      return session.getSessionToken();\n    }\n  });
   const policy = {
     taskId: "conversation",
     allowedScopes: ["personal"],
@@ -386,7 +393,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       const history = await listConversationMessages(database, productId, activeConversation.id, { actorId });
       const assistant = await appendConversationMessage(database, productId, {
         conversationId: activeConversation.id, role: "assistant", content: "", createdAt: now(),
-        status: "streaming", model: useGateway ? gatewayRoute.selectedModelId : profile.model,\n        route: useGateway ? "gateway:" + gatewayRoute.gatewayId : profile.provider + ":" + profile.id
+        status: "streaming", model: useGateway ? gatewayRoute.selectedModelId : profile.model,
+        route: useGateway ? "gateway:" + gatewayRoute.gatewayId : profile.provider + ":" + profile.id
       }, { actorId });
       messages = history.concat(assistant.message);
       renderMessages();
