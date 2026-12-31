@@ -154,3 +154,12 @@ Les secrets fournisseurs sont référencés par un credentialRef interne. Les mo
 Le modèle spec/GatewayCredentialVault.tla couvre démarrage, déverrouillage/verrouillage, loopback/LAN, appairage, expiration et révocation des sessions/origines, provisionnement/rotation/révocation/réapprovisionnement des credentials, invocation et conservation des traces. Il vérifie notamment que les références de secrets ne passent jamais dans l'état navigateur, que les appels exigent une gateway déverrouillée et une session appairée, que le LAN exige TLS, et que les historiques d'audit sont monotones.
 
 Le détail du protocole et de ses limites est dans docs/personal-gateway.md. Une CLI terminale permet désormais de provisionner le coffre ; il reste à livrer la CLI de démarrage du service, la signature machine intégrée au runtime et le trousseau natif du système.
+
+
+## Consentement explicite pour le mode direct
+
+Le mode direct sans credential (par exemple un moteur local sans clé fournisseur) reste utilisable sans exposer de secret. En revanche, lorsqu'un profil direct possède un credentialRef, la clé est chargée par le contexte navigateur et doit être classée comme exposée au JavaScript de la PWA.
+
+L'interface de configuration demande désormais une confirmation explicite avant la découverte des modèles ou l'enregistrement d'une clé. Les anciens profils sont conservés sans migration destructive ; leur première utilisation déclenche une confirmation, enregistrée dans le profil. Le refus annule l'appel avant le chargement du credential. L'utilisateur peut ainsi continuer à utiliser un moteur direct, mais l'exposition n'est plus silencieuse.
+
+Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans secret et direct avec secret. Il impose l'opt-in explicite pour le dernier mode, révoque ce consentement lors de la révocation du credential et conserve les traces historiques. Le mode gateway est le chemin prévu pour utiliser des clés fournisseurs sans les placer dans le navigateur.
