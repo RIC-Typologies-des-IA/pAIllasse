@@ -81,7 +81,6 @@ try {
   await page.getByRole("button", { name: "Moteurs", exact: true }).click({ timeout: 5000 });
   const dialog = page.locator("dialog.provider-dialog");
   await dialog.locator("select").nth(0).selectOption("ollama");
-  await dialog.locator('input[type="password"]').fill("local-test-secret");
   await dialog.getByRole("button", { name: "Découvrir les modèles" }).click();
   await dialog.locator("select").nth(1).waitFor({ state: "visible" });
   await dialog.locator("select").nth(1).selectOption("qwen-test");
@@ -102,7 +101,7 @@ try {
   await page.getByText("Bonjour depuis le modèle local.", { exact: true }).waitFor({ timeout: 10000 });
 
   if (!completionBody) throw new Error("Aucun appel de complétion n'a été reçu.");
-  if (!sawAuthorization) throw new Error("Le secret chiffré n'a pas été restitué au fournisseur.");
+  if (sawAuthorization) throw new Error("Un profil local sans credential a transmis un en-tête Authorization inattendu.");
   const userMessages = completionBody.messages.filter(message => message.role === "user");
   if (userMessages.length !== 1 || userMessages[0].content !== "Bonjour") {
     throw new Error("Le contexte envoyé au fournisseur contient un message utilisateur dupliqué.");
