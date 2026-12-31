@@ -12,7 +12,7 @@ import {
   issueAccessRevocation, verifyAccessRevocation, saveAccessRevocation,
   loadProjectAccessRecords, createProjectAccessPolicy
 } from "../collaboration/access-policy.js";
-import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
+import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";\nimport { loadPeerDiscoveryConfiguration } from "../gateways/network-capabilities.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
 import { createBlock, createBlockDocument } from "./block-model.js";
 
@@ -72,7 +72,7 @@ export async function createLocalProject(database, productId, {
   const projectTitle = requireText(title, "Le nom du projet");
   const projectDescription = typeof description === "string" ? description.trim().slice(0, 2000) : "";
   if (!PROJECT_ID.test(id)) throw new TypeError("Identifiant de projet invalide.");
-  const relayList = normalizeProjectRelays(relays);
+  const discoveredRelays = relays === undefined && gatewayRouter\n    ? (await loadPeerDiscoveryConfiguration(gatewayRouter)).relays\n    : relays;\n  const relayList = normalizeProjectRelays(discoveredRelays);
   const identity = await createProjectIdentity(database, productId, id);
   const timestamp = new Date().toISOString();
   const project = {
