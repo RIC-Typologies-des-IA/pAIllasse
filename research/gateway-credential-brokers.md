@@ -230,3 +230,12 @@ La branche de travail ajoute maintenant un premier paquet gateway indépendant d
 Les tests ciblent le coffre, les limites Origin/Host, le jumelage à usage unique, les scopes, la révocation, l'injection des secrets côté serveur et un flux d'inférence complet via la gateway personnelle.
 
 Les limites restent explicites : le signataire de preuve machine doit être raccordé à la clé non exportable pAIllasse ; une CLI terminale de gestion du coffre est ajoutée, mais il n'y a pas encore de CLI de démarrage du service, d'installateur, d'interface d'administration des capacités, ni d'intégration native au trousseau du système. La gateway LAN TLS et les permissions Local Network Access doivent être validées sur de vrais navigateurs avant déploiement.
+
+
+## Consentement explicite pour le mode direct
+
+Le mode direct sans credential (par exemple un moteur local sans clé fournisseur) reste utilisable sans exposer de secret. En revanche, lorsqu'un profil direct possède un credentialRef, la clé est chargée par le contexte navigateur et doit être classée comme exposée au JavaScript de la PWA.
+
+L'interface de configuration demande désormais une confirmation explicite avant la découverte des modèles ou l'enregistrement d'une clé. Les anciens profils sont conservés sans migration destructive ; leur première utilisation déclenche une confirmation, enregistrée dans le profil. Le refus annule l'appel avant le chargement du credential. L'utilisateur peut ainsi continuer à utiliser un moteur direct, mais l'exposition n'est plus silencieuse.
+
+Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans secret et direct avec secret. Il impose l'opt-in explicite pour le dernier mode, révoque ce consentement lors de la révocation du credential et conserve les traces historiques. Le mode gateway est le chemin prévu pour utiliser des clés fournisseurs sans les placer dans le navigateur.
