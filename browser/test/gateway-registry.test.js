@@ -237,3 +237,14 @@ test("discovery announcements cannot refresh an authenticated manifest", async (
     }), /confiance, connexion/);
   });
 });
+
+test("allows a transport disconnect to cancel a pending gateway connection", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("pending"));
+    await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+    await beginGatewayConnection(db, productId, gateway.gatewayId);
+    const disconnected = await disconnectGateway(db, productId, gateway.gatewayId);
+    assert.equal(disconnected.connectionStatus, "disconnected");
+    await assert.rejects(markGatewayConnected(db, productId, gateway.gatewayId), /Transition vers connected interdite/);
+  });
+});
