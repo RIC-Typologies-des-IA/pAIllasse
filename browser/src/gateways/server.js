@@ -36,10 +36,42 @@ function normalizeIdentity(identity) {
 }
 
 async function readBody(request, maxBodyBytes) {
-  const length = Number(request.headers.get("content-length"));
-  if (Number.isFinite(length) && length > maxBodyBytes) throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
-  const raw = await request.text();
-  if (encoder.encode(raw).byteLength > maxBodyBytes) throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+  const declaredLength = request.headers.get("content-length");
+  if (declaredLength !== null && /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBodyBytes) {
+    throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+  }
+  let raw = "";
+  if (request.body?.getReader) {
+    const reader = request.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBodyBytes) {
+          await reader.cancel();
+          throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    raw = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } else {
+    raw = await request.text();
+    if (encoder.encode(raw).byteLength > maxBodyBytes) {
+      throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+    }
+  }
   try { return { raw, value: JSON.parse(raw) }; }
   catch { throw Object.assign(new Error("Corps JSON invalide."), { status: 400 }); }
 }
