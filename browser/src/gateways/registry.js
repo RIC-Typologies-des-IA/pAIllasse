@@ -83,6 +83,9 @@ export async function discoverGateway(db, productId, input, { now = Date.now() }
   await mutateRegistry(db, productId, registry => {
     const existing = registry.find(item => item.gatewayId === gatewayId);
     if (existing && existing.machineId !== machineId) throw new Error("Identité de gateway revendiquée par une autre machine.");
+    if (existing?.trustStatus === "trusted" && !existing.endpoints.includes(endpoint)) {
+      throw new Error("Un nouvel endpoint de gateway doit être vérifié avant d'être ajouté à une identité de confiance.");
+    }
     if (existing?.trustStatus === "revoked") throw new Error("Une gateway révoquée ne peut pas être réintroduite par une simple annonce.");
     const gateway = {
       gatewayId, machineId, localId, name, ownerIdentityId,
@@ -193,7 +196,7 @@ export async function revokeGateway(db, productId, gatewayId) {
   }));
 }
 
-export async function disconnectGateway(db, productId, gatewayId, { revoke = false } = {}) {
+export async function disconnectGateway(db, productId, gatewayId) {
   return updateGateway(db, productId, gatewayId, gateway => {
     if (gateway.connectionStatus === "disconnected") return gateway;
     return { ...gateway, connectionStatus: "disconnected", authenticatedAt: null, manifest: null };
