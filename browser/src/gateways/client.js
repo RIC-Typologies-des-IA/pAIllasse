@@ -1,4 +1,5 @@
-import { normalizeCapabilityId } from "./gateway-capabilities.js";
+import { normalizeCapabilityId, normalizeGatewayManifest, digestJson } from "./gateway-capabilities.js";
+import { verifyMachineIdentityProof } from "../collaboration/machine-identity.js";
 
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,79}$/;
@@ -128,4 +129,59 @@ export function createGatewayClient({
       });
     }
   });
+}
+
+function createChallengeNonce() {
+  if (!globalThis.crypto?.randomUUID) throw new Error("Web Crypto est requis.");
+  return globalThis.crypto.randomUUID();
+}
+
+export async function readGatewayManifest(route, {
+  getSessionToken,
+  fetchImpl = globalThis.fetch,
+  now = Date.now()
+} = {}) {
+  if (route?.mode !== "gateway" || typeof route.gatewayId !== "string" ||
+      typeof route.machineId !== "string" || typeof route.ownerIdentityId !== "string" ||
+      !Array.isArray(route.endpoints) || !route.endpoints.length) {
+    throw new TypeError("Identité et endpoint de gateway requis.");
+  }
+  if (typeof getSessionToken !== "function" || typeof fetchImpl !== "function") {
+    throw new TypeError("Adaptateurs de session et de transport requis.");
+  }
+  const endpoint = normalizeBaseUrl(route.endpoints[0]);
+  const token = requireText(await getSessionToken(route.gatewayId), "jeton de session", 8192);
+  const nonce = createChallengeNonce();
+  const response = await fetchImpl(endpoint + "/v1/manifest", {
+    method: "GET",
+    headers: {
+      "Accept": "application/json",
+      "Authorization": "Bearer " + token,
+      "X-Paillasse-Challenge": nonce
+    },
+    credentials: "omit", cache: "no-store", redirect: "error"
+  });
+  const raw = await response.text();
+  if (!response.ok || new TextEncoder().encode(raw).byteLength > 262_144) {
+    throw new Error("Lecture du manifeste gateway impossible.");
+  }
+  let envelope;
+  try { envelope = JSON.parse(raw); }
+  catch { throw new Error("Enveloppe de manifeste gateway invalide."); }
+  const manifest = normalizeGatewayManifest(envelope.manifest);
+  const proof = envelope.proof;
+  if (!proof || !await verifyMachineIdentityProof(proof)) {
+    throw new Error("Signature machine du manifeste invalide.");
+  }
+  const payload = proof.payload?.payload;
+  const digest = await digestJson(manifest);
+  if (proof.machineId !== route.machineId || proof.identityId !== route.ownerIdentityId ||
+      payload?.purpose !== "gateway-manifest" || payload.gatewayId !== route.gatewayId ||
+      payload.nonce !== nonce || payload.manifestRevision !== manifest.manifestRevision ||
+      payload.manifestDigest !== digest || !Number.isSafeInteger(payload.issuedAt) ||
+      !Number.isSafeInteger(payload.expiresAt) || payload.issuedAt > now + 30_000 ||
+      payload.expiresAt <= now || payload.expiresAt - payload.issuedAt > 60_000) {
+    throw new Error("Le manifeste signé ne correspond pas à la gateway, au défi ou à sa révision.");
+  }
+  return Object.freeze({ manifest, digest, verified: true, issuedAt: payload.issuedAt });
 }
