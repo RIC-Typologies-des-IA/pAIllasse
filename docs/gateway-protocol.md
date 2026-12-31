@@ -85,11 +85,17 @@ Les capacités définissent leurs propres schémas `input` et `result`. Le proto
 - Une déconnexion ou révocation clôture explicitement la tentative : résultat reçu, échec, annulation ou résultat inconnu. Le client ne fabrique pas un succès et ne rejoue pas implicitement sur une autre gateway.
 - La trace enregistre le fournisseur réel, l'identité machine, l'opération, les versions, les dates, les statuts, la causalité et les références/hash des données, jamais les jetons ou clés API.
 
-## 6. Révocation
+## 6. Révocation et transitions de connexion
 
-La révocation d'un grant de capacité interdit les nouvelles invocations de cette capacité ; elle n'affecte pas les autres capacités fournies par la même gateway.
+Le cycle de transport est explicite : `disconnected → connecting → connected → authenticated`. Un échec ou une déconnexion peut ramener `connecting` ou `connected` à `disconnected`. Une nouvelle connexion doit refaire l'authentification et rafraîchir le manifeste ; un catalogue observé avant la reconnexion n'est pas considéré frais. La confiance et l'identité vérifiée sont conservées lors d'une simple déconnexion.
 
-La révocation globale interdit toute nouvelle utilisation de la gateway et invalide ses sessions. Les versions et documents déjà acquis restent accessibles localement, sous réserve de leurs droits historiques. Une révocation ne peut pas effacer à distance une copie déjà téléchargée.
+La révocation d'un grant de capacité interdit les nouvelles invocations de cette capacité ; elle n'affecte pas les autres capacités fournies par la même gateway. Elle invalide aussi la fraîcheur du catalogue correspondant.
+
+La révocation globale est terminale pour cette identité de gateway : elle interdit toute nouvelle utilisation, coupe les états de connexion, retire les grants et rend tous les catalogues non frais. Une annonce ultérieure ne peut pas réactiver cette gateway ; une nouvelle identité/clé doit être explicitement enregistrée et vérifiée.
+
+Une invocation acceptée avant la révocation est épinglée à son gateway, sa machine, sa capacité, son contrat, son modèle et son grant. Elle doit se terminer explicitement par succès, échec, annulation ou résultat inconnu ; elle ne bascule jamais silencieusement vers une autre gateway. Les nouvelles invocations sont bloquées. Les versions et documents déjà acquis restent accessibles localement, sous réserve de leurs droits historiques. Une révocation ne peut pas effacer à distance une copie déjà téléchargée.
+
+Le modèle TLC `spec/GatewayFabric.tla` vérifie notamment l'identité machine-scoped, l'authentification préalable à la fraîcheur du catalogue, les routes indépendantes, l'isolation des grants, la révocation, l'épinglage de la gateway dans la trace et la conservation des versions acquises.
 
 ## 7. Transport et sécurité
 
