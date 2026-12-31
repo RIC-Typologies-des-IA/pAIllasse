@@ -11,11 +11,11 @@ PeerPairs == {<<PeerA, PeerB>>}
 NetworkCapabilities == {PeerDiscovery, TurnRelay}
 
 VARIABLES trusted, connected, authenticated, revoked,
-          advertised, grants, knownPeers, discoverySources,
+          advertised, grants, knownPeers, discoverySources, outOfBandPeers,
           directLinks, relayAllocations, discoveryTrace
 
 vars == <<trusted, connected, authenticated, revoked,
-          advertised, grants, knownPeers, discoverySources,
+          advertised, grants, knownPeers, discoverySources, outOfBandPeers,
           directLinks, relayAllocations, discoveryTrace>>
 
 CanUseGateway(g, c) ==
@@ -35,6 +35,7 @@ Init ==
   /\ grants = {}
   /\ knownPeers = {}
   /\ discoverySources = {}
+  /\ outOfBandPeers = {}
   /\ directLinks = {}
   /\ relayAllocations = {}
   /\ discoveryTrace = <<>>
@@ -45,7 +46,7 @@ TrustGateway(g) ==
   /\ g \notin revoked
   /\ trusted' = trusted \cup {g}
   /\ UNCHANGED <<connected, authenticated, revoked, advertised, grants,
-                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace>>
+                 knownPeers, discoverySources, outOfBandPeers, directLinks, relayAllocations, discoveryTrace>>
 
 ConnectGateway(g) ==
   /\ g \in trusted
@@ -89,6 +90,14 @@ DiscoverPeer(g, p) ==
        [gateway |-> g, peer |-> p, authorizedAtDiscovery |-> TRUE])
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised, grants,
                  directLinks, relayAllocations>>
+
+AcceptOutOfBandPeerInvite(p) ==
+  /\ p \in Peers
+  /\ p \notin outOfBandPeers
+  /\ outOfBandPeers' = outOfBandPeers \cup {p}
+  /\ knownPeers' = knownPeers \cup {p}
+  /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised, grants,
+                 discoverySources, directLinks, relayAllocations, discoveryTrace>>
 
 EstablishDirectLink(pair) ==
   /\ pair \in PeerPairs
@@ -149,6 +158,7 @@ Next ==
   \/ \E g \in Gateways, c \in NetworkCapabilities : AdvertiseCapability(g, c)
   \/ \E g \in Gateways, c \in NetworkCapabilities : GrantCapability(g, c)
   \/ \E g \in Gateways, p \in Peers : DiscoverPeer(g, p)
+  \/ \E p \in Peers : AcceptOutOfBandPeerInvite(p)
   \/ \E pair \in PeerPairs : EstablishDirectLink(pair)
   \/ \E g \in Gateways, pair \in PeerPairs : AllocateTurnRelay(g, pair)
   \/ \E g \in Gateways, pair \in PeerPairs : ReleaseTurnRelay(g, pair)
@@ -167,7 +177,9 @@ TypeOK ==
   /\ grants \subseteq advertised
   /\ knownPeers \subseteq Peers
   /\ discoverySources \subseteq Gateways \X Peers
-  /\ knownPeers = {p \in Peers : \E g \in Gateways : <<g, p>> \in discoverySources}
+  /\ outOfBandPeers \subseteq Peers
+  /\ knownPeers = {p \in Peers : p \in outOfBandPeers \/ \E g \in Gateways : <<g, p>> \in discoverySources}
+  /\ outOfBandPeers \subseteq Peers
   /\ directLinks \subseteq PeerPairs
   /\ \A pair \in directLinks : pair[1] \in knownPeers /\ pair[2] \in knownPeers
   /\ relayAllocations \subseteq Gateways \X PeerPairs
@@ -185,11 +197,12 @@ DirectLinksDoNotDependOnGatewayAvailability ==
   \A pair \in directLinks : pair[1] \in knownPeers /\ pair[2] \in knownPeers
 
 PeerKnowledgeSurvivesGatewayLoss ==
-  knownPeers = {p \in Peers : \E g \in Gateways : <<g, p>> \in discoverySources}
+  knownPeers = {p \in Peers : p \in outOfBandPeers \/ \E g \in Gateways : <<g, p>> \in discoverySources}
 
 PeerKnowledgeIsMonotonic ==
   /\ knownPeers \subseteq knownPeers'
   /\ discoverySources \subseteq discoverySources'
+  /\ outOfBandPeers \subseteq outOfBandPeers'
 
 DirectLinksAreMonotonic ==
   directLinks \subseteq directLinks'
