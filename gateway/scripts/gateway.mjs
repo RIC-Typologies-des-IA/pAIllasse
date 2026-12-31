@@ -7,7 +7,7 @@ import {
   acceptGatewayMachineLinkCertificate,
   createGatewayMachineIdentitySigner
 } from "../src/machine-identity.mjs";
-import { createPersonalGateway } from "../src/runtime.mjs";
+import { createPersonalGateway } from "../src/runtime.mjs";\nimport { createCoturnRestCredentialIssuer } from "../src/coturn-rest-credentials.mjs";
 
 function usage() {
   process.stderr.write(
@@ -111,16 +111,12 @@ async function startGateway(vaultPath, configPath) {
       getPeerDiscoveryRelays: config.discoveryRelays.length
         ? async () => ({ relays: config.discoveryRelays, expiresAt: Date.now() + 5 * 60 * 1000 })
         : undefined,
-      issueTurnCredentials: config.turn ? async ({ principal }) => {
-        const expiresAt = Math.floor(Date.now() / 1000) + config.turn.ttlSeconds;
-        const username = expiresAt + ":" + principal.identityId;
-        const credential = await identityVault.withSecret(config.turn.credentialRef, secret =>
-          createHmac("sha1", secret).update(username).digest("base64"));
-        return {
-          iceServers: [{ urls: config.turn.urls, username, credential }],
-          expiresAt: expiresAt * 1000
-        };
-      } : undefined
+      issueTurnCredentials: config.turn ? createCoturnRestCredentialIssuer({
+        vault: identityVault,
+        credentialRef: config.turn.credentialRef,
+        urls: config.turn.urls,
+        ttlSeconds: config.turn.ttlSeconds
+      }) : undefined
     });
     try {
       const address = await runtime.start();
