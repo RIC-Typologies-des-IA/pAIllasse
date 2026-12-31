@@ -109,8 +109,10 @@ async function atomicWrite(filePath, value) {
     handle = null;
     await rename(temporary, filePath);
     await chmod(filePath, 0o600);
-    const dir = await open(directory, "r");
-    try { await dir.sync(); } finally { await dir.close(); }
+    if (process.platform !== "win32") {
+      const dir = await open(directory, "r");
+      try { await dir.sync(); } finally { await dir.close(); }
+    }
   } catch (error) {
     if (handle) await handle.close().catch(() => {});
     await unlink(temporary).catch(() => {});
