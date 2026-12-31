@@ -99,3 +99,80 @@ test("never falls back from an unavailable selected gateway to a direct provider
     assert.equal(directCalled, false);
   });
 });
+
+test("routes scoring and peer discovery independently through two different gateways", async () => {
+  await withDatabase(async (db, productId) => {
+    const machineA = "machine:" + "d".repeat(64);
+    const machineB = "machine:" + "e".repeat(64);
+    async function activate({ machineId, localId, endpoint, capability }) {
+      const gateway = await discoverGateway(db, productId, {
+        machineId, localId, name: localId, endpoint
+      });
+      await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+      await beginGatewayConnection(db, productId, gateway.gatewayId);
+      await markGatewayConnected(db, productId, gateway.gatewayId);
+      await authenticateGateway(db, productId, gateway.gatewayId, { authenticate: async () => true });
+      await publishGatewayManifest(db, productId, gateway.gatewayId, {
+        manifestRevision: "rev-" + localId,
+        capabilities: [capability]
+      }, { verifyManifest: async () => true });
+      await grantGatewayCapability(db, productId, gateway.gatewayId, capability.id, {
+        grantId: "grant-" + localId
+      });
+      await setGatewayRoute(db, productId, capability.id, {
+        mode: "gateway", gatewayId: gateway.gatewayId
+      });
+      return gateway;
+    }
+    const scoring = await activate({
+      machineId: machineA, localId: "scoring", endpoint: "https://scoring.example.test",
+      capability: {
+        id: "scoring", contractVersion: "1.0.0", operations: ["score"],
+        models: [{ id: "scorer-v2" }]
+      }
+    });
+    const discovery = await activate({
+      machineId: machineB, localId: "discovery", endpoint: "https://discovery.example.test",
+      capability: {
+        id: "peer-discovery", contractVersion: "1.0.0", operations: ["get-relays"]
+      }
+    });
+    const seen = [];
+    const tokens = new Map([
+      [scoring.gatewayId, "scoring-session"],
+      [discovery.gatewayId, "discovery-session"]
+    ]);
+    const router = createCapabilityRouter({
+      db, productId,
+      getSessionToken: gatewayId => tokens.get(gatewayId),
+      onTrace: event => seen.push(event),
+      fetchImpl: async (url, options) => {
+        const gatewayId = url.startsWith("https://scoring.example.test")
+          ? scoring.gatewayId : discovery.gatewayId;
+        assert.equal(options.headers.Authorization, "Bearer " + tokens.get(gatewayId));
+        const body = JSON.parse(options.body);
+        return {
+          ok: true, status: 200, headers: { get: () => null },
+          text: async () => JSON.stringify({
+            protocolVersion: 1, requestId: body.requestId, status: "succeeded",
+            result: gatewayId === scoring.gatewayId
+              ? { scores: { quality: 0.9 } }
+              : { protocol: "nostr", relays: ["wss://relay.example"], expiresAt: Date.now() + 60_000 }
+          })
+        };
+      }
+    });
+    const scoreResult = await router.invoke("scoring", {
+      operation: "score", modelId: "scorer-v2",
+      input: { text: "sample" }, requestId: "req-scoring-0001"
+    });
+    const discoveryResult = await router.invoke("peer-discovery", {
+      operation: "get-relays", input: {}, requestId: "req-discovery-0001"
+    });
+    assert.deepEqual(scoreResult.result.scores, { quality: 0.9 });
+    assert.equal(discoveryResult.result.protocol, "nostr");
+    assert.equal(seen.find(item => item.capabilityId === "scoring" && item.type === "capability.dispatch.started").gatewayId, scoring.gatewayId);
+    assert.equal(seen.find(item => item.capabilityId === "peer-discovery" && item.type === "capability.dispatch.started").gatewayId, discovery.gatewayId);
+    assert.notEqual(scoring.machineId, discovery.machineId);
+  });
+});
