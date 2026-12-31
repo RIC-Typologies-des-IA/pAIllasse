@@ -139,3 +139,20 @@ test("local session authority rejects wildcard origins and invalid capability sc
     origin: ORIGIN, scopes: ["LLM"]
   }), /Identifiant de capacité/);
 });
+
+
+test("session revocation is bound to the exact paired origin", () => {
+  const other = "https://other.example";
+  const authority = createLocalSessionAuthority({
+    allowedOrigins: [ORIGIN, other],
+    maxSessionTtlMs: 60_000
+  });
+  const pairing = authority.issuePairingCode({ origin: ORIGIN, scopes: ["llm-inference"] });
+  const session = authority.pair({ code: pairing.code, origin: ORIGIN });
+  assert.equal(authority.revokeSession(session.sessionToken, other), false);
+  const fromOtherOrigin = new Request("https://gateway.local/v1/manifest", {
+    headers: { Origin: other, Authorization: "Bearer " + session.sessionToken }
+  });
+  assert.equal(authority.authenticateRequest(fromOtherOrigin), null);
+  assert.equal(authority.revokeSession(session.sessionToken, ORIGIN), true);
+});
