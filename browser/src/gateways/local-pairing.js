@@ -2,8 +2,7 @@ function normalizeGatewayEndpoint(value) {
   let url;
   try { url = new URL(value); } catch { throw new TypeError("Endpoint gateway invalide."); }
   const host = url.hostname.replace(/^\[|\]$/g, "");
-  const loopback = host === "localhost" || host === "127.0.0.1" ||
-    (host.startsWith("127.") && host.split(".").length === 4) || host === "::1";
+  const loopback = host === "127.0.0.1" || host === "::1";
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new Error("Une gateway distante doit utiliser HTTPS ; HTTP est réservé à loopback.");
   }
@@ -19,9 +18,34 @@ async function readJson(response, label) {
   if (declared && /^\d+$/.test(declared) && Number(declared) > 16_384) {
     throw new RangeError("Réponse d'appairage trop volumineuse.");
   }
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > 16_384) {
-    throw new RangeError("Réponse d'appairage trop volumineuse.");
+  let text = "";
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > 16_384) {
+          await reader.cancel();
+          throw new RangeError("Réponse d'appairage trop volumineuse.");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } else {
+    text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > 16_384) {
+      throw new RangeError("Réponse d'appairage trop volumineuse.");
+    }
   }
   try { return JSON.parse(text); }
   catch { throw new Error("Réponse d'appairage invalide."); }
