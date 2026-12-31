@@ -18,7 +18,7 @@ GatewayIdOf(g) == IF g = GatewayA THEN GatewayIdA
                   ELSE GatewayIdB
 Capabilities == {LLM, Transcription, Scoring, ProofAssistant,
                  ModelVerifier, PeerDiscovery, TurnRelay, DocumentStorage}
-ModelCapabilities == {LLM}
+ModelCapabilities == {LLM, Scoring}
 Models == {ModelA, ModelB}
 Versions == {Version1, Version2}
 GatewayCapabilityPairs == Gateways \X Capabilities
@@ -153,7 +153,7 @@ AuthenticateGateway(g) ==
                  requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 AdvertiseCapability(g, c) ==
-  /\ g \in trusted
+  /\ g \in authenticated
   /\ g \notin revoked
   /\ <<g, c>> \notin advertised
   /\ advertised' = advertised \cup {<<g, c>>}
@@ -179,6 +179,8 @@ GrantCapability(g, c, v) ==
                  publishedVersions, acquiredVersions, historicalReads, trace>>
 
 UpdateCapabilityContract(g, c, v) ==
+  /\ g \in authenticated
+  /\ g \notin revoked
   /\ <<g, c>> \in advertised
   /\ v \in Versions
   /\ \E old \in Versions : <<g, c, old>> \in advertisedContracts /\ old # v
@@ -487,9 +489,9 @@ StateConstraint ==
   /\ Cardinality(grantedContracts) <= 2
   /\ Cardinality(historicalReads) <= 2
   /\ Cardinality(catalogFresh) <= 2
-  /\ Cardinality(catalogModels) <= 1
+  /\ Cardinality(catalogModels) <= 2
   /\ Cardinality({c \in Capabilities : routes[c] # Direct}) <= 2
-  /\ Cardinality({c \in ModelCapabilities : selectedModels[c] # NoModel}) <= 1
+  /\ Cardinality({c \in ModelCapabilities : selectedModels[c] # NoModel}) <= 2
   /\ Len(trace) <= 2
 
 TracePinsActualGateway ==
