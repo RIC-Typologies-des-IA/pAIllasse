@@ -6,7 +6,7 @@ import {
   discoverGateway, trustGateway, beginGatewayConnection, markGatewayConnected,
   authenticateGateway, publishGatewayManifest, grantGatewayCapability,
   revokeGatewayCapability, revokeGateway, disconnectGateway, setGatewayRoute,
-  resolveGatewayRoute, listGateways, GATEWAY_REGISTRY_KEY
+  resolveGatewayRoute, getGatewayRouteSelection, listGateways, GATEWAY_REGISTRY_KEY
 } from "../src/gateways/registry.js";
 import { GATEWAY_ROUTES_KEY } from "../src/gateways/registry.js";
 import { normalizeInferenceRouting } from "../src/inference/routing.js";
@@ -91,6 +91,30 @@ test("requires authenticated connection, fresh manifest and explicit per-capabil
     assert.deepEqual(route.models.map(item => item.id), ["model-a"]);
     await setGatewayRoute(db, productId, "document-storage", { mode: "gateway", gatewayId: gateway.gatewayId });
     await assert.rejects(resolveGatewayRoute(db, productId, "document-storage"), /autorisation manquante/);
+  });
+});
+
+
+test("pins the selected model to the routed gateway catalog and rejects stale selections", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("model-pin"));
+    await activate(db, productId, gateway.gatewayId);
+    await setGatewayRoute(db, productId, "llm-inference", {
+      mode: "gateway", gatewayId: gateway.gatewayId, selectedModelId: "model-a"
+    });
+    const selection = await getGatewayRouteSelection(db, productId, "llm-inference");
+    assert.equal(selection.selectedModelId, "model-a");
+    const route = await resolveGatewayRoute(db, productId, "llm-inference");
+    assert.equal(route.selectedModelId, "model-a");
+    await publishGatewayManifest(db, productId, gateway.gatewayId, {
+      manifestRevision: "43",
+      capabilities: [
+        { id: "llm-inference", contractVersion: "1.0.0", operations: ["generate"], models: [{ id: "model-b" }] },
+        { id: "scoring", contractVersion: "1.0.0", operations: ["score"] },
+        { id: "turn-relay", contractVersion: "1.0.0", operations: ["allocate", "refresh"] }
+      ]
+    }, { verifyManifest: async () => true });
+    await assert.rejects(resolveGatewayRoute(db, productId, "llm-inference"), /modèle/);
   });
 });
 
