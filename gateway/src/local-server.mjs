@@ -198,6 +198,7 @@ export function createLocalGatewayServer({
   port = 43821,
   allowedOrigins,
   allowedHosts,
+  basePath = "",
   tls = null,
   maxPairBodyBytes = 16_384,
   maxResponseBytes = 8 * 1024 * 1024
@@ -208,6 +209,10 @@ export function createLocalGatewayServer({
     throw new TypeError("sessionAuthority requis.");
   }
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length < 1) throw new TypeError("allowedOrigins requis.");
+  if (typeof basePath !== "string" || (basePath && (!basePath.startsWith("/") || basePath.includes("..") || basePath.includes("?") || basePath.includes("#")))) {
+    throw new TypeError("basePath de gateway invalide.");
+  }
+  const normalizedBasePath = basePath.replace(/\/$/, "");
   const origins = new Set(allowedOrigins.map(normalizeOrigin));
   if (typeof host !== "string" || !host.trim() || host === "0.0.0.0" || host === "::" ||
       host === "*" || !Number.isInteger(port) || port < 0 || port > 65535) {
@@ -258,13 +263,13 @@ export function createLocalGatewayServer({
         return;
       }
       const url = new URL(incoming.url || "/", (tls ? "https://" : "http://") + hostHeader);
-      if (url.pathname === "/v1/local/pair" && incoming.method === "POST") {
+      if (url.pathname === normalizedBasePath + "/v1/local/pair" && incoming.method === "POST") {
         const payload = await readJsonBody(incoming, maxPairBodyBytes);
         const result = sessionAuthority.pair({ code: payload.code, origin });
         sendJson(outgoing, 200, result, cors);
         return;
       }
-      if (url.pathname === "/v1/local/revoke-session" && incoming.method === "POST") {
+      if (url.pathname === normalizedBasePath + "/v1/local/revoke-session" && incoming.method === "POST") {
         const match = BEARER.exec(String(incoming.headers.authorization || ""));
         if (!match || !sessionAuthority.revokeSession(match[1], origin)) {
           sendJson(outgoing, 401, { error: { code: "SESSION_NOT_FOUND", message: "Session inconnue ou déjà révoquée." } }, cors);
