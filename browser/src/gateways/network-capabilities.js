@@ -58,16 +58,15 @@ export function normalizePeerDiscoveryConfiguration(input, { now = Date.now() } 
 }
 
 function normalizeIceUrl(value) {
-  if (typeof value !== "string" || value.length > 2048 ||
-      !/^(turn|turns):/i.test(value)) {
-    throw new TypeError("Une gateway TURN doit fournir des URL turn: ou turns:.");
+  if (typeof value !== "string" || value.length > 2048) {
+    throw new TypeError("URL TURN invalide.");
   }
-  let url;
-  try { url = new URL(value); } catch { throw new TypeError("URL TURN invalide."); }
-  if (!url.hostname || url.username || url.password || url.hash) {
-    throw new Error("URL TURN contenant des champs interdits.");
+  const match = /^(turns?):(\\[[0-9a-f:.]+\\]|[a-z0-9.-]+)(?::([0-9]{1,5}))?(?:\\?transport=(udp|tcp))?$/i.exec(value);
+  if (!match) throw new TypeError("Une gateway TURN doit fournir une URL turn: ou turns: valide.");
+  if (match[3] !== undefined && (Number(match[3]) < 1 || Number(match[3]) > 65535)) {
+    throw new TypeError("Port TURN invalide.");
   }
-  return url.href;
+  return value;
 }
 
 export function normalizeTurnRelayConfiguration(input, { now = Date.now() } = {}) {
