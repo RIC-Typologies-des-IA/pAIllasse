@@ -89,19 +89,53 @@ export async function pairGatewaySession({
   let token = result.sessionToken;
   let expiresAt = result.expiresAt;
   const scopes = Object.freeze([...new Set(result.scopes)]);
+  let refreshPromise = null;
+
+  async function refresh() {
+    const current = token;
+    if (!current || expiresAt <= now()) {
+      token = null;
+      throw new Error("La session gateway a expiré ; un nouvel appairage est nécessaire.");
+    }
+    const refreshedResponse = await fetchImpl(baseUrl + "/v1/local/refresh", {
+      method: "POST",
+      mode: "cors",
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      headers: { authorization: "Bearer " + current }
+    });
+    const refreshed = await readJson(refreshedResponse, "Renouvellement de session gateway refusé");
+    const refreshedScopes = Array.isArray(refreshed.scopes) ? [...new Set(refreshed.scopes)] : [];
+    if (typeof refreshed.sessionToken !== "string" ||
+        !/^[A-Za-z0-9_-]{32,128}$/.test(refreshed.sessionToken) ||
+        !Number.isSafeInteger(refreshed.expiresAt) || refreshed.expiresAt <= now() ||
+        JSON.stringify([...refreshedScopes].sort()) !== JSON.stringify([...scopes].sort())) {
+      token = null;
+      throw new Error("La gateway a retourné un renouvellement de session invalide ou élargi.");
+    }
+    token = refreshed.sessionToken;
+    expiresAt = refreshed.expiresAt;
+    return token;
+  }
 
   return Object.freeze({
     endpoint: baseUrl,
     scopes,
     get expiresAt() { return expiresAt; },
-    getSessionToken() {
+    async getSessionToken() {
       if (!token || expiresAt <= now()) {
         token = null;
         throw new Error("La session gateway a expiré ; un nouvel appairage est nécessaire.");
       }
-      return token;
+      if (expiresAt - now() > 60_000) return token;
+      if (!refreshPromise) {
+        refreshPromise = refresh().finally(() => { refreshPromise = null; });
+      }
+      return refreshPromise;
     },
     async revoke() {
+      if (refreshPromise) await refreshPromise.catch(() => {});
       const current = token;
       token = null;
       expiresAt = now();
