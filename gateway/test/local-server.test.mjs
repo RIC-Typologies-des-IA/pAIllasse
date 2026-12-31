@@ -38,6 +38,33 @@ test("pairing codes are origin-bound, single-use and issue scoped short-lived se
   assert.equal(authority.authenticateRequest(request), null);
 });
 
+test("refresh rotates a session token, preserves scopes and cannot be used cross-origin", () => {
+  let now = 1_000;
+  const authority = createLocalSessionAuthority({
+    allowedOrigins: [ORIGIN, "https://other.example"],
+    maxSessionTtlMs: 60_000,
+    now: () => now
+  });
+  const pairing = authority.issuePairingCode({ origin: ORIGIN, scopes: ["llm-inference", "scoring"] });
+  const session = authority.pair({ code: pairing.code, origin: ORIGIN });
+  now += 50_000;
+  assert.equal(authority.refreshSession(session.sessionToken, "https://other.example"), null);
+  assert.notEqual(authority.authenticateRequest(new Request("https://gateway.local/test", {
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + session.sessionToken }
+  })), null);
+  const refreshed = authority.refreshSession(session.sessionToken, ORIGIN);
+  assert.ok(refreshed);
+  assert.notEqual(refreshed.sessionToken, session.sessionToken);
+  assert.deepEqual(refreshed.scopes, ["llm-inference", "scoring"]);
+  assert.equal(refreshed.expiresAt, now + 60_000);
+  assert.equal(authority.authenticateRequest(new Request("https://gateway.local/test", {
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + session.sessionToken }
+  })), null);
+  assert.notEqual(authority.authenticateRequest(new Request("https://gateway.local/test", {
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + refreshed.sessionToken }
+  })), null);
+});
+
 test("pairing codes expire and cannot be reused", () => {
   let now = 10_000;
   const authority = createLocalSessionAuthority({
@@ -108,16 +135,24 @@ test("loopback server enforces exact Origin and Host, and never enables wildcard
   assert.equal(pairResponse.headers.get("access-control-allow-origin"), ORIGIN);
   assert.notEqual(pairResponse.headers.get("access-control-allow-origin"), "*");
   const session = await pairResponse.json();
+  const refreshResponse = await fetch(base + "/v1/local/refresh", {
+    method: "POST",
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + session.sessionToken }
+  });
+  assert.equal(refreshResponse.status, 200);
+  const refreshed = await refreshResponse.json();
+  assert.notEqual(refreshed.sessionToken, session.sessionToken);
+  assert.deepEqual(refreshed.scopes, session.scopes);
 
   const protectedResponse = await fetch(base + "/v1/manifest", {
-    headers: { Origin: ORIGIN, Authorization: "Bearer " + session.sessionToken }
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + refreshed.sessionToken }
   });
   assert.equal(protectedResponse.status, 200);
   assert.match((await protectedResponse.json()).identityId, /^local-gateway-session:/);
 
   const revoked = await fetch(base + "/v1/local/revoke-session", {
     method: "POST",
-    headers: { Origin: ORIGIN, Authorization: "Bearer " + session.sessionToken }
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + refreshed.sessionToken }
   });
   assert.equal(revoked.status, 204);
   const afterRevocation = await fetch(base + "/v1/manifest", {
