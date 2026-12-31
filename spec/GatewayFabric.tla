@@ -241,7 +241,7 @@ ConfigureGatewayRoute(c, g) ==
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, selectedModels, requestStatus,
                  requestCapability, requestGateway, publishedVersions,
-                 acquiredVersions, trace>>
+                 acquiredVersions, historicalReads, trace>>
 
 DisconnectGateway(g) ==
   /\ g \in (connecting \cup connected)
@@ -295,7 +295,7 @@ StartRequest(c) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, publishedVersions,
-                 acquiredVersions>>
+                 acquiredVersions, historicalReads>>
 
 CompleteRequest ==
   /\ requestStatus = "running"
