@@ -146,3 +146,22 @@ test("rejects a manifest request without a fresh challenge", async () => {
   const response = await handler(new Request("https://gateway.example.test/v1/manifest"));
   assert.equal(response.status, 400);
 });
+
+test("passes the exact invocation context to the authorization adapter", async () => {
+  let authorizedContext;
+  const { handler } = server({
+    authenticateRequest: async (_request, context) => {
+      authorizedContext = context;
+      return {
+        authenticated: true, identityId: "participant:scoped",
+        grants: [{ capabilityId: "llm-inference", grantId: "grant-scoped", active: true }]
+      };
+    }
+  });
+  const result = await handler(request());
+  assert.equal(result.status, 200);
+  assert.equal(authorizedContext.capabilityId, "llm-inference");
+  assert.equal(authorizedContext.operation, "generate");
+  assert.equal(authorizedContext.modelId, "model-a");
+  assert.deepEqual(authorizedContext.input, { prompt: "hello" });
+});
