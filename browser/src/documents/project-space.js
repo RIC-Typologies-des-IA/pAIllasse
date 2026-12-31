@@ -67,7 +67,7 @@ function copyRoles() {
 }
 
 export async function createLocalProject(database, productId, {
-  title, description = "", relays, id = crypto.randomUUID()
+  title, description = "", relays, gatewayRouter = null, id = crypto.randomUUID()
 } = {}) {
   const projectTitle = requireText(title, "Le nom du projet");
   const projectDescription = typeof description === "string" ? description.trim().slice(0, 2000) : "";
