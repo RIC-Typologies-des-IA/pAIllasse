@@ -6,3 +6,4 @@ export * from "./server.js";
 export * from "./router.js";
 export * from "./network-capabilities.js";
 export * from "./network-capability-handlers.js";
+export * from "./local-pairing.js";
