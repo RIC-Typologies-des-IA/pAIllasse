@@ -44,7 +44,7 @@ async function deriveKey(passphrase, salt, parameters = KDF) {
   }));
 }
 
-function encodeVault(key, records) {
+function encodeVault(key, records, salt) {
   const iv = randomBytes(12);
   const cipher = createCipheriv(CIPHER, key, iv);
   cipher.setAAD(AAD);
@@ -53,7 +53,7 @@ function encodeVault(key, records) {
   return {
     format: FORMAT,
     version: VERSION,
-    kdf: KDF,
+    kdf: { ...KDF, salt: salt.toString("base64") },
     cipher: CIPHER,
     iv: iv.toString("base64"),
     tag: cipher.getAuthTag().toString("base64"),
@@ -128,6 +128,7 @@ export function createEncryptedSecretVault({
   if (typeof now !== "function") throw new TypeError("now doit être une fonction.");
 
   let key = null;
+  let salt = null;
   let records = null;
   let idleTimer = null;
   let queue = Promise.resolve();
@@ -153,7 +154,9 @@ export function createEncryptedSecretVault({
 
   async function persist(nextRecords = records) {
     requireUnlocked();
-    await atomicWrite(filePath, encodeVault(key, nextRecords));
+    const activeKey = key;
+    await atomicWrite(filePath, encodeVault(activeKey, nextRecords, salt));
+    if (key !== activeKey) throw new Error("Le coffre a été verrouillé pendant l'écriture.");
   }
 
   async function initialize(passphrase) {
@@ -167,11 +170,11 @@ export function createEncryptedSecretVault({
       }
       const salt = randomBytes(16);
       const nextKey = await deriveKey(passphrase, salt);
-      const envelope = encodeVault(nextKey, {});
-      envelope.kdf = { ...KDF, salt: salt.toString("base64") };
+      const envelope = encodeVault(nextKey, {}, salt);
       await atomicWrite(filePath, envelope);
       key?.fill(0);
       key = nextKey;
+      salt = Buffer.from(salt);
       records = {};
       touch();
       return Object.freeze({ initialized: true, locked: false });
@@ -196,6 +199,7 @@ export function createEncryptedSecretVault({
       }
       key?.fill(0);
       key = nextKey;
+      salt = Buffer.from(salt);
       records = nextRecords;
       touch();
       return Object.freeze({ unlocked: true, credentialCount: Object.keys(records).length });
@@ -212,6 +216,8 @@ export function createEncryptedSecretVault({
         [ref]: { value: secret, updatedAt: now() }
       };
       await persist(next);
+      requireUnlocked();
+      requireUnlocked();
       records = next;
       touch();
       return Object.freeze({ reference: ref, updatedAt: next[ref].updatedAt });
@@ -261,11 +267,15 @@ export function createEncryptedSecretVault({
   }
 
   async function destroy() {
-    lock();
-    await unlink(filePath).catch(error => {
-      if (error.code !== "ENOENT") throw error;
+    return serialize(async () => {
+      lock();
+      salt?.fill(0);
+      salt = null;
+      await unlink(filePath).catch(error => {
+        if (error.code !== "ENOENT") throw error;
+      });
+      return Object.freeze({ destroyed: true });
     });
-    return Object.freeze({ destroyed: true });
   }
 
   return Object.freeze({
