@@ -38,6 +38,16 @@ test("stores provider profiles without embedding API secrets", async () => {
   });
 });
 
+test("refuses to store a provider key in the browser without explicit acknowledgement", async () => {
+  await withDatabase(async (db, productId) => {
+    await assert.rejects(saveInferenceProfile(db, productId, {
+      id: "unacknowledged", task: "llm", provider: "openai-compatible",
+      baseUrl: "https://api.provider.example/v1", model: "model-a", credentialRef: null
+    }, { secret: "provider-secret" }), /confirmation explicite/);
+    assert.deepEqual(await getSetting(db, productId, INFERENCE_PROFILES_KEY), undefined);
+  });
+});
+
 test("binds profiles and credential references to the owning machine", async () => {
   await withDatabase(async (db, productId) => {
     const machineA = "machine:" + "a".repeat(64);
