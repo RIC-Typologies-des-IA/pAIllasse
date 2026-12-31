@@ -41,7 +41,7 @@ npm run check
 
 Le build produit les bundles PWA et un répertoire `dist/` prêt à être publié comme site statique. Le workflow GitHub Pages construit ce répertoire sur chaque mise à jour de `main`. Avant le premier déploiement, un administrateur doit activer GitHub Pages dans **Settings → Pages** et choisir **GitHub Actions** comme source ; tant que ce réglage manque, les tests et le build passent mais la publication est explicitement ignorée.
 
-Les capacités peuvent être raccordées directement depuis le navigateur ou via plusieurs gateways indépendantes. Les gateways sont identifiées par machine, exposent un manifeste versionné de capacités et exigent une session authentifiée ainsi qu'un grant par capacité. Le registre et le routeur génériques sont dans `browser/src/gateways/`; le [protocole gateway](docs/gateway-protocol.md) décrit le contrat d'invocation. Les fournisseurs directs distants doivent autoriser l'origine pAIllasse par CORS et utiliser HTTPS ; HTTP n'est accepté que pour les services locaux.
+Les capacités peuvent être raccordées directement depuis le navigateur ou via plusieurs gateways indépendantes. Les gateways sont identifiées par machine, exposent un manifeste versionné de capacités et exigent une session authentifiée ainsi qu'un grant par capacité. Le registre, le routeur, le client et le gestionnaire de requêtes serveur génériques sont dans `browser/src/gateways/`; le [protocole gateway](docs/gateway-protocol.md) décrit le contrat d'invocation. Les fournisseurs directs distants doivent autoriser l'origine pAIllasse par CORS et utiliser HTTPS ; HTTP n'est accepté que pour les services locaux.
 
 ## Modèle documentaire et versionnage
 
