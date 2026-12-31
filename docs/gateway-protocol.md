@@ -112,3 +112,18 @@ Le modèle TLC `spec/GatewayFabric.tla` vérifie notamment l'identité machine-s
 ## 8. État de réalisation
 
 Le registre navigateur, les contrats de capacité, le client d'invocation, le routeur et la vérification cryptographique du défi d'identité machine sont implémentés. Un gestionnaire serveur générique de requêtes est également disponible : il expose les métadonnées, répond au défi d'identité, sert le manifeste, vérifie la session et les grants, contrôle les versions de contrat/modèle et applique l'idempotence par identité participante. Les adaptateurs de session et d'identité restent injectés par l'hôte ; ce gestionnaire n'est pas encore un binaire serveur déployable. Les adaptateurs concrets LLM/scoring/preuve/vérification/TURN/stockage et les tests interopérables client-serveur restent à livrer.
+
+
+## 7. Contrats réseau : découverte et TURN
+
+Les capacités réseau ont des contrats distincts, même lorsqu'elles sont exposées par la même gateway.
+
+### peer-discovery
+
+L'opération get-relays retourne un objet contenant une liste de 1 à 8 URL WSS NOSTR et une date expiresAt. Le client refuse les URL non chiffrées, les identifiants intégrés, les paramètres et les fragments. Ces relais ne confèrent aucun droit d'accès à un projet : la signalisation NOSTR reste chiffrée et l'autorisation de chaque pair reste effectuée par la politique de collaboration pAIllasse.
+
+### turn-relay
+
+L'opération get-ice-servers retourne une liste bornée de serveurs ICE TURN avec leurs URL turn:/turns:, leur nom d'utilisateur, leur credential temporaire et expiresAt. Les identifiants sont conservés uniquement en mémoire et ne sont jamais écrits dans IndexedDB, le harnais, les journaux ou les traces. Le client rejette les credentials expirés ou dont la durée de validité dépasse 24 heures. Les credentials TURN sont des secrets de transport temporaires, pas des autorisations de projet.
+
+La découverte NOSTR et le relais TURN sont chargés par deux routes de capacité indépendantes. Ils peuvent donc provenir de deux gateways distinctes. Si la gateway de découverte disparaît, les pairs déjà connus et les connexions WebRTC directes restent utilisables. Si la gateway TURN disparaît ou si son grant turn-relay est révoqué, les allocations relayées par cette gateway sont considérées interrompues ; une nouvelle allocation peut être demandée à une autre gateway autorisée. Aucune de ces transitions ne doit imposer le passage par un serveur lorsque la liaison P2P directe fonctionne.
