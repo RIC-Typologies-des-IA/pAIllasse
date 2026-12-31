@@ -135,3 +135,30 @@ Le module browser/src/gateways/network-capabilities.js expose loadPeerDiscoveryC
 
 
 Le serveur peut construire ses adaptateurs avec createNetworkCapabilityHandlers. Il fournit getPeerDiscoveryRelays pour la liste administrée des relais et issueTurnCredentials pour émettre des identifiants TURN temporaires propres au principal authentifié. Le client ne transmet ni liste d'URL, ni identifiant TURN, ni credential : ces paramètres relèvent exclusivement de la configuration et de la politique du serveur. L'adaptateur doit déléguer l'émission à un serveur TURN qui prend en charge des credentials temporaires (par exemple un mécanisme REST/TURN partagé), et non exposer un secret statique permanent.
+
+
+## 8. Gateway personnelle : coffre et appairage PWA
+
+Une gateway personnelle peut être installée sur le poste de l'utilisateur et exposer le même protocole pAIllasse sur loopback. Elle détient les credentials fournisseurs dans un coffre chiffré local ; la PWA ne reçoit jamais ces secrets. Le manifeste ne publie que des alias de modèles et des capacités. L'endpoint amont, le modèle réel et la référence de credential sont résolus exclusivement côté gateway.
+
+### Appairage
+
+- L'administrateur local déverrouille le coffre et émet un code aléatoire, à durée courte, lié à une origine exacte et à un ensemble explicite de capacités.
+- La PWA envoie ce code à POST /v1/local/pair depuis l'origine autorisée.
+- La gateway consomme le code une seule fois et retourne un jeton de session éphémère, sa date d'expiration et ses scopes.
+- Le jeton est gardé en mémoire par le client et envoyé comme Bearer uniquement aux appels de capacité.
+- POST /v1/local/revoke-session révoque le jeton courant. Le verrouillage de la gateway révoque toutes les sessions.
+
+L'appairage ne transmet aucun credential fournisseur. Les scopes sont imposés lors de l'émission du code par l'administrateur ; le navigateur ne peut pas les élargir.
+
+### Défense loopback et LAN
+
+Le mode loopback écoute sur une adresse littérale 127.0.0.1 ou ::1. HTTP est admis uniquement dans ce mode. Le service vérifie le header Host exact, l'Origin exacte, n'autorise aucun wildcard CORS, refuse les cookies ambiants et utilise un Bearer court. L'adresse localhost n'est pas utilisée comme adresse de bind par défaut.
+
+Le mode LAN exige un bind d'interface explicite, un certificat TLS, des allowedHosts exacts et les mêmes contrôles d'origine et de session. Un bind wildcard est interdit. La permission Local Network Access du navigateur peut s'ajouter à ces contrôles, mais ne les remplace pas.
+
+### Contrat de secrets
+
+Les opérations client ne peuvent fournir ni secretRef, ni apiKey, ni Authorization, ni baseUrl/endpoint/url. Les modèles du manifeste sont des alias ; le serveur mappe chaque alias à un endpoint HTTPS ou loopback administré, un modèle amont et une référence interne de coffre. Les redirections amont sont refusées. Les réponses d'erreur fournisseur sont remplacées par un code stable non sensible.
+
+Le coffre actuel utilise AES-256-GCM et une clé dérivée par scrypt depuis une phrase secrète. La clé dérivée reste en mémoire et le coffre peut se verrouiller automatiquement. Le runtime de gateway exige un adaptateur de signature machine injecté : la signature doit être raccordée à la clé machine non exportable pAIllasse avant toute distribution. L'intégration native au trousseau système et la CLI d'administration restent à développer.
