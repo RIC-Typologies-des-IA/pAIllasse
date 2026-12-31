@@ -141,6 +141,22 @@ test("local session authority rejects wildcard origins and invalid capability sc
 });
 
 
+test("pairing a new session for the same origin invalidates the previous session", () => {
+  const authority = createLocalSessionAuthority({ allowedOrigins: [ORIGIN] });
+  const firstPairing = authority.issuePairingCode({ origin: ORIGIN, scopes: ["llm-inference"] });
+  const first = authority.pair({ code: firstPairing.code, origin: ORIGIN });
+  const secondPairing = authority.issuePairingCode({ origin: ORIGIN, scopes: ["llm-inference"] });
+  const second = authority.pair({ code: secondPairing.code, origin: ORIGIN });
+  const oldRequest = new Request("https://gateway.local/v1/manifest", {
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + first.sessionToken }
+  });
+  const newRequest = new Request("https://gateway.local/v1/manifest", {
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + second.sessionToken }
+  });
+  assert.equal(authority.authenticateRequest(oldRequest), null);
+  assert.notEqual(authority.authenticateRequest(newRequest), null);
+});
+
 test("session revocation is bound to the exact paired origin", () => {
   const other = "https://other.example";
   const authority = createLocalSessionAuthority({
