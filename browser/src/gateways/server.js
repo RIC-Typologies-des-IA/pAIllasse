@@ -89,12 +89,15 @@ export function createGatewayRequestHandler({
       return existing.promise;
     }
     if (idempotency.size >= maxIdempotencyEntries) {
-      const oldest = idempotency.keys().next().value;
-      if (oldest) idempotency.delete(oldest);
+      const completedKey = [...idempotency.entries()].find(([, entry]) => entry.settled)?.[0];
+      if (!completedKey) throw Object.assign(new Error("Capacité du registre d'idempotence temporairement saturée."), { status: 503 });
+      idempotency.delete(completedKey);
     }
-    const promise = Promise.resolve().then(execute);
-    idempotency.set(requestId, { rawBody, promise });
-    return promise;
+    const entry = { rawBody, promise: null, settled: false };
+    entry.promise = Promise.resolve().then(execute);
+    idempotency.set(requestId, entry);
+    entry.promise.then(() => { entry.settled = true; }, () => { entry.settled = true; });
+    return entry.promise;
   }
 
   return async function handleGatewayRequest(request) {
@@ -139,6 +142,10 @@ export function createGatewayRequestHandler({
         const capabilityId = decodeURIComponent(encodedCapabilityId);
         const { raw, value } = await readBody(request, maxBodyBytes);
         const requestId = requireText(value?.requestId, "requestId", 128);
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/.test(requestId)) {
+          return jsonResponse(400, { protocolVersion: 1, requestId, status: "failed",
+            error: { code: "INVALID_REQUEST_ID", message: "requestId invalide.", retryable: false } });
+        }
         if (request.headers.get("idempotency-key") !== requestId) {
           return jsonResponse(400, { protocolVersion: 1, requestId, status: "failed",
             error: { code: "IDEMPOTENCY_KEY_MISMATCH", message: "Clé d'idempotence incohérente.", retryable: false } });
@@ -168,6 +175,10 @@ export function createGatewayRequestHandler({
               (item.active === undefined || item.active === true));
             if (!grant) return { protocolVersion: 1, requestId, status: "failed",
               error: { code: "CAPABILITY_FORBIDDEN", message: "Grant de capacité absent ou révoqué.", retryable: false } };
+            if (descriptor.models.length && !value.modelId) return {
+              protocolVersion: 1, requestId, status: "failed",
+              error: { code: "MODEL_REQUIRED", message: "Un modèle exact du catalogue est requis.", retryable: false }
+            };
             if (value.modelId && !descriptor.models.some(model => model.id === value.modelId)) {
               return { protocolVersion: 1, requestId, status: "failed",
                 error: { code: "MODEL_NOT_IN_CATALOG", message: "Modèle absent du catalogue exact.", retryable: false } };
