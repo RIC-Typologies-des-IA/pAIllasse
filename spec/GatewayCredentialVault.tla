@@ -459,7 +459,7 @@ LockedGatewayHasNoSession ==
 
 AuditTraceMonotonic ==
   [] (Len(auditTrace') >= Len(auditTrace) /\
-      SubSeq(auditTrace', 1, Len(auditTrace)) = auditTrace)
+      \A i \in 1..Len(auditTrace) : auditTrace'[i] = auditTrace[i])
 
 HistoricalTraceIsAppendOnly ==
   Len(auditTrace) <= 4
