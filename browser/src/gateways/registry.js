@@ -242,9 +242,9 @@ export async function setGatewayRoute(db, productId, capabilityId, route) {
     const gateways = await listGateways(db, productId);
     const gateway = gateways.find(item => item.gatewayId === gatewayId);
     const descriptor = gateway?.manifest?.capabilities.find(item => item.id === capability);
-    if (!gateway || !descriptor) throw new Error("La gateway ne publie pas cette capacité.");
+    if (!gateway) throw new Error("Gateway inconnue.");
     const selectedModelId = route.selectedModelId == null ? null : requireText(route.selectedModelId, "selectedModelId", 256);
-    if (selectedModelId && !descriptor.models.some(model => model.id === selectedModelId)) {
+    if (selectedModelId && (!descriptor || !descriptor.models.some(model => model.id === selectedModelId))) {
       throw new Error("Le modèle sélectionné n'appartient pas au catalogue courant de cette gateway.");
     }
     target = { mode: "gateway", gatewayId, selectedModelId };
@@ -281,12 +281,14 @@ export async function resolveGatewayRoute(db, productId, capabilityId, { now = D
   const selectedModelId = route.selectedModelId || null;
   const selectedModelAvailable = !selectedModelId ||
     capability?.models.some(model => model.id === selectedModelId) === true;
+  if (!selectedModelAvailable) {
+    throw new Error("Le modèle sélectionné n'appartient plus au catalogue courant de la gateway.");
+  }
   const ready = gateway.trustStatus === "trusted" &&
     gateway.connectionStatus === "authenticated" && Boolean(
-      capability && grant && grant.contractVersion === capability.contractVersion &&
-      manifestFresh && selectedModelAvailable
+      capability && grant && grant.contractVersion === capability.contractVersion && manifestFresh
     );
-  if (!ready) throw new Error("La route gateway n'est pas utilisable : confiance, connexion, catalogue, modèle ou autorisation manquante.");
+  if (!ready) throw new Error("La route gateway n'est pas utilisable : confiance, connexion, catalogue ou autorisation manquante.");
   return Object.freeze({
     mode: "gateway", capabilityId, gatewayId: gateway.gatewayId, machineId: gateway.machineId,
     ownerIdentityId: gateway.ownerIdentityId,
