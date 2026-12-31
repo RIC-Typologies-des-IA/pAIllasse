@@ -95,7 +95,7 @@ export function createGatewayClient({
       }
       const advertisedEndpoints = Array.isArray(route.endpoints)
         ? route.endpoints.map(normalizeBaseUrl) : [];
-      if (configuredBaseUrl && advertisedEndpoints.length && !advertisedEndpoints.includes(configuredBaseUrl)) {
+      if (configuredBaseUrl && !advertisedEndpoints.includes(configuredBaseUrl)) {
         throw new Error("L'endpoint configuré n'appartient pas aux endpoints vérifiés de cette gateway.");
       }
       const baseUrl = configuredBaseUrl || advertisedEndpoints[0];
