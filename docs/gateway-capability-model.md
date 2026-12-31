@@ -153,7 +153,7 @@ Les secrets fournisseurs sont référencés par un credentialRef interne. Les mo
 
 Le modèle spec/GatewayCredentialVault.tla couvre démarrage, déverrouillage/verrouillage, loopback/LAN, appairage, expiration et révocation des sessions/origines, provisionnement/rotation/révocation/réapprovisionnement des credentials, invocation et conservation des traces. Il vérifie notamment que les références de secrets ne passent jamais dans l'état navigateur, que les appels exigent une gateway déverrouillée et une session appairée, que le LAN exige TLS, et que les historiques d'audit sont monotones.
 
-Le détail du protocole et de ses limites est dans docs/personal-gateway.md. Une CLI terminale permet désormais de provisionner le coffre ; il reste à livrer la CLI de démarrage du service, la signature machine intégrée au runtime et le trousseau natif du système.
+Le détail du protocole et de ses limites est dans docs/personal-gateway.md. La CLI permet désormais l'enrôlement de l'identité machine, l'import du certificat signé par l'identité participante et le démarrage du service personnel. Le PWA propose l'approbation de la demande, l'appairage par code à usage unique et l'autorisation explicite des capacités. La clé machine du serveur est conservée dans le coffre chiffré et relue à chaque preuve ; le trousseau natif du système et un installateur signé restent des travaux de distribution avant une diffusion grand public.
 
 
 ## Consentement explicite pour le mode direct
@@ -173,3 +173,16 @@ LLM et scoring sont deux capacités à catalogue. Le choix du modèle est rattac
 ## Intégration de la découverte et de TURN dans WebRTC
 
 Le module `browser/src/collaboration/gateway-network.js` relie maintenant le routeur de capacités au transport collaboratif existant. La session NOSTR peut être ouverte à partir de la capacité `peer-discovery`, qui fournit les URL WSS validées. Le mesh WebRTC peut, indépendamment, demander des credentials TURN temporaires juste avant de construire chaque `RTCPeerConnection`. Ces credentials restent en mémoire et ne sont pas sérialisés dans les documents ou les configurations persistantes. L'usage de TURN est opt-in : en son absence, le mesh continue à tenter les chemins ICE directs, ce qui préserve le fonctionnement pair-à-pair sans serveur relais.
+
+
+## Service personnel, identité machine et appairage
+
+Le service Node dispose maintenant de sa propre identité machine P-256. `gateway/src/machine-identity.mjs` produit une demande liée à un nonce et à une clé publique ; la PWA l'approuve avec la clé privée de l'identité participante, puis la gateway vérifie le certificat et signe les défis de découverte dans le format vérifié par le navigateur. La clé privée est stockée dans le coffre chiffré. Le test d'intégration exécute le service loopback et vérifie la preuve avec le vérificateur de la PWA.
+
+La commande `npm run start -- <vault-file> <gateway-config.json>` démarre le serveur. Elle affiche un code d'appairage à usage unique ; le navigateur ne reçoit jamais les credentials des fournisseurs. Le panneau Gateways permet de coller la demande de liaison, d'approuver la machine, d'appairer le service, de sélectionner les modèles et d'autoriser chaque capacité. Les sessions sont conservées uniquement en mémoire dans la PWA. Elles sont renouvelées avant expiration par rotation du jeton, sans élargir les scopes ; une révocation ou une déconnexion bloque les appels futurs.
+
+Le mode de déploiement par défaut est loopback HTTP sur `127.0.0.1`. Un bind LAN exige HTTPS, un certificat configuré et une liste d'origines/hôtes explicite. L'exemple `gateway/gateway.example.json` reste volontairement une configuration de démonstration à adapter avant usage.
+
+## TURN géré par la gateway
+
+La CLI sait maintenant configurer `turn-relay` avec un secret partagé coturn stocké dans le coffre chiffré. `gateway/src/coturn-rest-credentials.mjs` produit des identifiants REST temporaires, liés à l'identité participante, avec expiration bornée. Le client WebRTC peut les récupérer juste avant la création de chaque `RTCPeerConnection`. Les identifiants ICE ne sont pas persistés dans les documents ou la configuration PWA. La découverte NOSTR et TURN restent deux capacités indépendantes.
