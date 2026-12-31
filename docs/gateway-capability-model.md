@@ -168,3 +168,8 @@ Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans sec
 ### Sélection des modèles dans le modèle formel
 
 LLM et scoring sont deux capacités à catalogue. Le choix du modèle est rattaché à la route gateway effectivement sélectionnée : il faut une gateway authentifiée, un grant actif, un manifeste frais et la présence de l'identifiant exact dans le catalogue de cette gateway. Changer de gateway ou repasser en direct invalide la sélection gateway précédente. Une actualisation du catalogue conserve le modèle s'il est toujours présent ; sinon elle remet la sélection à vide et impose un nouveau choix. Le modèle vérifie l'invariant `SelectedModelBelongsToRoutedGatewayCatalog`.
+
+
+## Intégration de la découverte et de TURN dans WebRTC
+
+Le module `browser/src/collaboration/gateway-network.js` relie maintenant le routeur de capacités au transport collaboratif existant. La session NOSTR peut être ouverte à partir de la capacité `peer-discovery`, qui fournit les URL WSS validées. Le mesh WebRTC peut, indépendamment, demander des credentials TURN temporaires juste avant de construire chaque `RTCPeerConnection`. Ces credentials restent en mémoire et ne sont pas sérialisés dans les documents ou les configurations persistantes. L'usage de TURN est opt-in : en son absence, le mesh continue à tenter les chemins ICE directs, ce qui préserve le fonctionnement pair-à-pair sans serveur relais.
