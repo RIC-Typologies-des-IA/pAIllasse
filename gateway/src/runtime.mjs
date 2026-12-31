@@ -92,7 +92,7 @@ export async function createPersonalGateway({
       capabilityHandlers
     });
     const server = createLocalGatewayServer({
-      handler, sessionAuthority, host, port, allowedOrigins, allowedHosts, tls
+      handler, sessionAuthority, host, port, allowedOrigins, allowedHosts, basePath: identity.basePath || "", tls
     });
 
     return Object.freeze({
