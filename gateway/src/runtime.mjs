@@ -14,7 +14,7 @@ function buildManifest(providerModels, additionalCapabilities = []) {
   }
   const privateConfiguration = [
     ...providerModels.map(model => [
-      model.id, model.capabilityId, model.endpoint, model.upstreamModel,
+      model.id, model.label || model.id, model.capabilityId, model.endpoint, model.upstreamModel,
       model.credentialRef, model.authHeader || "authorization",
       model.authScheme || "Bearer", model.operation || null
     ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
