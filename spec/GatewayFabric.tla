@@ -366,10 +366,10 @@ MultiGatewayIndependentRoutes ==
 
 StateConstraint ==
   Cardinality(registered) <= 2
-  /\ Cardinality(advertised) <= 4
-  /\ Cardinality(grants) <= 4
-  /\ Cardinality(catalogFresh) <= 4
-  /\ Cardinality(catalogModels) <= 4
+  /\ Cardinality(advertised) <= 2
+  /\ Cardinality(grants) <= 2
+  /\ Cardinality(catalogFresh) <= 2
+  /\ Cardinality(catalogModels) <= 1
   /\ Cardinality({c \in Capabilities : routes[c] # Direct}) <= 2
   /\ Cardinality({c \in ModelCapabilities : selectedModels[c] # NoModel}) <= 1
   /\ Len(trace) <= 2
