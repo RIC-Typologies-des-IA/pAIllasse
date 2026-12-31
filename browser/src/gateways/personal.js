@@ -198,13 +198,24 @@ export async function connectPersonalGateway(db, productId, {
       manifestSnapshot.manifest, { verifyManifest: async () => manifestSnapshot.verified === true });
 
     async function authorizeCapability(capabilityId, { scope = "client", maxManifestAgeMs = 5 * 60 * 1000, selectedModelId = null } = {}) {
+      const descriptor = manifestSnapshot.manifest.capabilities.find(item => item.id === capabilityId);
+      if (!descriptor) throw new Error("Capacité absente du manifeste authentifié.");
+      if (descriptor.models.length && !selectedModelId) throw new Error("Sélectionnez un modèle exact avant de router cette capacité.");
+      if (selectedModelId && !descriptor.models.some(model => model.id === selectedModelId)) {
+        throw new Error("Le modèle sélectionné n'appartient pas au catalogue authentifié.");
+      }
       const grantId = nonce();
       const granted = await grantGatewayCapability(db, productId, gateway.gatewayId, capabilityId, {
         grantId, scope, now: now(), maxManifestAgeMs
       });
-      await setGatewayRoute(db, productId, capabilityId, {
-        mode: "gateway", gatewayId: gateway.gatewayId
-      });
+      try {
+        await setGatewayRoute(db, productId, capabilityId, {
+          mode: "gateway", gatewayId: gateway.gatewayId, selectedModelId
+        });
+      } catch (error) {
+        await revokeGatewayCapability(db, productId, gateway.gatewayId, capabilityId).catch(() => {});
+        throw error;
+      }
       return Object.freeze({ gateway: granted, grantId, capabilityId });
     }
 
