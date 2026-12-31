@@ -123,3 +123,8 @@ La trace épingle le fournisseur réellement utilisé. Modifier la route après 
 `spec/GatewayFabric.tla` vérifie un espace fini comprenant deux gateways, huit capacités, deux modèles et deux versions documentaires. Les invariants couvrent les frontières de confiance, l'indépendance des capacités, le routage multi-gateway, l'épinglage de route d'une requête, la révocation et la conservation des acquisitions historiques.
 
 Ce modèle est une abstraction de transition et non une preuve de l'implémentation réseau. Il ne démontre pas la sécurité cryptographique de TLS, WebRTC, ICE/TURN, NOSTR ou du stockage ; il ne spécifie pas les algorithmes de sélection de pair, les quotas, la réplication multi-région, ni la concurrence de plusieurs requêtes. Ces aspects devront être modélisés ou testés dans les tranches correspondantes avant de revendiquer une garantie de production.
+
+
+## Accès aux versions historiques après révocation
+
+Le droit d'écrire ou de synchroniser de nouvelles versions via une capacité `document-storage` est distinct du droit de relire une version déjà acquise. `AcquireVersion` exige une route de stockage active, authentifiée et autorisée. En revanche, `ReadHistoricalVersion` exige seulement que la version ait été acquise avant la perte d'accès ; il ne dépend pas d'une gateway encore connectée, ni d'un grant encore actif. La révocation bloque donc les nouvelles publications et acquisitions, sans effacer ni rendre illisibles les versions déjà acquises. L'invariant `HistoricalReadsRequirePriorAcquisition` interdit de lire comme historique une version qui n'a jamais été acquise.
