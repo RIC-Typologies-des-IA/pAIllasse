@@ -444,7 +444,7 @@ StateConstraint ==
   /\ Len(trace) <= 2
 
 TracePinsActualGateway ==
-  requestStatus \in {"completed", "failed"}
+  requestStatus \in {"completed", "failed", "cancelled", "unknown"}
     => Len(trace) > 1
        /\ trace[Len(trace)].capability = requestCapability
        /\ trace[Len(trace)].gateway = requestGateway
