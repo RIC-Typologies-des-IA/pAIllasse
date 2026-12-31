@@ -112,6 +112,28 @@ export function createLocalSessionAuthority({
     return Object.freeze({ sessionToken: token, expiresAt, scopes: matched.scopes });
   }
 
+  function refreshSession(token, origin) {
+    if (typeof token !== "string" || !token) return null;
+    const normalizedOrigin = typeof origin === "string" ? origin : "";
+    const key = hashToken(token).toString("hex");
+    const session = sessions.get(key);
+    if (!session) return null;
+    if (session.expiresAt <= now()) {
+      sessions.delete(key);
+      return null;
+    }
+    if (session.origin !== normalizedOrigin) return null;
+    const nextToken = randomBytes(32).toString("base64url");
+    const expiresAt = now() + maxSessionTtlMs;
+    sessions.delete(key);
+    sessions.set(hashToken(nextToken).toString("hex"), {
+      ...session, expiresAt
+    });
+    return Object.freeze({
+      sessionToken: nextToken, expiresAt, scopes: session.scopes
+    });
+  }
+
   function authenticateRequest(request) {
     const origin = request.headers.get("origin");
     if (!origin || !origins.has(origin)) return null;
@@ -149,7 +171,7 @@ export function createLocalSessionAuthority({
     return count;
   }
 
-  return Object.freeze({ issuePairingCode, pair, authenticateRequest, revokeSession, revokeAllSessions });
+  return Object.freeze({ issuePairingCode, pair, authenticateRequest, refreshSession, revokeSession, revokeAllSessions });
 }
 
 function isLoopbackHost(host) {
@@ -271,6 +293,16 @@ export function createLocalGatewayServer({
         const payload = await readJsonBody(incoming, maxPairBodyBytes);
         const result = sessionAuthority.pair({ code: payload.code, origin });
         sendJson(outgoing, 200, result, cors);
+        return;
+      }
+      if (url.pathname === normalizedBasePath + "/v1/local/refresh" && incoming.method === "POST") {
+        const match = BEARER.exec(String(incoming.headers.authorization || ""));
+        const refreshed = match ? sessionAuthority.refreshSession?.(match[1], origin) : null;
+        if (!refreshed) {
+          sendJson(outgoing, 401, { error: { code: "SESSION_NOT_REFRESHABLE", message: "Session inconnue, expirée ou associée à une autre origine." } }, cors);
+          return;
+        }
+        sendJson(outgoing, 200, refreshed, cors);
         return;
       }
       if (url.pathname === normalizedBasePath + "/v1/local/revoke-session" && incoming.method === "POST") {
