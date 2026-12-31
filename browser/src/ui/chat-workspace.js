@@ -664,7 +664,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       const profile = { id: "discovery", task: "llm", provider: providerId, baseUrl: baseUrl.value, model: model.value };
       try {
         feedback.textContent = "Interrogation du catalogue…";
-        const models = await registry.discover({ providerId, task: "llm", profile, credential: secret.value });
+        const models = await registry.discover({ providerId, task: "llm", profile, credential: secret.value.trim() });
         discovered = models;
         catalog.replaceChildren();
         for (const item of models) {
@@ -702,7 +702,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       const preset = getProviderPreset(presetSelect.value);
       if (!preset) return;
       const providerId = providerIdForPreset(preset);
-      if (preset.requiresApiKey && !secret.value) {
+      if (preset.requiresApiKey && !secret.value.trim()) {
         feedback.textContent = "Une clé API est requise pour ce fournisseur.";
         return;
       }
@@ -717,7 +717,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
           task: "llm", provider: providerId, presetId: preset.id,
           baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null,
           browserCredentialExposureAcknowledged: preset.requiresApiKey ? exposureConsent.checked : false
-        }, { secret: secret.value, defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
+        }, { secret: secret.value.trim(), defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
         profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
         activeProfileId = saved.id;
         refreshProfileSelect();
