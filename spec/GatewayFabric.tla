@@ -309,6 +309,7 @@ Next ==
 
 TypeOK ==
   /\ registered \subseteq Gateways
+  /\ \A g \in Gateways : MachineOf(g) \in Machines /\ GatewayIdOf(g) \in GatewayIds
   /\ trusted \subseteq registered
   /\ connected \subseteq trusted
   /\ authenticated \subseteq connected
@@ -333,7 +334,7 @@ TypeOK ==
   /\ Len(trace) <= 2
 
 GatewayIdentityIsMachineScoped ==
-  /\\ \\A g1 \\in Gateways, g2 \\in Gateways :
+  /\ \A g1 \in Gateways, g2 \in Gateways :
        GatewayIdOf(g1) = GatewayIdOf(g2) => MachineOf(g1) = MachineOf(g2)
 
 NoUseThroughUntrustedGateway ==
