@@ -11,6 +11,8 @@ on:
       - "spec/HarnessPinning.cfg"
       - "spec/HarnessBundle.tla"
       - "spec/HarnessBundle.cfg"
+      - "spec/GatewayFabric.tla"
+      - "spec/GatewayFabric.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -67,3 +69,9 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/InferenceBroker.cfg \
             spec/InferenceBroker.tla
+
+      - name: Model-check multi-gateway capability fabric
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayFabric.cfg \
+            spec/GatewayFabric.tla
