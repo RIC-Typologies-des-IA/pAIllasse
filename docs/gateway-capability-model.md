@@ -163,3 +163,8 @@ Le mode direct sans credential (par exemple un moteur local sans clé fournisseu
 L'interface de configuration demande désormais une confirmation explicite avant la découverte des modèles ou l'enregistrement d'une clé. Les anciens profils sont conservés sans migration destructive ; leur première utilisation déclenche une confirmation, enregistrée dans le profil. Le refus annule l'appel avant le chargement du credential ; l'API de récupération elle-même refuse aussi un profil sans confirmation. Le consentement peut être révoqué depuis les paramètres du profil sans supprimer la clé. L'utilisateur peut ainsi continuer à utiliser un moteur direct, mais l'exposition n'est plus silencieuse.
 
 Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans secret et direct avec secret. Il impose l'opt-in explicite pour le dernier mode, révoque ce consentement lors de la révocation du credential et conserve les traces historiques. Le mode gateway est le chemin prévu pour utiliser des clés fournisseurs sans les placer dans le navigateur.
+
+
+### Sélection des modèles dans le modèle formel
+
+LLM et scoring sont deux capacités à catalogue. Le choix du modèle est rattaché à la route gateway effectivement sélectionnée : il faut une gateway authentifiée, un grant actif, un manifeste frais et la présence de l'identifiant exact dans le catalogue de cette gateway. Changer de gateway ou repasser en direct invalide la sélection gateway précédente. Une actualisation du catalogue conserve le modèle s'il est toujours présent ; sinon elle remet la sélection à vide et impose un nouveau choix. Le modèle vérifie l'invariant `SelectedModelBelongsToRoutedGatewayCatalog`.
