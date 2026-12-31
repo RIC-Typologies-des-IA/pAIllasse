@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createInterface } from "node:readline";
+import { createInterface } from "node:readline";\nimport { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createEncryptedSecretVault } from "../src/secret-vault.mjs";
 import {
@@ -71,7 +71,7 @@ async function startGateway(vaultPath, configPath) {
   if (!Array.isArray(config.allowedOrigins) || config.allowedOrigins.length < 1 ||
       typeof config.localId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(config.localId) ||
       typeof config.name !== "string" || !config.name.trim() ||
-      !Array.isArray(config.providerModels || []) || !Array.isArray(config.discoveryRelays || [])) {
+      !Array.isArray(config.providerModels || []) || !Array.isArray(config.discoveryRelays || []) || (config.turn != null &&\n      (!Array.isArray(config.turn.urls) || config.turn.urls.length < 1 ||\n       typeof config.turn.credentialRef !== "string" || !config.turn.credentialRef.trim() ||\n       !Number.isInteger(config.turn.ttlSeconds) || config.turn.ttlSeconds < 60 || config.turn.ttlSeconds > 3600))) {
     throw new Error("Configuration invalide : localId, name, allowedOrigins, providerModels et discoveryRelays sont requis.");
   }
   await withUnlockedVault(vaultPath, async (identityVault, passphrase) => {
@@ -107,7 +107,17 @@ async function startGateway(vaultPath, configPath) {
       tls,
       getPeerDiscoveryRelays: config.discoveryRelays.length
         ? async () => ({ relays: config.discoveryRelays, expiresAt: Date.now() + 5 * 60 * 1000 })
-        : undefined
+        : undefined,
+      issueTurnCredentials: config.turn ? async ({ principal }) => {
+        const expiresAt = Math.floor(Date.now() / 1000) + config.turn.ttlSeconds;
+        const username = expiresAt + ":" + principal.identityId;
+        const credential = await identityVault.withSecret(config.turn.credentialRef, secret =>
+          createHmac("sha1", secret).update(username).digest("base64"));
+        return {
+          iceServers: [{ urls: config.turn.urls, username, credential }],
+          expiresAt: expiresAt * 1000
+        };
+      } : undefined
     });
     try {
       const address = await runtime.start();
