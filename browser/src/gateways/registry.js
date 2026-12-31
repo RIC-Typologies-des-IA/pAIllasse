@@ -93,12 +93,14 @@ export async function discoverGateway(db, productId, input, { now = Date.now() }
     const gateway = {
       gatewayId, machineId, localId, name, ownerIdentityId,
       endpoints: [...new Set([...(existing?.endpoints || []), endpoint])],
-      identityProof: input.identityProof || existing?.identityProof || null,
+      identityProof: existing?.trustStatus === "trusted"
+        ? existing.identityProof : input.identityProof || existing?.identityProof || null,
       trustStatus: existing?.trustStatus || "discovered",
       connectionStatus: existing?.connectionStatus || "disconnected",
       identityVerifiedAt: existing?.identityVerifiedAt || null,
       authenticatedAt: null,
       manifest: existing?.manifest || null,
+      manifestObservedAt: existing?.manifestObservedAt || null,
       grants: existing?.grants || [],
       discoveredAt: existing?.discoveredAt || now,
       observedAt: now,
@@ -136,7 +138,7 @@ export async function beginGatewayConnection(db, productId, gatewayId) {
   return updateGateway(db, productId, gatewayId, gateway => {
     if (gateway.trustStatus !== "trusted") throw new Error("Seule une gateway de confiance peut être connectée.");
     if (gateway.connectionStatus !== "disconnected") throw new Error("La gateway n'est pas déconnectée.");
-    return { ...gateway, connectionStatus: "connecting", authenticatedAt: null, manifest: null };
+    return { ...gateway, connectionStatus: "connecting", authenticatedAt: null, manifest: null, manifestObservedAt: null };
   });
 }
 
@@ -174,7 +176,7 @@ export async function publishGatewayManifest(db, productId, gatewayId, input, { 
     if (await verifyManifest({ gatewayId, machineId: gateway.machineId, manifest }) !== true) {
       throw new Error("Le manifeste de capacités n'a pas été authentifié.");
     }
-    return { ...gateway, manifest, observedAt: Date.now() };
+    return { ...gateway, manifest, manifestObservedAt: Date.now() };
   });
 }
 
@@ -205,7 +207,7 @@ export async function revokeGateway(db, productId, gatewayId) {
 export async function disconnectGateway(db, productId, gatewayId) {
   return updateGateway(db, productId, gatewayId, gateway => {
     if (gateway.connectionStatus === "disconnected") return gateway;
-    return { ...gateway, connectionStatus: "disconnected", authenticatedAt: null, manifest: null };
+    return { ...gateway, connectionStatus: "disconnected", authenticatedAt: null, manifest: null, manifestObservedAt: null };
   });
 }
 
@@ -235,8 +237,8 @@ export async function resolveGatewayRoute(db, productId, capabilityId, { now = D
   if (!gateway) throw new Error("Gateway sélectionnée introuvable.");
   const capability = gateway.manifest?.capabilities.find(item => item.id === capabilityId);
   const grant = gateway.grants.find(item => item.capabilityId === capabilityId);
-  const manifestAge = now - gateway.observedAt;
-  const manifestFresh = Number.isSafeInteger(gateway.observedAt) &&
+  const manifestAge = now - gateway.manifestObservedAt;
+  const manifestFresh = Number.isSafeInteger(gateway.manifestObservedAt) &&
     manifestAge >= -30_000 && manifestAge <= maxManifestAgeMs;
   const ready = gateway.trustStatus === "trusted" &&
     gateway.connectionStatus === "authenticated" && Boolean(capability && grant && manifestFresh);
