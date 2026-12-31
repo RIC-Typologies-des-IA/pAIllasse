@@ -59,7 +59,7 @@ Le coffre protège les credentials au repos. Il ne protège pas un processus gat
 
 1. L'administrateur déverrouille le coffre localement.
 2. Il émet un code aléatoire d'appairage pour une origine exacte et une liste de capacités précise.
-3. Le code est affiché hors du navigateur (console locale dans l'implémentation actuelle), expire rapidement et ne peut être utilisé qu'une fois.
+3. Le runtime génère le code hors du navigateur ; l'intégration de son affichage dans une CLI de démarrage reste à réaliser. Le code expire rapidement et ne peut être utilisé qu'une fois.
 4. L'utilisateur saisit ce code dans la PWA.
 5. La gateway vérifie le code, l'origine réelle de la requête et émet un jeton de session aléatoire.
 6. La PWA garde le jeton uniquement en mémoire ; la durée de vie est courte et les scopes sont limités.
@@ -94,10 +94,10 @@ Les traces peuvent enregistrer l'alias choisi, la capacité, l'identité de gate
 ## État de l'implémentation
 
 Le paquet gateway/ contient actuellement :
-- coffre chiffré avec tests ;
+- coffre chiffré avec tests et CLI terminale pour initialiser, provisionner, supprimer et lister les références de credentials ;
 - serveur HTTP loopback / HTTPS LAN, validation stricte Origin/Host et CORS, pairing one-shot et sessions scoped ;
 - adaptateur fournisseur à alias de catalogue ;
 - composition runtime avec le protocole de gateway pAIllasse ;
 - tests d'intégration du flux d'inférence.
 
-Le signataire de preuve machine est volontairement injecté et doit être raccordé à l'identité machine non exportable pAIllasse. Il n'y a pas encore de CLI d'installation/d'administration, d'intégration native au trousseau système ni de service packagé. Le mode LAN HTTPS doit encore être testé avec de vrais certificats et des navigateurs réels. Cette tranche est donc une base d'implémentation testable, pas une livraison de gateway prête à installer pour le grand public.
+Le signataire de preuve machine est volontairement injecté et doit être raccordé à l'identité machine non exportable pAIllasse. Il n'y a pas encore de CLI d'installation/démarrage du service, d'interface d'administration des capacités, d'intégration native au trousseau système ni de service packagé. Le mode LAN HTTPS doit encore être testé avec de vrais certificats et des navigateurs réels. Cette tranche est donc une base d'implémentation testable, pas une livraison de gateway prête à installer pour le grand public.
