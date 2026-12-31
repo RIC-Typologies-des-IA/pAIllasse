@@ -19,7 +19,7 @@ async function readJson(response, label, maxBytes = 32_768) {
   if (!response?.ok) throw new Error(label + " : réponse HTTP invalide (" + response?.status + ").");
   const declaredLength = response.headers?.get?.("content-length");
   if (declaredLength !== null && declaredLength !== undefined &&
-      /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+      /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
     throw new RangeError(label + " trop volumineux.");
   }
   let text;
