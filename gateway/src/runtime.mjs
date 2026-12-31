@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createEncryptedSecretVault } from "./secret-vault.mjs";
 import { createLocalSessionAuthority, createLocalGatewayServer } from "./local-server.mjs";
 import { createProviderCapabilityHandlers } from "./provider-adapter.mjs";
+import { createNetworkCapabilityHandlers } from "./network-capability-handlers.mjs";
 import { createGatewayRequestHandler } from "../../browser/src/gateways/server.js";
 import { normalizeGatewayManifest } from "../../browser/src/gateways/gateway-capabilities.js";
 
@@ -60,7 +61,9 @@ export async function createPersonalGateway({
   allowedHosts,
   tls = null,
   idleTimeoutMs = 5 * 60 * 1000,
-  fetchImpl = globalThis.fetch
+  fetchImpl = globalThis.fetch,
+  getPeerDiscoveryRelays,
+  issueTurnCredentials
 } = {}) {
   if (typeof createIdentityProof !== "function") {
     throw new TypeError("Le signataire de preuve d'identité machine pAIllasse est obligatoire.");
@@ -73,14 +76,31 @@ export async function createPersonalGateway({
   else await vault.unlock(vaultPassphrase);
 
   try {
-    const manifest = buildManifest(providerModels, additionalCapabilities);
+    const hasDiscoveryProvider = typeof getPeerDiscoveryRelays === "function";
+    const hasTurnProvider = typeof issueTurnCredentials === "function";
+    if (hasDiscoveryProvider !== hasTurnProvider) {
+      throw new TypeError("peer-discovery et turn-relay doivent être configurées ensemble.");
+    }
+    const networkCapabilities = hasDiscoveryProvider ? [
+      { id: "peer-discovery", contractVersion: "1.0.0", operations: ["get-relays"], models: [] },
+      { id: "turn-relay", contractVersion: "1.0.0", operations: ["get-ice-servers"], models: [] }
+    ] : [];
+    const manifest = buildManifest(providerModels, [...additionalCapabilities, ...networkCapabilities]);
     const providerHandlers = createProviderCapabilityHandlers({
       vault, models: providerModels, fetchImpl
     });
-    const capabilityHandlers = Object.freeze({
-      ...providerHandlers,
-      ...additionalCapabilityHandlers
-    });
+    const networkHandlers = hasDiscoveryProvider
+      ? createNetworkCapabilityHandlers({ getPeerDiscoveryRelays, issueTurnCredentials })
+      : {};
+    const capabilityHandlers = Object.create(null);
+    for (const source of [providerHandlers, networkHandlers, additionalCapabilityHandlers]) {
+      for (const [capabilityId, handler] of Object.entries(source || {})) {
+        if (capabilityHandlers[capabilityId]) {
+          throw new Error("Handler de capacité déclaré plusieurs fois : " + capabilityId);
+        }
+        capabilityHandlers[capabilityId] = handler;
+      }
+    }
     const sessionAuthority = createLocalSessionAuthority({
       allowedOrigins, principalIdentityId: identity?.ownerIdentityId
     });
