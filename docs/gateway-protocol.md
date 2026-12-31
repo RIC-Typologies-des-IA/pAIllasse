@@ -162,3 +162,12 @@ Le mode LAN exige un bind d'interface explicite, un certificat TLS, des allowedH
 Les opérations client ne peuvent fournir ni secretRef, ni apiKey, ni Authorization, ni baseUrl/endpoint/url. Les modèles du manifeste sont des alias ; le serveur mappe chaque alias à un endpoint HTTPS ou loopback administré, un modèle amont et une référence interne de coffre. Les redirections amont sont refusées. Les réponses d'erreur fournisseur sont remplacées par un code stable non sensible.
 
 Le coffre actuel utilise AES-256-GCM et une clé dérivée par scrypt depuis une phrase secrète. La clé dérivée reste en mémoire et le coffre peut se verrouiller automatiquement. Le runtime de gateway exige un adaptateur de signature machine injecté : la signature doit être raccordée à la clé machine non exportable pAIllasse avant toute distribution. Une CLI terminale existe pour initialiser et provisionner le coffre ; la CLI de démarrage du service et l'intégration native au trousseau système restent à développer.
+
+
+## Consentement explicite pour le mode direct
+
+Le mode direct sans credential (par exemple un moteur local sans clé fournisseur) reste utilisable sans exposer de secret. En revanche, lorsqu'un profil direct possède un credentialRef, la clé est chargée par le contexte navigateur et doit être classée comme exposée au JavaScript de la PWA.
+
+L'interface de configuration demande désormais une confirmation explicite avant la découverte des modèles ou l'enregistrement d'une clé. Les anciens profils sont conservés sans migration destructive ; leur première utilisation déclenche une confirmation, enregistrée dans le profil. Le refus annule l'appel avant le chargement du credential. L'utilisateur peut ainsi continuer à utiliser un moteur direct, mais l'exposition n'est plus silencieuse.
+
+Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans secret et direct avec secret. Il impose l'opt-in explicite pour le dernier mode, révoque ce consentement lors de la révocation du credential et conserve les traces historiques. Le mode gateway est le chemin prévu pour utiliser des clés fournisseurs sans les placer dans le navigateur.
