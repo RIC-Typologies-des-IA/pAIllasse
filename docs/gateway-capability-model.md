@@ -84,7 +84,7 @@ L'accès direct est un fournisseur de capacité distinct, pas une gateway dégui
 
 Les capacités qui exposent des modèles publient un catalogue versionné et horodaté. Le client sélectionne un identifiant exact dans le catalogue de la gateway choisie. Le dispatch vérifie que le modèle sélectionné appartient encore au catalogue frais de cette gateway et qu'il est autorisé pour le grant courant.
 
-Un catalogue périmé, une suppression de modèle, un changement de version de contrat ou une révocation empêchent un nouveau dispatch. Ils ne modifient pas rétroactivement les traces des exécutions antérieures. Les alias administrés peuvent être proposés à l'interface, mais la trace conserve l'identifiant résolu exact et la version de catalogue.
+Un catalogue périmé, une suppression de modèle, un changement de version de contrat ou une révocation empêchent un nouveau dispatch. Le grant est attaché à la paire capacité/version de contrat : si le contrat change ou si la capacité disparaît du manifeste, l'ancien grant est invalidé et ne peut pas se réactiver lors d'une annonce ultérieure. Il faut un nouvel accord explicite. Un changement de catalogue de modèles sans changement de contrat ne révoque pas automatiquement le grant. Ils ne modifient pas rétroactivement les traces des exécutions antérieures. Les alias administrés peuvent être proposés à l'interface, mais la trace conserve l'identifiant résolu exact et la version de catalogue.
 
 ## 7. Stockage distant et révocation
 
