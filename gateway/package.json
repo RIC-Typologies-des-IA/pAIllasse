@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/secret-vault.mjs && node --check src/local-server.mjs && node --check src/provider-adapter.mjs && node --check src/runtime.mjs && node --check scripts/vault.mjs",
+    "check": "node --check src/secret-vault.mjs && node --check src/local-server.mjs && node --check src/provider-adapter.mjs && node --check src/runtime.mjs && node --check src/network-capability-handlers.mjs && node --check scripts/vault.mjs",
     "vault": "node scripts/vault.mjs"
   }
 }
