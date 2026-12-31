@@ -154,3 +154,70 @@ test("personal gateway can expose peer discovery alone without configuring an in
   assert.deepEqual(payload.result.relays, ["wss://relay.example"]);
   assert.equal(payload.result.protocol, "nostr");
 });
+
+test("personal gateway can expose TURN alone without discovery or inference", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "paillasse-turn-gateway-"));
+  const runtime = await createPersonalGateway({
+    identity: {
+      machineId: MACHINE,
+      localId: "turn",
+      gatewayId: "gateway:" + MACHINE + ":turn",
+      ownerIdentityId: "participant:test",
+      name: "TURN gateway"
+    },
+    vaultPath: join(directory, "vault", "credentials.vault"),
+    vaultPassphrase: "a-very-long-test-passphrase",
+    initializeVault: true,
+    createIdentityProof: async challenge => ({ testOnly: true, nonce: challenge.nonce || null }),
+    allowedOrigins: [ORIGIN],
+    host: "127.0.0.1",
+    port: 0,
+    issueTurnCredentials: async ({ principal }) => {
+      assert.equal(principal.identityId, "participant:test");
+      return {
+        iceServers: [{
+          urls: ["turns:turn.example.test:5349?transport=tcp"],
+          username: "temporary-user",
+          credential: "temporary-secret"
+        }],
+        expiresAt: Date.now() + 60_000
+      };
+    }
+  });
+  t.after(async () => {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  assert.deepEqual(runtime.manifest.capabilities.map(item => item.id), ["turn-relay"]);
+  const address = await runtime.start();
+  const base = "http://127.0.0.1:" + address.port;
+  const pairing = runtime.issuePairingCode({ origin: ORIGIN, scopes: ["turn-relay"] });
+  const paired = await fetch(base + "/v1/local/pair", {
+    method: "POST",
+    headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+    body: JSON.stringify({ code: pairing.code })
+  });
+  assert.equal(paired.status, 200);
+  const session = await paired.json();
+  const response = await fetch(base + "/v1/capabilities/turn-relay/invoke", {
+    method: "POST",
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + session.sessionToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": "turn-only-request-001"
+    },
+    body: JSON.stringify({
+      protocolVersion: 1,
+      requestId: "turn-only-request-001",
+      operation: "get-ice-servers",
+      contractVersion: "1.0.0",
+      manifestRevision: runtime.manifest.manifestRevision,
+      input: {}
+    })
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.status, "succeeded");
+  assert.equal(payload.result.iceServers[0].username, "temporary-user");
+});
