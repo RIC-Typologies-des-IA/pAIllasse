@@ -37,6 +37,7 @@ export async function discoverGatewayEndpoint(db, productId, endpoint, {
   const baseUrl = normalizeEndpoint(endpoint);
   if (typeof fetchImpl !== "function") throw new TypeError("fetch est indisponible.");
   const origin = new URL(baseUrl).origin;
+  const suppliedPath = new URL(baseUrl).pathname.replace(/\\/$/, "");
   const metadata = await readJson(await fetchImpl(origin + "/.well-known/paillasse-gateway", {
     method: "GET", headers: { Accept: "application/json" },
     credentials: "omit", cache: "no-store", redirect: "error"
@@ -48,11 +49,20 @@ export async function discoverGatewayEndpoint(db, productId, endpoint, {
   }
   const gatewayId = machineResourceId(metadata.machineId, "gateway", metadata.localId);
   if (metadata.gatewayId !== gatewayId) throw new Error("gatewayId n'est pas lié au machineId annoncé.");
+  const metadataBasePath = typeof metadata.basePath === "string" ? metadata.basePath.replace(/\\/$/, "") : "";
+  if (metadataBasePath && (!metadataBasePath.startsWith("/") || metadataBasePath.includes("..") ||
+      metadataBasePath.includes("?") || metadataBasePath.includes("#"))) {
+    throw new Error("basePath publié par la gateway invalide.");
+  }
+  if (suppliedPath && metadataBasePath && suppliedPath !== metadataBasePath) {
+    throw new Error("L'endpoint saisi ne correspond pas au basePath publié par la gateway.");
+  }
+  const gatewayBaseUrl = origin + (metadataBasePath || suppliedPath);
   const nonce = randomNonce();
-  const proofResponse = await readJson(await fetchImpl(baseUrl + "/v1/identity/proof", {
+  const proofResponse = await readJson(await fetchImpl(gatewayBaseUrl + "/v1/identity/proof", {
     method: "POST",
     headers: { Accept: "application/json", "Content-Type": "application/json" },
-    body: JSON.stringify({ protocolVersion: 1, nonce, endpoint: baseUrl, gatewayId }),
+    body: JSON.stringify({ protocolVersion: 1, nonce, endpoint: gatewayBaseUrl, gatewayId }),
     credentials: "omit", cache: "no-store", redirect: "error"
   }), "Preuve d'identité gateway");
   const proof = proofResponse?.proof;
@@ -62,7 +72,7 @@ export async function discoverGatewayEndpoint(db, productId, endpoint, {
   const payload = proof.payload?.payload;
   if (proof.machineId !== metadata.machineId || proof.identityId !== metadata.ownerIdentityId ||
       payload?.purpose !== "gateway-endpoint-proof" || payload.gatewayId !== gatewayId ||
-      payload.endpoint !== baseUrl || payload.nonce !== nonce ||
+      payload.endpoint !== gatewayBaseUrl || payload.nonce !== nonce ||
       !Number.isSafeInteger(payload.issuedAt) || !Number.isSafeInteger(payload.expiresAt) ||
       payload.issuedAt > now + 30_000 || payload.expiresAt <= now ||
       payload.expiresAt - payload.issuedAt > 5 * 60 * 1000) {
@@ -72,7 +82,7 @@ export async function discoverGatewayEndpoint(db, productId, endpoint, {
     machineId: metadata.machineId, localId: metadata.localId,
     name: metadata.name || metadata.localId,
     ownerIdentityId: metadata.ownerIdentityId,
-    endpoint: baseUrl, identityProof: proof
+    endpoint: gatewayBaseUrl, identityProof: proof
   }, { now });
 }
 
