@@ -44,24 +44,28 @@ function serializeGateway(gateway) {
   });
 }
 
-async function mutateRegistry(db, productId, mutate) {
+async function mutateSetting(db, productId, settingKey, normalize, mutate) {
   let queue = writeQueues.get(db);
   if (!queue) {
     queue = new Map();
     writeQueues.set(db, queue);
   }
-  const key = productId + ":" + GATEWAY_REGISTRY_KEY;
+  const key = productId + ":" + settingKey;
   const previous = queue.get(key) || Promise.resolve();
   const next = previous.catch(() => {}).then(async () => {
-    const current = await getSetting(db, productId, GATEWAY_REGISTRY_KEY);
-    const registry = Array.isArray(current) ? current : [];
-    const updated = await mutate(registry);
-    await putSetting(db, productId, GATEWAY_REGISTRY_KEY, updated);
+    const current = await getSetting(db, productId, settingKey);
+    const updated = await mutate(normalize(current));
+    await putSetting(db, productId, settingKey, updated);
     return updated;
   });
   queue.set(key, next);
   try { return await next; }
   finally { if (queue.get(key) === next) queue.delete(key); }
+}
+
+async function mutateRegistry(db, productId, mutate) {
+  return mutateSetting(db, productId, GATEWAY_REGISTRY_KEY,
+    current => Array.isArray(current) ? current : [], mutate);
 }
 
 export async function listGateways(db, productId) {
@@ -218,10 +222,10 @@ export async function setGatewayRoute(db, productId, capabilityId, route) {
       ? { mode: "gateway", gatewayId: requireText(route.gatewayId, "gatewayId") }
       : null;
   if (!target) throw new TypeError("Route de capacité invalide.");
-  const current = await getSetting(db, productId, GATEWAY_ROUTES_KEY);
-  const routes = current && typeof current === "object" && !Array.isArray(current) ? current : {};
-  const next = { ...routes, [requireText(capabilityId, "capabilityId", 120)]: target };
-  await putSetting(db, productId, GATEWAY_ROUTES_KEY, next);
+  const capability = requireText(capabilityId, "capabilityId", 120);
+  const next = await mutateSetting(db, productId, GATEWAY_ROUTES_KEY,
+    current => current && typeof current === "object" && !Array.isArray(current) ? current : {},
+    routes => ({ ...routes, [capability]: target }));
   return Object.freeze(next);
 }
 
