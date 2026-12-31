@@ -150,3 +150,11 @@ test("verifies and accepts a signed remote capability manifest end to end", asyn
     assert.equal(snapshot.manifest.capabilities[0].models[0].id, "model-a");
   });
 });
+
+test("rejects oversized streamed discovery metadata before JSON parsing", async () => {
+  await withDatabase(async db => {
+    await assert.rejects(discoverGatewayEndpoint(db, "product", "https://gateway.example.test", {
+      fetchImpl: async () => new Response("x".repeat(40_000), { status: 200 })
+    }), /trop volumineux/);
+  });
+});
