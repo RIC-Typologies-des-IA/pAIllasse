@@ -82,7 +82,7 @@ test("personal runtime keeps provider credentials server-side across pairing and
       requestId,
       operation: "chat-completions",
       contractVersion: "1.0.0",
-      manifestRevision: "1",
+      manifestRevision: manifestEnvelope.manifest.manifestRevision,
       modelId: "llm:default",
       input: { messages: [{ role: "user", content: "hello" }] }
     })
