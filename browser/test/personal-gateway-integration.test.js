@@ -132,6 +132,7 @@ test("PWA discovers, verifies, pairs, grants and invokes a personal gateway with
     assert.equal(JSON.stringify(result).includes("provider-secret-never-in-browser"), false);
 
     await connection.disconnect();
+    connection = null;
     await assert.rejects(router.invoke("llm-inference", {
       operation: "chat-completions",
       requestId: "personal-gateway-e2e-request-02",
