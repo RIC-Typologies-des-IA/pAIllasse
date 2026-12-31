@@ -101,3 +101,12 @@ Le paquet gateway/ contient actuellement :
 - tests d'intégration du flux d'inférence.
 
 Le signataire de preuve machine est volontairement injecté et doit être raccordé à l'identité machine non exportable pAIllasse. Il n'y a pas encore de CLI d'installation/démarrage du service, d'interface d'administration des capacités, d'intégration native au trousseau système ni de service packagé. Le mode LAN HTTPS doit encore être testé avec de vrais certificats et des navigateurs réels. Cette tranche est donc une base d'implémentation testable, pas une livraison de gateway prête à installer pour le grand public.
+
+
+## Consentement explicite pour le mode direct
+
+Le mode direct sans credential (par exemple un moteur local sans clé fournisseur) reste utilisable sans exposer de secret. En revanche, lorsqu'un profil direct possède un credentialRef, la clé est chargée par le contexte navigateur et doit être classée comme exposée au JavaScript de la PWA.
+
+L'interface de configuration demande désormais une confirmation explicite avant la découverte des modèles ou l'enregistrement d'une clé. Les anciens profils sont conservés sans migration destructive ; leur première utilisation déclenche une confirmation, enregistrée dans le profil. Le refus annule l'appel avant le chargement du credential. L'utilisateur peut ainsi continuer à utiliser un moteur direct, mais l'exposition n'est plus silencieuse.
+
+Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans secret et direct avec secret. Il impose l'opt-in explicite pour le dernier mode, révoque ce consentement lors de la révocation du credential et conserve les traces historiques. Le mode gateway est le chemin prévu pour utiliser des clés fournisseurs sans les placer dans le navigateur.
