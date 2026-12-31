@@ -16,7 +16,7 @@ function normalizeBaseUrl(value) {
   let url;
   try { url = new URL(requireText(value, "endpoint", 2048)); }
   catch { throw new TypeError("Endpoint de gateway invalide."); }
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  const loopback = ["127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new Error("Une gateway distante doit utiliser HTTPS.");
   }
