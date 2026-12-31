@@ -38,7 +38,7 @@ Identité de gateway, machine hôte, URL, connexion et capacité sont des objets
 - `gatewayCapabilityId` identifie l'annonce d'une capacité donnée par une gateway.
 - `grantId` porte l'autorisation accordée au client, à une identité, un projet ou une portée.
 
-La découverte d'une annonce ne vaut ni confiance ni autorisation. Les étapes sont indépendantes : découverte, validation de l'identité et de la preuve machine, établissement de la connexion, authentification de session, lecture du manifeste de capacités, validation du catalogue, puis autorisation explicite de chaque capacité. Le client peut connaître une gateway sans pouvoir l'utiliser.
+La découverte d'une annonce ne vaut ni confiance ni autorisation. Les étapes sont indépendantes : découverte, vérification cryptographique de la preuve machine, décision de confiance, établissement de la connexion, authentification de session, lecture du manifeste de capacités, validation du catalogue, puis autorisation explicite de chaque capacité. Le modèle formel distingue explicitement `registered`, `identityVerified`, `trusted`, `connected` et `authenticated` ; l'invariant impose `trusted ⊆ identityVerified ⊆ registered`. Le client peut connaître une gateway sans pouvoir l'utiliser.
 
 Une même gateway peut exposer plusieurs capacités, chacune avec des grants et révocations indépendants. Révoquer le droit d'utiliser le scoring ne révoque pas automatiquement le stockage ou la découverte, sauf révocation globale de la gateway.
 
@@ -49,6 +49,8 @@ La machine à états de connexion est orthogonale à la confiance et aux grants 
 `discovered -> identity_verified -> trusted -> connecting -> connected -> authenticated`
 
 Transitions possibles :
+- `verify_identity` : registered vers identityVerified, après preuve machine valide ;
+- `trust` : identityVerified vers trusted, après décision explicite ;
 - `connect` : trusted vers connecting ;
 - `connected` : transport établi, sans présumer l'authentification ;
 - `authenticate` : session authentifiée ;
