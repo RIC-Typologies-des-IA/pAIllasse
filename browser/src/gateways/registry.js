@@ -117,6 +117,7 @@ export async function trustGateway(db, productId, gatewayId, { verifyIdentityPro
     const verified = await verifyIdentityProof({
       gatewayId: gateway.gatewayId,
       machineId: gateway.machineId,
+      localId: gateway.localId,
       ownerIdentityId: gateway.ownerIdentityId,
       endpoints: [...gateway.endpoints],
       identityProof: gateway.identityProof
