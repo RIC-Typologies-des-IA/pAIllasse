@@ -110,3 +110,10 @@ Le mode direct sans credential (par exemple un moteur local sans clé fournisseu
 L'interface de configuration demande désormais une confirmation explicite avant la découverte des modèles ou l'enregistrement d'une clé. Les anciens profils sont conservés sans migration destructive ; leur première utilisation déclenche une confirmation, enregistrée dans le profil. Le refus annule l'appel avant le chargement du credential ; l'API de récupération elle-même refuse aussi un profil sans confirmation. Le consentement peut être révoqué depuis les paramètres du profil sans supprimer la clé. L'utilisateur peut ainsi continuer à utiliser un moteur direct, mais l'exposition n'est plus silencieuse.
 
 Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans secret et direct avec secret. Il impose l'opt-in explicite pour le dernier mode, révoque ce consentement lors de la révocation du credential et conserve les traces historiques. Le mode gateway est le chemin prévu pour utiliser des clés fournisseurs sans les placer dans le navigateur.
+
+
+### Découverte et raccordement depuis la PWA
+
+Le client appelle le point well-known, vérifie les métadonnées publiques, demande une preuve cryptographique fraîche et vérifie que celle-ci lie le nonce, l'endpoint, le gatewayId, le machineId et l'identité propriétaire. Ce n'est qu'après cette vérification qu'il consomme le code d'appairage. Il vérifie ensuite le manifeste signé avant de rendre les capacités éligibles.
+
+Aucun grant n'est créé automatiquement. L'utilisateur doit autoriser chaque capacité annoncée, puis la route correspondante est enregistrée. Un nouvel appairage pour la même origine invalide les anciennes sessions de cette origine. La déconnexion révoque le jeton courant et marque la gateway déconnectée ; les grants historiques restent conservés mais ne permettent plus de dispatch tant que la connexion et le manifeste ne sont pas de nouveau valides.
