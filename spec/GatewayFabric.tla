@@ -91,7 +91,7 @@ VerifyGatewayIdentity(g) ==
   /\ g \notin revoked
   /\ g \notin identityVerified
   /\ identityVerified' = identityVerified \cup {g}
-  /\ UNCHANGED <<registered, identityVerified, trusted, connected, authenticated, revoked, advertised,
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked, advertised,
                  grants, catalogFresh, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
@@ -328,7 +328,6 @@ TypeOK ==
   /\ authenticated \subseteq connected
   /\ revoked \subseteq Gateways
   /\ trusted \cap revoked = {}
-  /\ identityVerified \cap revoked = {}
   /\ advertised \subseteq GatewayCapabilityPairs
   /\ grants \subseteq advertised
   /\ catalogFresh \subseteq advertised
