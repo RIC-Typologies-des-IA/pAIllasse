@@ -207,7 +207,7 @@ StateConstraint ==
   /\ Cardinality(discoverySources) <= 4
   /\ Cardinality(directLinks) <= 1
   /\ Cardinality(relayAllocations) <= 2
-  /\ Len(discoveryTrace) <= 2
+  /\ Len(discoveryTrace) <= 4
 
 Spec == Init /\ [][Next]_vars
 
