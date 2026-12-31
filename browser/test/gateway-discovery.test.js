@@ -104,16 +104,17 @@ test("verifies and accepts a signed remote capability manifest end to end", asyn
     const gatewayId = "gateway:" + machine.machineId + ":edge";
     const endpoint = "https://gateway.example.test";
     const discovered = await discoverGatewayEndpoint(db, "product", endpoint, {
-      fetchImpl: async url => url.includes(".well-known")
-        ? jsonResponse({
-            protocol: "paillasse-gateway", protocolVersion: 1, gatewayId,
-            machineId: machine.machineId, localId: "edge", ownerIdentityId: identity.identityId
-          })
-        : jsonResponse({ proof: await createMachineIdentityProof(machine, linked, {
-            purpose: "gateway-endpoint-proof", endpoint, gatewayId,
-            nonce: JSON.parse(arguments[1]?.body || "{}").nonce,
-            issuedAt: Date.now(), expiresAt: Date.now() + 60_000
-          }) })
+      fetchImpl: async (url, options) => {
+        if (url.includes(".well-known")) return jsonResponse({
+          protocol: "paillasse-gateway", protocolVersion: 1, gatewayId,
+          machineId: machine.machineId, localId: "edge", ownerIdentityId: identity.identityId
+        });
+        const challenge = JSON.parse(options.body);
+        return jsonResponse({ proof: await createMachineIdentityProof(machine, linked, {
+          purpose: "gateway-endpoint-proof", endpoint, gatewayId,
+          nonce: challenge.nonce, issuedAt: Date.now(), expiresAt: Date.now() + 60_000
+        }) });
+      }
     });
     await trustGateway(db, "product", discovered.gatewayId, {
       verifyIdentityProof: gateway => verifyGatewayIdentityProof(gateway)
