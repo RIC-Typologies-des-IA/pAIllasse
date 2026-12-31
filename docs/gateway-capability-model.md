@@ -128,3 +128,12 @@ Ce modèle est une abstraction de transition et non une preuve de l'implémentat
 ## Accès aux versions historiques après révocation
 
 Le droit d'écrire ou de synchroniser de nouvelles versions via une capacité `document-storage` est distinct du droit de relire une version déjà acquise. `AcquireVersion` exige une route de stockage active, authentifiée et autorisée. En revanche, `ReadHistoricalVersion` exige seulement que la version ait été acquise avant la perte d'accès ; il ne dépend pas d'une gateway encore connectée, ni d'un grant encore actif. La révocation bloque donc les nouvelles publications et acquisitions, sans effacer ni rendre illisibles les versions déjà acquises. L'invariant `HistoricalReadsRequirePriorAcquisition` interdit de lire comme historique une version qui n'a jamais été acquise.
+
+
+## Découverte de pairs et relais TURN
+
+Les capacités peer-discovery et turn-relay sont indépendantes et peuvent être fournies par des gateways distinctes. La découverte ajoute une connaissance de pair avec une provenance ; elle ne crée pas une dépendance permanente au serveur qui l'a annoncée. Une fois les informations de pair obtenues, une liaison directe P2P peut être établie et doit survivre à la déconnexion ou à la révocation de la gateway de découverte.
+
+Le relais TURN est différent : une allocation active dépend du service TURN qui la porte. La déconnexion de cette gateway ou la révocation de sa capacité turn-relay ferme les allocations qu'elle héberge. Elle n'efface ni les identités de pairs déjà découvertes, ni les liaisons directes qui peuvent continuer sans relais. Une autre gateway disposant de turn-relay peut fournir de nouvelles allocations, à condition d'être indépendamment authentifiée et autorisée.
+
+Le modèle spec/GatewayNetwork.tla vérifie les transitions de confiance, connexion, authentification, annonce, grant, découverte, liaison directe, allocation/release TURN, déconnexion et révocation. Ses invariants garantissent notamment qu'une allocation TURN active dépend toujours d'un grant actif, que la connaissance des pairs est conservée après la perte d'une gateway et que la connectivité directe n'est pas subordonnée à la disponibilité d'un serveur. La découverte et le relais peuvent donc être routés vers des gateways différentes.
