@@ -1,0 +1,184 @@
+import { normalizeGatewayManifest } from "./gateway-capabilities.js";
+import { machineResourceId } from "../identity/resource-ids.js";
+
+const encoder = new TextEncoder();
+
+function jsonResponse(status, value, headers = {}) {
+  return new Response(JSON.stringify(value), {
+    status,
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", ...headers }
+  });
+}
+
+function requireText(value, label, max = 256) {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > max) {
+    throw new TypeError(label + " invalide.");
+  }
+  return value.trim();
+}
+
+function normalizeIdentity(identity) {
+  const machineId = requireText(identity?.machineId, "machineId");
+  const localId = requireText(identity?.localId, "localId", 120);
+  const gatewayId = machineResourceId(machineId, "gateway", localId);
+  if (identity.gatewayId !== gatewayId) throw new Error("gatewayId n'est pas lié au machineId et au localId.");
+  return Object.freeze({
+    protocol: "paillasse-gateway", protocolVersion: 1,
+    gatewayId, machineId, localId,
+    ownerIdentityId: requireText(identity.ownerIdentityId, "ownerIdentityId"),
+    name: requireText(identity.name || localId, "name", 80)
+  });
+}
+
+async function readBody(request, maxBodyBytes) {
+  const length = Number(request.headers.get("content-length"));
+  if (Number.isFinite(length) && length > maxBodyBytes) throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+  const raw = await request.text();
+  if (encoder.encode(raw).byteLength > maxBodyBytes) throw Object.assign(new Error("Requête trop volumineuse."), { status: 413 });
+  try { return { raw, value: JSON.parse(raw) }; }
+  catch { throw Object.assign(new Error("Corps JSON invalide."), { status: 400 }); }
+}
+
+export function createGatewayRequestHandler({
+  identity,
+  getManifest,
+  createIdentityProof,
+  authenticateRequest,
+  capabilityHandlers,
+  maxBodyBytes = 8 * 1024 * 1024,
+  maxIdempotencyEntries = 1024
+} = {}) {
+  const metadata = normalizeIdentity(identity);
+  if (typeof getManifest !== "function" || typeof createIdentityProof !== "function" ||
+      typeof authenticateRequest !== "function") {
+    throw new TypeError("getManifest, createIdentityProof et authenticateRequest sont obligatoires.");
+  }
+  if (!capabilityHandlers || typeof capabilityHandlers !== "object" || Array.isArray(capabilityHandlers)) {
+    throw new TypeError("capabilityHandlers doit être un registre d'adaptateurs.");
+  }
+  if (!Number.isSafeInteger(maxBodyBytes) || maxBodyBytes < 1024 || maxBodyBytes > 64 * 1024 * 1024 ||
+      !Number.isSafeInteger(maxIdempotencyEntries) || maxIdempotencyEntries < 16 || maxIdempotencyEntries > 100_000) {
+    throw new TypeError("Limites de serveur gateway invalides.");
+  }
+  const idempotency = new Map();
+
+  async function currentManifest() {
+    return normalizeGatewayManifest(await getManifest());
+  }
+
+  async function requirePrincipal(request) {
+    const principal = await authenticateRequest(request);
+    if (!principal || principal.authenticated !== true ||
+        typeof principal.identityId !== "string" || !Array.isArray(principal.grants)) {
+      throw Object.assign(new Error("Session non authentifiée."), { status: 401 });
+    }
+    return principal;
+  }
+
+  function cacheResponse(requestId, rawBody, promise) {
+    const existing = idempotency.get(requestId);
+    if (existing) {
+      if (existing.rawBody !== rawBody) {
+        throw Object.assign(new Error("requestId réutilisé avec un contenu différent."), { status: 409 });
+      }
+      return existing.promise;
+    }
+    if (idempotency.size >= maxIdempotencyEntries) {
+      const oldest = idempotency.keys().next().value;
+      if (oldest) idempotency.delete(oldest);
+    }
+    idempotency.set(requestId, { rawBody, promise });
+    return promise;
+  }
+
+  return async function handleGatewayRequest(request) {
+    try {
+      const url = new URL(request.url);
+      if (url.pathname === "/.well-known/paillasse-gateway" && request.method === "GET") {
+        return jsonResponse(200, metadata);
+      }
+      if (url.pathname === "/v1/identity/proof" && request.method === "POST") {
+        const { value } = await readBody(request, 16_384);
+        if (value?.protocolVersion !== 1 || typeof value.nonce !== "string" ||
+            value.nonce.length < 16 || value.nonce.length > 128 ||
+            value.endpoint !== url.origin + (url.pathname.startsWith("/") ? "" : "") && typeof value.endpoint !== "string" ||
+            value.gatewayId !== metadata.gatewayId) {
+          return jsonResponse(400, { error: { code: "INVALID_IDENTITY_CHALLENGE", message: "Défi d'identité invalide." } });
+        }
+        const proof = await createIdentityProof({
+          nonce: value.nonce, endpoint: value.endpoint, gatewayId: metadata.gatewayId,
+          machineId: metadata.machineId, ownerIdentityId: metadata.ownerIdentityId
+        });
+        return jsonResponse(200, { proof });
+      }
+      if (url.pathname === "/v1/manifest" && request.method === "GET") {
+        await requirePrincipal(request);
+        return jsonResponse(200, await currentManifest());
+      }
+      const match = url.pathname.match(/^\/v1\/capabilities\/([^/]+)\/invoke$/);
+      if (match && request.method === "POST") {
+        const capabilityId = decodeURIComponent(match[1]);
+        const { raw, value } = await readBody(request, maxBodyBytes);
+        const requestId = requireText(value?.requestId, "requestId", 128);
+        if (request.headers.get("idempotency-key") !== requestId) {
+          return jsonResponse(400, { protocolVersion: 1, requestId, status: "failed",
+            error: { code: "IDEMPOTENCY_KEY_MISMATCH", message: "Clé d'idempotence incohérente.", retryable: false } });
+        }
+        const operation = requireText(value?.operation, "operation", 80);
+        const manifest = await currentManifest();
+        const descriptor = manifest.capabilities.find(item => item.id === capabilityId);
+        if (!descriptor) return jsonResponse(404, { protocolVersion: 1, requestId, status: "failed",
+          error: { code: "CAPABILITY_NOT_FOUND", message: "Capacité non exposée.", retryable: false } });
+        if (value.protocolVersion !== 1 || value.contractVersion !== descriptor.contractVersion ||
+            value.manifestRevision !== manifest.manifestRevision ||
+            (descriptor.operations.length && !descriptor.operations.includes(operation))) {
+          return jsonResponse(409, { protocolVersion: 1, requestId, status: "failed",
+            error: { code: "CONTRACT_MISMATCH", message: "Contrat, opération ou manifeste incompatible.", retryable: false } });
+        }
+        const handler = capabilityHandlers[capabilityId];
+        if (!handler || typeof handler.invoke !== "function") {
+          return jsonResponse(503, { protocolVersion: 1, requestId, status: "failed",
+            error: { code: "CAPABILITY_UNAVAILABLE", message: "Adaptateur de capacité indisponible.", retryable: true } });
+        }
+        const execute = async () => {
+          try {
+            const principal = await requirePrincipal(request);
+            const grant = principal.grants.find(item => item.capabilityId === capabilityId &&
+              (item.active === undefined || item.active === true));
+            if (!grant) {
+              return { protocolVersion: 1, requestId, status: "failed",
+                error: { code: "CAPABILITY_FORBIDDEN", message: "Grant de capacité absent ou révoqué.", retryable: false } };
+            }
+            if (value.modelId && !descriptor.models.some(model => model.id === value.modelId)) {
+              return { protocolVersion: 1, requestId, status: "failed",
+                error: { code: "MODEL_NOT_IN_CATALOG", message: "Modèle absent du catalogue exact.", retryable: false } };
+            }
+            const result = await handler.invoke({
+              operation, input: value.input, modelId: value.modelId || null,
+              requestId, principal, grant, manifest,
+              signal: request.signal
+            });
+            return { protocolVersion: 1, requestId, status: "succeeded", result };
+          } catch (error) {
+            return { protocolVersion: 1, requestId, status: "failed",
+              error: {
+                code: typeof error?.code === "string" ? error.code.slice(0, 80) : "CAPABILITY_EXECUTION_FAILED",
+                message: typeof error?.message === "string" ? error.message.slice(0, 1000) : "Échec de l'exécution.",
+                retryable: error?.retryable === true
+              } };
+          }
+        };
+        const envelope = await cacheResponse(requestId, raw, execute());
+        return jsonResponse(200, envelope);
+      }
+      return jsonResponse(404, { error: { code: "NOT_FOUND", message: "Route gateway inconnue." } });
+    } catch (error) {
+      return jsonResponse(error?.status || 400, {
+        error: {
+          code: typeof error?.code === "string" ? error.code : "GATEWAY_REQUEST_INVALID",
+          message: typeof error?.message === "string" ? error.message.slice(0, 1000) : "Requête gateway invalide."
+        }
+      });
+    }
+  };
+}
