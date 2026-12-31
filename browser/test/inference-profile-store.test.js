@@ -49,6 +49,19 @@ test("refuses to store a provider key in the browser without explicit acknowledg
   });
 });
 
+test("credential retrieval refuses legacy direct profiles until the user acknowledges exposure", async () => {
+  await withDatabase(async (db, productId) => {
+    const saved = await saveInferenceProfile(db, productId, {
+      id: "legacy-direct", task: "llm", provider: "openai-compatible",
+      baseUrl: "https://api.provider.example/v1", model: "model-a", credentialRef: null,
+      browserCredentialExposureAcknowledged: true
+    }, { secret: "provider-secret" });
+    await assert.rejects(credentialForProfile(db, productId, {
+      ...saved, browserCredentialExposureAcknowledged: false
+    }), /confirmation explicite/);
+  });
+});
+
 test("binds profiles and credential references to the owning machine", async () => {
   await withDatabase(async (db, productId) => {
     const machineA = "machine:" + "a".repeat(64);
