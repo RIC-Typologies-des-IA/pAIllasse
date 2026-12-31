@@ -90,6 +90,7 @@ export async function discoverGateway(db, productId, input, { now = Date.now() }
     const gateway = {
       gatewayId, machineId, localId, name, ownerIdentityId,
       endpoints: [...new Set([...(existing?.endpoints || []), endpoint])],
+      identityProof: input.identityProof || existing?.identityProof || null,
       trustStatus: existing?.trustStatus || "discovered",
       connectionStatus: existing?.connectionStatus || "disconnected",
       identityVerifiedAt: existing?.identityVerifiedAt || null,
@@ -117,7 +118,8 @@ export async function trustGateway(db, productId, gatewayId, { verifyIdentityPro
       gatewayId: gateway.gatewayId,
       machineId: gateway.machineId,
       ownerIdentityId: gateway.ownerIdentityId,
-      endpoints: [...gateway.endpoints]
+      endpoints: [...gateway.endpoints],
+      identityProof: gateway.identityProof
     });
     if (verified !== true) throw new Error("La preuve cryptographique de la gateway n'a pas été validée.");
     result = { ...gateway, trustStatus: "trusted", identityVerifiedAt: Date.now() };
