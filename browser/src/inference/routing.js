@@ -18,10 +18,57 @@ function validateEndpoint(value, label) {
   return url.origin + url.pathname.replace(/\/$/, "");
 }
 
+function validateGatewayEndpoint(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new TypeError(label + " est requis.");
+  let url;
+  try { url = new URL(value); } catch { throw new TypeError(label + " est invalide."); }
+  const loopback = ["127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
+    throw new Error(label + " doit utiliser HTTPS hors loopback littéral.");
+  }
+  if (url.username || url.password || url.search || url.hash) {
+    throw new Error(label + " ne doit pas contenir d'identifiants, de paramètres secrets ou de fragment.");
+  }
+  return url.origin + url.pathname.replace(/\/$/, "");
+}
+
+export function acknowledgeDirectCredentialExposure(routing, task) {
+  const normalizedTask = normalizeInferenceTask(task);
+  const config = normalizeInferenceRouting(routing);
+  if (config.routes[normalizedTask].mode !== "direct") {
+    throw new Error("La confirmation d'exposition ne concerne qu'une route directe.");
+  }
+  return {
+    ...config,
+    routes: {
+      ...config.routes,
+      [normalizedTask]: {
+        ...config.routes[normalizedTask],
+        allowBrowserCredentialExposure: true
+      }
+    }
+  };
+}
+
+export function revokeDirectCredentialExposure(routing, task) {
+  const normalizedTask = normalizeInferenceTask(task);
+  const config = normalizeInferenceRouting(routing);
+  return {
+    ...config,
+    routes: {
+      ...config.routes,
+      [normalizedTask]: {
+        ...config.routes[normalizedTask],
+        allowBrowserCredentialExposure: false
+      }
+    }
+  };
+}
+
 export function createDefaultInferenceRouting() {
   return {
     schemaVersion: 1,
-    routes: Object.fromEntries(INFERENCE_TASKS.map(task => [task, { mode: "direct", profileId: null }])),
+    routes: Object.fromEntries(INFERENCE_TASKS.map(task => [task, { mode: "direct", profileId: null, allowBrowserCredentialExposure: false }])),
     gateways: []
   };
 }
@@ -54,13 +101,13 @@ export function normalizeInferenceRouting(value, { machineId = null } = {}) {
   for (const task of INFERENCE_TASKS) {
     let raw = value.routes?.[task];
     if (task === "transcription" && raw === undefined) raw = value.routes?.audio;
-    if (raw === "direct") routes[task] = { mode: "direct", profileId: null };
+    if (raw === "direct") routes[task] = { mode: "direct", profileId: null, allowBrowserCredentialExposure: false };
     else if (typeof raw === "string" && /^gateway-[A-Za-z0-9_-]+$/.test(raw)) {
       routes[task] = { mode: "gateway", gatewayId: raw.slice("gateway-".length) };
     } else if (raw && typeof raw === "object" && raw.mode === "gateway") {
       routes[task] = { mode: "gateway", gatewayId: String(raw.gatewayId || "") };
     } else if (raw && typeof raw === "object" && raw.mode === "direct") {
-      routes[task] = { mode: "direct", profileId: raw.profileId ? String(raw.profileId) : null };
+      routes[task] = { mode: "direct", profileId: raw.profileId ? String(raw.profileId) : null, allowBrowserCredentialExposure: raw.allowBrowserCredentialExposure === true };
     }
   }
   return { schemaVersion: 1, routes, gateways };
@@ -81,7 +128,15 @@ export function resolveInferenceRoute({ task, routing, profiles = [], machineId 
       baseUrl: validateEndpoint(profile.baseUrl, "Endpoint du profil " + profile.id),
       model: profile.model || "",
       credentialRef: profile.credentialRef || null,
-      credentials: "omit"
+      credentials: "omit",
+      security: Object.freeze({
+        credentialExposure: profile.credentialRef ? "browser" : "none",
+        requiresAcknowledgement: Boolean(profile.credentialRef) && route.allowBrowserCredentialExposure !== true,
+        acknowledged: Boolean(profile.credentialRef) && route.allowBrowserCredentialExposure === true,
+        warning: profile.credentialRef
+          ? "Cette route directe utilise un credential accessible au contexte navigateur. Préférez une gateway personnelle pour garder la clé côté serveur."
+          : null
+      })
     });
   }
 
@@ -95,7 +150,13 @@ export function resolveInferenceRoute({ task, routing, profiles = [], machineId 
     mode: "gateway",
     gatewayId: gateway.id,
     ...(gateway.machineId ? { machineId: gateway.machineId, resourceId: gateway.resourceId } : {}),
-    baseUrl: validateEndpoint(gateway.baseUrl, "URL de la Gateway " + gateway.name),
-    credentials: "include"
+    baseUrl: validateGatewayEndpoint(gateway.baseUrl, "URL de la Gateway " + gateway.name),
+    credentials: "omit",
+    security: Object.freeze({
+      credentialExposure: "gateway",
+      requiresAcknowledgement: false,
+      acknowledged: true,
+      warning: null
+    })
   });
 }
