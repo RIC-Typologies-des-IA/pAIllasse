@@ -8,7 +8,9 @@ This package contains a runnable personal gateway service and its enrollment too
 - src/local-server.mjs: exact-origin and exact-host HTTP boundary, loopback HTTP / LAN HTTPS enforcement, one-time pairing codes, scoped short-lived sessions, self-revocation.
 - src/provider-adapter.mjs: server-side alias-to-provider resolution; injects credentials from the vault and rejects client-supplied secrets or upstream destinations.
 - src/runtime.mjs: composes the vault, shared pAIllasse gateway protocol, local session authority and provider adapters.
-- scripts/vault.mjs: terminal-only vault initialization, credential provisioning, removal and metadata listing.\n- src/machine-identity.mjs: machine-key enrollment request, participant-signed certificate validation and browser-compatible proof signing.\n- scripts/gateway.mjs: identity enrollment and loopback gateway service launcher.
+- scripts/vault.mjs: terminal-only vault initialization, credential provisioning, removal and metadata listing.
+- src/machine-identity.mjs: machine-key enrollment request, participant-signed certificate validation and browser-compatible proof signing.
+- scripts/gateway.mjs: identity enrollment and loopback gateway service launcher.
 
 ## Tests
 
@@ -29,7 +31,7 @@ npm run vault -- set ~/.config/paillasse-personal-gateway/credentials.vault prov
 npm run vault -- list ~/.config/paillasse-personal-gateway/credentials.vault
 ```
 
-The passphrase and provider credential are requested through hidden terminal input; they are not command-line arguments or environment variables. Store the vault in a dedicated private directory. The runtime still needs a local service launcher and an actual machine-identity proof signer before the full PWA pairing workflow can be started.
+The passphrase and provider credential are requested through hidden terminal input; they are not command-line arguments or environment variables. Store the vault in a dedicated private directory. The machine enrollment and service launcher are described below.
 
 
 ## Enroll and start the personal gateway
