@@ -1,4 +1,4 @@
-import { normalizeGatewayManifest } from "./gateway-capabilities.js";
+import { normalizeGatewayManifest, digestJson } from "./gateway-capabilities.js";
 import { machineResourceId } from "../identity/resource-ids.js";
 
 const encoder = new TextEncoder();
@@ -132,7 +132,20 @@ export function createGatewayRequestHandler({
       }
       if (url.pathname === manifestPath && request.method === "GET") {
         await requirePrincipal(request);
-        return jsonResponse(200, await currentManifest());
+        const nonce = request.headers.get("x-paillasse-challenge");
+        if (typeof nonce !== "string" || nonce.length < 16 || nonce.length > 128) {
+          return jsonResponse(400, { error: { code: "INVALID_MANIFEST_CHALLENGE", message: "Défi de manifeste invalide." } });
+        }
+        const manifest = await currentManifest();
+        const issuedAt = Date.now();
+        const proof = await createIdentityProof({
+          purpose: "gateway-manifest", gatewayId: metadata.gatewayId,
+          machineId: metadata.machineId, ownerIdentityId: metadata.ownerIdentityId,
+          nonce, manifestRevision: manifest.manifestRevision,
+          manifestDigest: await digestJson(manifest),
+          issuedAt, expiresAt: issuedAt + 60_000
+        });
+        return jsonResponse(200, { manifest, proof });
       }
       const prefix = metadata.basePath + "/v1/capabilities/";
       const suffix = "/invoke";
