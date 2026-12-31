@@ -1,0 +1,123 @@
+# Modèle de capacités, de routage et de cycle de vie des gateways
+
+## 1. Objet et frontière
+
+Une gateway est une ressource réseau identifiée de manière stable, rattachée à une identité de machine et administrée par un propriétaire. Son URL n'est pas son identité : l'URL est un point d'accès qui peut changer, tandis que l'identité et l'historique de confiance doivent rester traçables.
+
+Une gateway n'est pas un « serveur d'inférence ». C'est un fournisseur de capacités. Une même gateway peut en exposer plusieurs ; une capacité peut être fournie par plusieurs gateways. Un client peut être connecté simultanément à N gateways et sélectionner indépendamment un fournisseur par capacité.
+
+Le modèle est infrastructurel. Il ne dépend d'aucune méthode métier particulière.
+
+## 2. Catalogue extensible des capacités
+
+Le modèle formel utilise un ensemble fini pour vérifier les transitions, mais le domaine de production doit utiliser des identifiants de capacité extensibles et versionnés. Le jeu de capacités de référence est :
+
+| Capacité | Fonction |
+|---|---|
+| `llm-inference` | Inférence conversationnelle et génération |
+| `audio-transcription` | Transcription audio |
+| `scoring` | Scoring, y compris multilabel |
+| `proof-assistant` | Assistance à la preuve |
+| `model-verifier` | Vérification de modèles et propriétés |
+| `peer-discovery` | Découverte et rendez-vous de pairs |
+| `turn-relay` | Relais ICE/TURN pour établir ou maintenir les connexions WebRTC |
+| `document-storage` | Stockage distant de documents, versions et blobs |
+
+Le catalogue d'une capacité décrit au minimum : identifiant et version du contrat, opérations, schémas d'entrée/sortie, limites, formats, exigences de confidentialité, régions éventuelles, modèle de facturation/quotas, disponibilité, et politique de conservation. Une capacité ne doit jamais être inférée du seul fait qu'un endpoint répond.
+
+Les capacités de découverte et TURN sont distinctes : le rendez-vous/découverte indique comment trouver un pair ; TURN relaie le trafic lorsque le chemin direct échoue. La présence de l'une n'implique pas l'autre. NOSTR peut être un mécanisme de découverte/signaling sans être assimilé à un serveur TURN.
+
+## 3. Identité, confiance et accès
+
+Identité de gateway, machine hôte, URL, connexion et capacité sont des objets distincts :
+
+- `gatewayId` est globalement unique et dérivé ou certifié par l'identité de machine.
+- `machineId` identifie l'installation/instance de machine selon le modèle d'identité existant.
+- `gatewayEndpointId` identifie un point d'accès, versionné et remplaçable.
+- `capabilityId` + version identifie le contrat de service.
+- `gatewayCapabilityId` identifie l'annonce d'une capacité donnée par une gateway.
+- `grantId` porte l'autorisation accordée au client, à une identité, un projet ou une portée.
+
+La découverte d'une annonce ne vaut ni confiance ni autorisation. Les étapes sont indépendantes : découverte, validation de l'identité et de la preuve machine, établissement de la connexion, authentification de session, lecture du manifeste de capacités, validation du catalogue, puis autorisation explicite de chaque capacité. Le client peut connaître une gateway sans pouvoir l'utiliser.
+
+Une même gateway peut exposer plusieurs capacités, chacune avec des grants et révocations indépendants. Révoquer le droit d'utiliser le scoring ne révoque pas automatiquement le stockage ou la découverte, sauf révocation globale de la gateway.
+
+## 4. Connexion et disponibilité
+
+La machine à états de connexion est orthogonale à la confiance et aux grants :
+
+`discovered -> identity_verified -> trusted -> connecting -> connected -> authenticated`
+
+Transitions possibles :
+- `connect` : trusted vers connecting ;
+- `connected` : transport établi, sans présumer l'authentification ;
+- `authenticate` : session authentifiée ;
+- `disconnect` : session et fraîcheur du catalogue invalidées ;
+- `reconnect` : nouvelle connexion puis nouvelle authentification ;
+- `refresh_catalog` : réannonce/actualisation des capacités et modèles ;
+- `stale` : catalogue devenu trop ancien, donc inutilisable pour un nouveau dispatch.
+
+La disponibilité n'est pas un booléen permanent. Elle résulte au minimum de l'identité vérifiée, de la connexion, de l'authentification, du grant actif, de la capacité annoncée, de la fraîcheur de son manifeste et, si nécessaire, de la présence du modèle sélectionné dans le catalogue courant.
+
+Une déconnexion ne supprime pas la configuration ni l'historique. Elle suspend les nouveaux appels vers cette gateway. Les requêtes déjà acceptées ont leur propre cycle : elles peuvent terminer si le protocole le permet, ou être clôturées en échec/cancellation avec une trace. Elles ne sont jamais silencieusement rejouées sur un autre fournisseur.
+
+## 5. Routage multi-gateway et accès direct
+
+Le routage est une fonction indépendante par capacité. Exemples simultanés :
+
+- LLM -> Gateway A ;
+- scoring -> Gateway B ;
+- transcription -> endpoint direct local ;
+- proof-assistant -> Gateway C ;
+- model-verifier -> Gateway C ;
+- peer-discovery -> Gateway B ;
+- TURN -> Gateway D ;
+- document-storage -> Gateway E.
+
+Le modèle permet plusieurs gateways offrant la même capacité, mais une route active est explicitement sélectionnée pour chaque capacité. La sélection est liée à une version de manifeste et, pour les services à catalogue, à un modèle exact. Le système ne substitue jamais implicitement un fournisseur, un modèle ou une gateway. Un fallback éventuel doit être une politique explicite du harnais, versionnée et visible dans la trace.
+
+L'accès direct est un fournisseur de capacité distinct, pas une gateway déguisée. Les routes directes et gateways coexistent. « Direct » ne signifie pas nécessairement local : le endpoint direct peut être distant.
+
+## 6. Modèles et catalogues
+
+Les capacités qui exposent des modèles publient un catalogue versionné et horodaté. Le client sélectionne un identifiant exact dans le catalogue de la gateway choisie. Le dispatch vérifie que le modèle sélectionné appartient encore au catalogue frais de cette gateway et qu'il est autorisé pour le grant courant.
+
+Un catalogue périmé, une suppression de modèle, un changement de version de contrat ou une révocation empêchent un nouveau dispatch. Ils ne modifient pas rétroactivement les traces des exécutions antérieures. Les alias administrés peuvent être proposés à l'interface, mais la trace conserve l'identifiant résolu exact et la version de catalogue.
+
+## 7. Stockage distant et révocation
+
+Le stockage est une capacité optionnelle. L'absence de gateway de stockage ne bloque pas le fonctionnement local. Une route de stockage distante doit distinguer :
+- dépôt de blobs et versions ;
+- lecture/acquisition ;
+- synchronisation de nouveautés ;
+- cache local et politique d'éviction ;
+- intégrité, chiffrement et réplication.
+
+La révocation d'un grant de stockage interdit toute nouvelle acquisition, synchronisation ou publication selon la portée révoquée. Elle ne supprime pas les versions déjà acquises, leurs métadonnées ni les dérivations privées autorisées. Elle ne prétend pas effacer des copies déjà téléchargées. La même règle vaut pour toutes les capacités : les traces et résultats historiques restent régis par les droits historiques, tandis que les nouvelles opérations sont refusées.
+
+## 8. Traces et provenance
+
+Chaque opération conserve au minimum : capacité et version de contrat, route choisie, gatewayId, machineId, endpointId, identité propriétaire, grantId/version, catalogue/digest, modèle exact si applicable, horodatage, statut, durée, identifiant de requête idempotent et causalité. Aucun secret, jeton, cookie ou credential fournisseur n'est écrit dans la trace.
+
+La trace épingle le fournisseur réellement utilisé. Modifier la route après le démarrage ne modifie pas une requête en cours. Une déconnexion ou révocation produit un événement explicite ; elle n'efface pas les événements précédents.
+
+## 9. Scénarios de transition à vérifier
+
+1. Plusieurs gateways connectées en parallèle, chacune fournissant un sous-ensemble de capacités.
+2. Deux gateways fournissent le scoring ; la route sélectionne explicitement l'une, sans dédoublonnage par URL.
+3. Une gateway est déconnectée : elle ne peut plus recevoir de nouveau dispatch ; les autres restent utilisables.
+4. Reconnexion : l'authentification et le catalogue doivent être renouvelés avant réutilisation.
+5. Le catalogue est périmé ou le modèle choisi a disparu : pas de dispatch.
+6. Révocation d'une capacité : les autres capacités de la même gateway restent disponibles.
+7. Révocation globale : aucune nouvelle capacité de cette gateway n'est utilisable.
+8. Une requête déjà acceptée est terminée ou clôturée explicitement ; elle ne migre pas silencieusement.
+9. Une version documentaire déjà acquise reste accessible après révocation du stockage ; une version nouvelle ne peut plus être acquise.
+10. Un serveur TURN seul ne donne pas accès à l'inférence ; une gateway d'inférence seule ne fournit pas la découverte.
+11. Une annonce non authentifiée ou non autorisée ne devient jamais une route disponible.
+12. Une gateway change d'URL : son identité et ses traces antérieures restent stables ; le nouvel endpoint doit être vérifié.
+
+## 10. Vérification formelle et limites
+
+`spec/GatewayFabric.tla` vérifie un espace fini comprenant trois gateways, huit capacités, deux modèles et deux versions documentaires. Les invariants couvrent les frontières de confiance, l'indépendance des capacités, le routage multi-gateway, l'épinglage de route d'une requête, la révocation et la conservation des acquisitions historiques.
+
+Ce modèle est une abstraction de transition et non une preuve de l'implémentation réseau. Il ne démontre pas la sécurité cryptographique de TLS, WebRTC, ICE/TURN, NOSTR ou du stockage ; il ne spécifie pas les algorithmes de sélection de pair, les quotas, la réplication multi-région, ni la concurrence de plusieurs requêtes. Ces aspects devront être modélisés ou testés dans les tranches correspondantes avant de revendiquer une garantie de production.
