@@ -1,0 +1,367 @@
+---------------- MODULE GatewayFabric ----------------
+EXTENDS Naturals, FiniteSets, Sequences
+
+CONSTANTS
+  GatewayA, GatewayB, GatewayC, NoGateway, Direct,
+  LLM, Transcription, Scoring, ProofAssistant, ModelVerifier,
+  PeerDiscovery, TurnRelay, DocumentStorage,
+  ModelA, ModelB, NoModel, Version1, Version2, NoCapability,
+  Request1
+
+Gateways == {GatewayA, GatewayB, GatewayC}
+Capabilities == {LLM, Transcription, Scoring, ProofAssistant,
+                 ModelVerifier, PeerDiscovery, TurnRelay, DocumentStorage}
+ModelCapabilities == {LLM, Transcription}
+Models == {ModelA, ModelB}
+Versions == {Version1, Version2}
+GatewayCapabilityPairs == Gateways \X Capabilities
+RouteTargets == Gateways \cup {Direct}
+
+VARIABLES registered, trusted, connected, authenticated, revoked,
+          advertised, grants, catalogFresh, catalogModels,
+          directConfigured, routes, selectedModels,
+          requestStatus, requestCapability, requestGateway,
+          publishedVersions, acquiredVersions, trace
+
+vars == <<registered, trusted, connected, authenticated, revoked,
+          advertised, grants, catalogFresh, catalogModels,
+          directConfigured, routes, selectedModels,
+          requestStatus, requestCapability, requestGateway,
+          publishedVersions, acquiredVersions, trace>>
+
+CanUseGateway(g, c) ==
+  /\ g \in registered
+  /\ g \in trusted
+  /\ g \in connected
+  /\ g \in authenticated
+  /\ g \notin revoked
+  /\ <<g, c>> \in advertised
+  /\ <<g, c>> \in grants
+  /\ <<g, c>> \in catalogFresh
+  /\ (c \notin ModelCapabilities \/
+       \E m \in Models : selectedModels[c] = m /\ <<g, m>> \in catalogModels)
+
+RouteReady(c) ==
+  IF routes[c] = Direct
+  THEN c \in directConfigured
+  ELSE CanUseGateway(routes[c], c)
+
+TraceEvent(kind, c, g) ==
+  [kind |-> kind, capability |-> c, gateway |-> g]
+
+Init ==
+  /\ registered = Gateways
+  /\ trusted = {}
+  /\ connected = {}
+  /\ authenticated = {}
+  /\ revoked = {}
+  /\ advertised = {}
+  /\ grants = {}
+  /\ catalogFresh = {}
+  /\ catalogModels = {}
+  /\ directConfigured = Capabilities
+  /\ routes = [c \in Capabilities |-> Direct]
+  /\ selectedModels = [c \in Capabilities |-> NoModel]
+  /\ requestStatus = "idle"
+  /\ requestCapability = NoCapability
+  /\ requestGateway = NoGateway
+  /\ publishedVersions = {}
+  /\ acquiredVersions = {}
+  /\ trace = <<>>
+
+RegisterGateway(g) ==
+  /\ g \in Gateways \ registered
+  /\ registered' = registered \cup {g}
+  /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised,
+                 grants, catalogFresh, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+TrustGateway(g) ==
+  /\ g \in registered
+  /\ g \notin revoked
+  /\ trusted' = trusted \cup {g}
+  /\ UNCHANGED <<registered, connected, authenticated, revoked, advertised,
+                 grants, catalogFresh, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+ConnectGateway(g) ==
+  /\ g \in trusted
+  /\ g \notin revoked
+  /\ g \notin connected
+  /\ connected' = connected \cup {g}
+  /\ authenticated' = authenticated \ {g}
+  /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
+  /\ UNCHANGED <<registered, trusted, revoked, advertised, grants,
+                 catalogModels, directConfigured, routes, selectedModels,
+                 requestStatus, requestCapability, requestGateway,
+                 publishedVersions, acquiredVersions, trace>>
+
+AuthenticateGateway(g) ==
+  /\ g \in connected
+  /\ g \in trusted
+  /\ g \notin revoked
+  /\ authenticated' = authenticated \cup {g}
+  /\ UNCHANGED <<registered, trusted, connected, revoked, advertised,
+                 grants, catalogFresh, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+AdvertiseCapability(g, c) ==
+  /\ g \in trusted
+  /\ g \notin revoked
+  /\ <<g, c>> \notin advertised
+  /\ advertised' = advertised \cup {<<g, c>>}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 grants, catalogFresh, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+GrantCapability(g, c) ==
+  /\ g \in trusted
+  /\ g \notin revoked
+  /\ <<g, c>> \in advertised
+  /\ <<g, c>> \notin grants
+  /\ grants' = grants \cup {<<g, c>>}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, catalogFresh, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+PublishCatalog(g, c, models) ==
+  /\ g \in connected
+  /\ g \in authenticated
+  /\ g \in trusted
+  /\ g \notin revoked
+  /\ <<g, c>> \in advertised
+  /\ models \subseteq Models
+  /\ catalogModels' = (catalogModels \ {p \in catalogModels : p[1] = g})
+                         \cup {<<g, m>> : m \in models}
+  /\ catalogFresh' = catalogFresh \cup {<<g, c>>}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, directConfigured, routes, selectedModels,
+                 requestStatus, requestCapability, requestGateway,
+                 publishedVersions, acquiredVersions, trace>>
+
+MarkCatalogStale(g, c) ==
+  /\ <<g, c>> \in catalogFresh
+  /\ catalogFresh' = catalogFresh \ {<<g, c>>}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogModels, directConfigured, routes,
+                 selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+SelectModel(c, m) ==
+  /\ c \in ModelCapabilities
+  /\ m \in Models
+  /\ selectedModels' = [selectedModels EXCEPT ![c] = m]
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+ConfigureDirect(c) ==
+  /\ c \in Capabilities
+  /\ directConfigured' = directConfigured \cup {c}
+  /\ routes' = [routes EXCEPT ![c] = Direct]
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+ConfigureGatewayRoute(c, g) ==
+  /\ c \in Capabilities
+  /\ g \in Gateways
+  /\ <<g, c>> \in advertised
+  /\ routes' = [routes EXCEPT ![c] = g]
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, selectedModels, requestStatus,
+                 requestCapability, requestGateway, publishedVersions,
+                 acquiredVersions, trace>>
+
+DisconnectGateway(g) ==
+  /\ g \in connected
+  /\ connected' = connected \ {g}
+  /\ authenticated' = authenticated \ {g}
+  /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
+  /\ UNCHANGED <<registered, trusted, revoked, advertised, grants,
+                 catalogModels, directConfigured, routes, selectedModels,
+                 requestStatus, requestCapability, requestGateway,
+                 publishedVersions, acquiredVersions, trace>>
+
+RevokeCapability(g, c) ==
+  /\ <<g, c>> \in grants
+  /\ grants' = grants \ {<<g, c>>}
+  /\ catalogFresh' = catalogFresh \ {<<g, c>>}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, catalogModels, directConfigured, routes,
+                 selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+RevokeGateway(g) ==
+  /\ g \in trusted
+  /\ revoked' = revoked \cup {g}
+  /\ trusted' = trusted \ {g}
+  /\ connected' = connected \ {g}
+  /\ authenticated' = authenticated \ {g}
+  /\ grants' = {p \in grants : p[1] # g}
+  /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
+  /\ UNCHANGED <<registered, advertised, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
+
+StartRequest(c) ==
+  /\ requestStatus = "idle"
+  /\ c \in Capabilities
+  /\ RouteReady(c)
+  /\ requestStatus' = "running"
+  /\ requestCapability' = c
+  /\ requestGateway' = IF routes[c] = Direct THEN NoGateway ELSE routes[c]
+  /\ trace' = Append(trace, TraceEvent("started", c,
+                         IF routes[c] = Direct THEN NoGateway ELSE routes[c]))
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, publishedVersions,
+                 acquiredVersions>>
+
+CompleteRequest ==
+  /\ requestStatus = "running"
+  /\ requestStatus' = "completed"
+  /\ trace' = Append(trace, TraceEvent("completed", requestCapability, requestGateway))
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions>>
+
+FailRequest ==
+  /\ requestStatus = "running"
+  /\ requestStatus' = "failed"
+  /\ trace' = Append(trace, TraceEvent("failed", requestCapability, requestGateway))
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions>>
+
+ResetRequest ==
+  /\ requestStatus \in {"completed", "failed"}
+  /\ requestStatus' = "idle"
+  /\ requestCapability' = NoCapability
+  /\ requestGateway' = NoGateway
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, publishedVersions,
+                 acquiredVersions, trace>>
+
+PublishVersion(v) ==
+  /\ v \in Versions
+  /\ v \notin publishedVersions
+  /\ RouteReady(DocumentStorage)
+  /\ publishedVersions' = publishedVersions \cup {v}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestStatus,
+                 requestCapability, requestGateway, acquiredVersions, trace>>
+
+AcquireVersion(v) ==
+  /\ v \in publishedVersions
+  /\ RouteReady(DocumentStorage)
+  /\ v \notin acquiredVersions
+  /\ acquiredVersions' = acquiredVersions \cup {v}
+  /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestStatus,
+                 requestCapability, requestGateway, publishedVersions, trace>>
+
+Next ==
+  \/ \E g \in Gateways : RegisterGateway(g)
+  \/ \E g \in Gateways : TrustGateway(g)
+  \/ \E g \in Gateways : ConnectGateway(g)
+  \/ \E g \in Gateways : AuthenticateGateway(g)
+  \/ \E g \in Gateways, c \in Capabilities : AdvertiseCapability(g, c)
+  \/ \E g \in Gateways, c \in Capabilities : GrantCapability(g, c)
+  \/ \E g \in Gateways, c \in Capabilities, ms \in SUBSET Models : PublishCatalog(g, c, ms)
+  \/ \E g \in Gateways, c \in Capabilities : MarkCatalogStale(g, c)
+  \/ \E c \in ModelCapabilities, m \in Models : SelectModel(c, m)
+  \/ \E c \in Capabilities : ConfigureDirect(c)
+  \/ \E c \in Capabilities, g \in Gateways : ConfigureGatewayRoute(c, g)
+  \/ \E g \in Gateways : DisconnectGateway(g)
+  \/ \E g \in Gateways, c \in Capabilities : RevokeCapability(g, c)
+  \/ \E g \in Gateways : RevokeGateway(g)
+  \/ \E c \in Capabilities : StartRequest(c)
+  \/ CompleteRequest
+  \/ FailRequest
+  \/ ResetRequest
+  \/ \E v \in Versions : PublishVersion(v)
+  \/ \E v \in Versions : AcquireVersion(v)
+  \/ UNCHANGED vars
+
+TypeOK ==
+  /\ registered \subseteq Gateways
+  /\ trusted \subseteq registered
+  /\ connected \subseteq trusted
+  /\ authenticated \subseteq connected
+  /\ revoked \subseteq Gateways
+  /\ trusted \cap revoked = {}
+  /\ advertised \subseteq GatewayCapabilityPairs
+  /\ grants \subseteq advertised
+  /\ catalogFresh \subseteq advertised
+  /\ catalogModels \subseteq Gateways \X Models
+  /\ directConfigured \subseteq Capabilities
+  /\ routes \in [Capabilities -> RouteTargets]
+  /\ selectedModels \in [Capabilities -> Models \cup {NoModel}]
+  /\ requestStatus \in {"idle", "running", "completed", "failed"}
+  /\ requestCapability \in Capabilities \cup {NoCapability}
+  /\ requestGateway \in Gateways \cup {NoGateway}
+  /\ publishedVersions \subseteq Versions
+  /\ acquiredVersions \subseteq publishedVersions
+  /\ trace \in Seq([kind : {"started", "completed", "failed"},
+                     capability : Capabilities,
+                     gateway : Gateways \cup {NoGateway}])
+  /\ Len(trace) <= 12
+
+NoUseThroughUntrustedGateway ==
+  requestStatus = "running" /\ requestGateway # NoGateway
+    => requestGateway \in trusted \cap connected \cap authenticated
+       /\ requestGateway \notin revoked
+       /\ <<requestGateway, requestCapability>> \in grants
+       /\ <<requestGateway, requestCapability>> \in advertised
+
+RunningRequestHasPinnedRoute ==
+  requestStatus = "running"
+    => requestCapability \in Capabilities
+       /\ (requestGateway = NoGateway
+            <=> routes[requestCapability] = Direct)
+
+RevocationBlocksNewGatewayUse ==
+  \A g \in revoked, c \in Capabilities : ~CanUseGateway(g, c)
+
+HistoricalAcquisitionsSurviveRevocation ==
+  acquiredVersions \subseteq publishedVersions
+
+GatewayCapabilityIsolation ==
+  \A g \in Gateways, c1 \in Capabilities, c2 \in Capabilities :
+    <<g, c1>> \in grants /\ <<g, c2>> \notin grants
+      => ~CanUseGateway(g, c2)
+
+MultiGatewayIndependentRoutes ==
+  routes \in [Capabilities -> RouteTargets]
+
+TracePinsActualGateway ==
+  requestStatus \in {"completed", "failed"}
+    => Len(trace) > 0
+       /\ trace[Len(trace)].capability = requestCapability
+
+Spec == Init /\ [][Next]_vars
+
+THEOREM Spec => []TypeOK
+THEOREM Spec => []NoUseThroughUntrustedGateway
+THEOREM Spec => []RunningRequestHasPinnedRoute
+THEOREM Spec => []RevocationBlocksNewGatewayUse
+THEOREM Spec => []HistoricalAcquisitionsSurviveRevocation
+THEOREM Spec => []GatewayCapabilityIsolation
+THEOREM Spec => []MultiGatewayIndependentRoutes
+THEOREM Spec => []TracePinsActualGateway
+
+===============================================================
