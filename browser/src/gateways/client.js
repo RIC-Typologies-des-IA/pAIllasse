@@ -205,10 +205,10 @@ export async function readGatewayManifest(route, {
     },
     credentials: "omit", cache: "no-store", redirect: "error"
   });
-  const raw = await response.text();
-  if (!response.ok || new TextEncoder().encode(raw).byteLength > 262_144) {
-    throw new Error("Lecture du manifeste gateway impossible.");
-  }
+  if (!response.ok) throw new Error("Lecture du manifeste gateway impossible.");
+  let raw;
+  try { raw = await readBoundedResponseText(response, 262_144); }
+  catch { throw new Error("Manifeste gateway supérieur à la limite autorisée."); }
   let envelope;
   try { envelope = JSON.parse(raw); }
   catch { throw new Error("Enveloppe de manifeste gateway invalide."); }
