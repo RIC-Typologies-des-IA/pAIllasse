@@ -12,7 +12,9 @@ import {
   acceptGatewayMachineLinkCertificate,
   createGatewayMachineIdentitySigner
 } from "../src/machine-identity.mjs";
-import { verifyMachineIdentityProof } from "../../browser/src/collaboration/machine-identity.js";\nimport { discoverPersonalGateway } from "../../browser/src/gateways/personal.js";\nimport { createPersonalGateway } from "../src/runtime.mjs";
+import { verifyMachineIdentityProof } from "../../browser/src/collaboration/machine-identity.js";
+import { discoverPersonalGateway } from "../../browser/src/gateways/personal.js";
+import { createPersonalGateway } from "../src/runtime.mjs";
 
 const canonicalJson = value => {
   if (value === null || typeof value === "string" || typeof value === "boolean" || typeof value === "number") {
