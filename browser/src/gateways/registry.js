@@ -23,7 +23,7 @@ function normalizeEndpoint(value) {
   let url;
   try { url = new URL(requireText(value, "URL de gateway", 2048)); }
   catch { throw new TypeError("URL de gateway invalide."); }
-  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  const loopback = ["127.0.0.1", "[::1]"].includes(url.hostname);
   if (url.protocol !== "https:" && !(url.protocol === "http:" && loopback)) {
     throw new Error("Une gateway distante doit utiliser HTTPS ; HTTP est réservé à la boucle locale.");
   }
