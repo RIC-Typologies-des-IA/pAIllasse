@@ -98,7 +98,7 @@ export async function discoverGateway(db, productId, input, { now = Date.now() }
       trustStatus: existing?.trustStatus || "discovered",
       connectionStatus: existing?.connectionStatus || "disconnected",
       identityVerifiedAt: existing?.identityVerifiedAt || null,
-      authenticatedAt: null,
+      authenticatedAt: existing?.authenticatedAt || null,
       manifest: existing?.manifest || null,
       manifestObservedAt: existing?.manifestObservedAt || null,
       grants: existing?.grants || [],
