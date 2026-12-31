@@ -89,6 +89,7 @@ test("requires authenticated connection, fresh manifest and explicit per-capabil
     assert.equal(route.ready, true);
     assert.equal(route.gatewayId, gateway.gatewayId);
     assert.deepEqual(route.models.map(item => item.id), ["model-a"]);
+    await setGatewayRoute(db, productId, "document-storage", { mode: "gateway", gatewayId: gateway.gatewayId });
     await assert.rejects(resolveGatewayRoute(db, productId, "document-storage"), /autorisation manquante/);
   });
 });
@@ -108,6 +109,7 @@ test("keeps capability grants independent and preserves other capabilities on re
 test("disconnect invalidates session/catalogue; reconnect requires a new authentication and manifest", async () => {
   await withDatabase(async (db, productId) => {
     const gateway = await discoverGateway(db, productId, descriptor("alpha"));
+    await setGatewayRoute(db, productId, "llm-inference", { mode: "gateway", gatewayId: gateway.gatewayId });
     await activate(db, productId, gateway.gatewayId);
     await disconnectGateway(db, productId, gateway.gatewayId);
     await assert.rejects(resolveGatewayRoute(db, productId, "llm-inference"), /confiance, connexion/);
