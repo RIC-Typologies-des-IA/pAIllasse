@@ -19,6 +19,8 @@ on:
       - "spec/GatewayFabric.cfg"
       - "spec/GatewayNetwork.tla"
       - "spec/GatewayNetwork.cfg"
+      - "spec/GatewayCredentialVault.tla"
+      - "spec/GatewayCredentialVault.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -92,3 +94,9 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/GatewayNetwork.cfg \
             spec/GatewayNetwork.tla
+
+      - name: Model-check local gateway credential vault and browser isolation
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayCredentialVault.cfg \
+            spec/GatewayCredentialVault.tla
