@@ -49,7 +49,7 @@ export function normalizeInferenceRouting(value, { machineId = null } = {}) {
         resourceId: machineResourceId(ownerMachineId, "gateway", id)
       } : {})
     };
-  }) : [];
+  });
   const routes = { ...defaults.routes };
   for (const task of INFERENCE_TASKS) {
     let raw = value.routes?.[task];
