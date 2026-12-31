@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { createInterface } from "node:readline";\nimport { createHmac } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { createEncryptedSecretVault } from "../src/secret-vault.mjs";
 import {
@@ -71,7 +71,10 @@ async function startGateway(vaultPath, configPath) {
   if (!Array.isArray(config.allowedOrigins) || config.allowedOrigins.length < 1 ||
       typeof config.localId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(config.localId) ||
       typeof config.name !== "string" || !config.name.trim() ||
-      !Array.isArray(config.providerModels || []) || !Array.isArray(config.discoveryRelays || []) || (config.turn != null &&\n      (!Array.isArray(config.turn.urls) || config.turn.urls.length < 1 ||\n       typeof config.turn.credentialRef !== "string" || !config.turn.credentialRef.trim() ||\n       !Number.isInteger(config.turn.ttlSeconds) || config.turn.ttlSeconds < 60 || config.turn.ttlSeconds > 3600))) {
+      !Array.isArray(config.providerModels || []) || !Array.isArray(config.discoveryRelays || []) || (config.turn != null &&
+      (!Array.isArray(config.turn.urls) || config.turn.urls.length < 1 ||
+       typeof config.turn.credentialRef !== "string" || !config.turn.credentialRef.trim() ||
+       !Number.isInteger(config.turn.ttlSeconds) || config.turn.ttlSeconds < 60 || config.turn.ttlSeconds > 3600))) {
     throw new Error("Configuration invalide : localId, name, allowedOrigins, providerModels et discoveryRelays sont requis.");
   }
   await withUnlockedVault(vaultPath, async (identityVault, passphrase) => {
