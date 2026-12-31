@@ -438,7 +438,8 @@ SessionRequiresPairedOrigin ==
   sessionActive => sessionOrigin \in pairedOrigins /\ sessionOrigin \in allowedOrigins
 
 SessionScopesAreCapabilities ==
-  sessionScopes \subseteq Capabilities
+  /\ sessionScopes \subseteq Capabilities
+  /\ (sessionActive = FALSE => sessionScopes = {} /\ sessionOrigin = NoOrigin)
 
 NoUseAfterRevocation ==
   requestStatus = "running" => secretState[requestProvider] = "active"
