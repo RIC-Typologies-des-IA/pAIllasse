@@ -38,6 +38,13 @@ jobs:
       - name: Run unit tests
         working-directory: browser
         run: npm test
+
+      - name: Validate personal gateway modules
+        working-directory: gateway
+        run: npm run check
+      - name: Test personal gateway vault and local security boundary
+        working-directory: gateway
+        run: npm test
       - name: Enforce product-independent inference core
         run: "! grep -R -n ICARE browser/src/inference"
       - name: Enforce product-independent experiment and workflow engines
