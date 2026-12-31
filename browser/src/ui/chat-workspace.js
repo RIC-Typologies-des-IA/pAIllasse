@@ -45,7 +45,8 @@ const providerIdForPreset = preset => preset.protocol === "anthropic"
 
 function responseText(response) {
   if (typeof response?.content === "string") return response.content;
-  const assistantContent = response?.choices?.[0]?.message?.content;\n  if (typeof assistantContent === "string") return assistantContent;
+  const assistantContent = response?.choices?.[0]?.message?.content;
+  if (typeof assistantContent === "string") return assistantContent;
   if (Array.isArray(response?.content)) {
     return response.content.filter(part => part?.type === "text").map(part => part.text || "").join("\n");
   }
@@ -66,7 +67,14 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const registry = createDefaultInferenceRegistry();
   const gatewaySessions = new Map();
   const gatewayConnections = new Map();
-  const capabilityRouter = createCapabilityRouter({\n    db: database, productId,\n    getSessionToken: gatewayId => {\n      const session = gatewaySessions.get(gatewayId);\n      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways : aucune session n’est conservée après rechargement.");\n      return session.getSessionToken();\n    }\n  });
+  const capabilityRouter = createCapabilityRouter({
+    db: database, productId,
+    getSessionToken: gatewayId => {
+      const session = gatewaySessions.get(gatewayId);
+      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways : aucune session n’est conservée après rechargement.");
+      return session.getSessionToken();
+    }
+  });
   const policy = {
     taskId: "conversation",
     allowedScopes: ["personal"],
