@@ -142,6 +142,8 @@ export function createGatewayRequestHandler({
           return jsonResponse(400, { protocolVersion: 1, requestId, status: "failed",
             error: { code: "IDEMPOTENCY_KEY_MISMATCH", message: "Clé d'idempotence incohérente.", retryable: false } });
         }
+        const principal = await requirePrincipal(request);
+        const cacheKey = principal.identityId + ":" + requestId;
         const promise = (async () => {
           try {
             const operation = requireText(value?.operation, "operation", 80);
@@ -160,7 +162,6 @@ export function createGatewayRequestHandler({
               protocolVersion: 1, requestId, status: "failed",
               error: { code: "CAPABILITY_UNAVAILABLE", message: "Adaptateur de capacité indisponible.", retryable: true }
             };
-            const principal = await requirePrincipal(request);
             const grant = principal.grants.find(item => item.capabilityId === capabilityId &&
               (item.active === undefined || item.active === true));
             if (!grant) return { protocolVersion: 1, requestId, status: "failed",
@@ -183,7 +184,7 @@ export function createGatewayRequestHandler({
               } };
           }
         })();
-        return jsonResponse(200, await cacheResponse(requestId, raw, promise));
+        return jsonResponse(200, await cacheResponse(cacheKey, raw, promise));
       }
       return jsonResponse(404, { error: { code: "NOT_FOUND", message: "Route gateway inconnue." } });
     } catch (error) {
