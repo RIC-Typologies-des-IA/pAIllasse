@@ -283,3 +283,28 @@ test("does not reactivate an old capability grant after a contract version chang
     assert.equal(updated.grants.length, 0);
   });
 });
+
+test("does not revive a grant when a removed capability is later re-advertised", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("removed"));
+    await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+    await activate(db, productId, gateway.gatewayId);
+    await publishGatewayManifest(db, productId, gateway.gatewayId, {
+      manifestRevision: "1",
+      capabilities: [{ id: "scoring", contractVersion: "1.0.0" }]
+    }, { verifyManifest: async () => true });
+    await grantGatewayCapability(db, productId, gateway.gatewayId, "scoring", { grantId: "grant-score" });
+    await publishGatewayManifest(db, productId, gateway.gatewayId, {
+      manifestRevision: "2", capabilities: [{ id: "llm-inference", contractVersion: "1.0.0" }]
+    }, { verifyManifest: async () => true });
+    await publishGatewayManifest(db, productId, gateway.gatewayId, {
+      manifestRevision: "3",
+      capabilities: [
+        { id: "llm-inference", contractVersion: "1.0.0" },
+        { id: "scoring", contractVersion: "1.0.0" }
+      ]
+    }, { verifyManifest: async () => true });
+    const updated = (await listGateways(db, productId)).find(item => item.gatewayId === gateway.gatewayId);
+    assert.equal(updated.grants.some(grant => grant.capabilityId === "scoring"), false);
+  });
+});
