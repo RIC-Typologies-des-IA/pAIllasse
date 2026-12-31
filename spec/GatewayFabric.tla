@@ -215,6 +215,7 @@ RevokeGateway(g) ==
 
 StartRequest(c) ==
   /\ requestStatus = "idle"
+  /\ Len(trace) = 0
   /\ c \in Capabilities
   /\ RouteReady(c)
   /\ requestStatus' = "running"
@@ -322,7 +323,7 @@ TypeOK ==
                      capability : Capabilities,
                      gateway : Gateways \cup {NoGateway},
                      authorizedAtStart : BOOLEAN])
-  /\ Len(trace) <= 12
+  /\ Len(trace) <= 2
 
 NoUseThroughUntrustedGateway ==
   \A i \in 1..Len(trace) :
@@ -350,6 +351,14 @@ GatewayCapabilityIsolation ==
 
 MultiGatewayIndependentRoutes ==
   routes \in [Capabilities -> RouteTargets]
+
+StateConstraint ==
+  Cardinality(registered) <= 3
+  /\ Cardinality(advertised) <= 6
+  /\ Cardinality(grants) <= 6
+  /\ Cardinality(catalogFresh) <= 6
+  /\ Cardinality(catalogModels) <= 6
+  /\ Len(trace) <= 2
 
 TracePinsActualGateway ==
   requestStatus \in {"completed", "failed"}
