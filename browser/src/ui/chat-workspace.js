@@ -6,7 +6,7 @@ import {
   revokeInferenceProfileBrowserCredentialConsent
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
-import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";\nimport { connectPersonalGateway } from "../gateways/personal.js";\nimport { createCapabilityRouter } from "../gateways/router.js";\nimport { listGateways, resolveGatewayRoute, revokeGateway } from "../gateways/registry.js";
+import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";\nimport { connectPersonalGateway } from "../gateways/personal.js";\nimport { createCapabilityRouter } from "../gateways/router.js";\nimport { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway } from "../gateways/registry.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
@@ -273,15 +273,35 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   }
 
   async function createNewConversation() {
-    if (!profiles.length || !profiles.find(item => item.id === activeProfileId)?.model) {
-      openProviderSettings();
-      setStatus("Configurez d’abord un moteur d’inférence.", "warning");
-      return;
+    const selection = await getGatewayRouteSelection(database, productId, "llm-inference");
+    let inferenceOverride;
+    if (selection.mode === "gateway") {
+      const route = await resolveGatewayRoute(database, productId, "llm-inference");
+      if (route.models.length && !route.selectedModelId) {
+        openGatewaySettings();
+        setStatus("Choisissez un modèle dans le catalogue de la gateway.", "warning");
+        return;
+      }
+      inferenceOverride = {
+        kind: "gateway", id: route.gatewayId, gatewayId: route.gatewayId,
+        machineId: route.machineId, model: route.selectedModelId || null
+      };
+    } else {
+      const profile = profiles.find(item => item.id === activeProfileId) || profiles[0];
+      if (!profile || !profile.model) {
+        openProviderSettings();
+        setStatus("Configurez d’abord un moteur direct ou raccordez une gateway.", "warning");
+        return;
+      }
+      inferenceOverride = {
+        kind: "provider", id: profile.id,
+        engineId: profile.engineId || inferenceEngineId(machine.machineId, profile.id),
+        machineId: machine.machineId, model: profile.model
+      };
     }
-    const profile = profiles.find(item => item.id === activeProfileId) || profiles[0];
     const conversation = await createConversationRecord(database, {
       productId, scope: "personal", visibility: "private",
-      inferenceOverride: { kind: "provider", id: profile.id, engineId: profile.engineId || inferenceEngineId(machine.machineId, profile.id), machineId: machine.machineId, model: profile.model },
+      inferenceOverride,
       promptOverride: workspaceState.activePromptId
     }, { actorId, policy });
     await openConversation(conversation.id);
