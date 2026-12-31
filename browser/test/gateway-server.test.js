@@ -165,3 +165,11 @@ test("passes the exact invocation context to the authorization adapter", async (
   assert.equal(authorizedContext.modelId, "model-a");
   assert.deepEqual(authorizedContext.input, { prompt: "hello" });
 });
+
+test("rejects oversized streamed invocation bodies before JSON parsing", async () => {
+  const { handler } = server({ maxBodyBytes: 1024 });
+  const oversized = request({ ...body, input: { blob: "x".repeat(2048) } });
+  const response = await handler(oversized);
+  assert.equal(response.status, 413);
+  assert.match((await response.json()).error.message, /trop volumineuse/);
+});
