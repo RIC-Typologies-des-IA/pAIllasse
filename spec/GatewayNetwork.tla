@@ -82,7 +82,7 @@ GrantCapability(g, c) ==
 DiscoverPeer(g, p) ==
   /\ CanUseGateway(g, PeerDiscovery)
   /\ p \in Peers
-  /\ p \notin knownPeers
+  /\ <<g, p>> \notin discoverySources
   /\ knownPeers' = knownPeers \cup {p}
   /\ discoverySources' = discoverySources \cup {<<g, p>>}
   /\ discoveryTrace' = Append(discoveryTrace,
@@ -173,7 +173,7 @@ TypeOK ==
   /\ relayAllocations \subseteq Gateways \X PeerPairs
   /\ \A r \in relayAllocations : CanUseGateway(r[1], TurnRelay)
   /\ discoveryTrace \in Seq([gateway : Gateways, peer : Peers, authorizedAtDiscovery : BOOLEAN])
-  /\ Len(discoveryTrace) <= 2
+  /\ Len(discoveryTrace) <= 4
 
 DiscoveryWasAuthorized ==
   \A i \in 1..Len(discoveryTrace) : discoveryTrace[i].authorizedAtDiscovery = TRUE
