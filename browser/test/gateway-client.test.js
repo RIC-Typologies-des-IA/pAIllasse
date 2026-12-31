@@ -6,6 +6,7 @@ const route = {
   mode: "gateway", ready: true, gatewayId: "gateway:machine:" + "a".repeat(64) + ":edge",
   machineId: "machine:" + "a".repeat(64), capabilityId: "llm-inference",
   contractVersion: "1.0.0", manifestRevision: "42",
+  endpoints: ["https://gateway.example.test/base"],
   models: [{ id: "model-a" }], selectedModelId: "model-a"
 };
 const requestId = "request-12345678";
