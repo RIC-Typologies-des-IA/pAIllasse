@@ -164,8 +164,10 @@ AdvertiseCapability(g, c) ==
 
 GrantCapability(g, c, v) ==
   /\ g \in trusted
+  /\ g \in authenticated
   /\ g \notin revoked
   /\ <<g, c>> \in advertised
+  /\ <<g, c>> \in catalogFresh
   /\ <<g, c, v>> \in advertisedContracts
   /\ <<g, c>> \notin grants
   /\ grants' = grants \cup {<<g, c>>}
