@@ -63,10 +63,7 @@ async function withUnlockedVault(filePath, run) {
   const vault = createEncryptedSecretVault({ filePath, idleTimeoutMs: 0 });
   await vault.unlock(passphrase);
   try { return await run(vault, passphrase); }
-  catch (error) {
-    vault.lock();
-    throw error;
-  }
+  finally { vault.lock(); }
 }
 
 async function startGateway(vaultPath, configPath) {
