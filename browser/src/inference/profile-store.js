@@ -91,6 +91,9 @@ export async function revokeInferenceProfileBrowserCredentialConsent(db, product
 
 export async function credentialForProfile(db, productId, profile) {
   if (!profile?.credentialRef) return "";
+  if (profile.browserCredentialExposureAcknowledged !== true) {
+    throw new Error("Accès au credential direct refusé sans confirmation explicite de son exposition au navigateur.");
+  }
   return loadCredential(db, productId, profile.credentialRef);
 }
 
