@@ -131,8 +131,8 @@ export function resolveInferenceRoute({ task, routing, profiles = [], machineId 
       credentials: "omit",
       security: Object.freeze({
         credentialExposure: profile.credentialRef ? "browser" : "none",
-        requiresAcknowledgement: Boolean(profile.credentialRef) && route.allowBrowserCredentialExposure !== true,
-        acknowledged: Boolean(profile.credentialRef) && route.allowBrowserCredentialExposure === true,
+        requiresAcknowledgement: Boolean(profile.credentialRef) && route.allowBrowserCredentialExposure !== true && profile.browserCredentialExposureAcknowledged !== true,
+        acknowledged: Boolean(profile.credentialRef) && (route.allowBrowserCredentialExposure === true || profile.browserCredentialExposureAcknowledged === true),
         warning: profile.credentialRef
           ? "Cette route directe utilise un credential accessible au contexte navigateur. Préférez une gateway personnelle pour garder la clé côté serveur."
           : null
