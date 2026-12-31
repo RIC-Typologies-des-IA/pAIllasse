@@ -432,6 +432,9 @@ GatewayCatalogFreshOnlyWhenAuthenticated ==
 TrustedGatewayHasVerifiedIdentity ==
   trusted \subseteq identityVerified
 
+CapabilityGrantMatchesContract ==
+  grantedContracts \subseteq advertisedContracts
+
 NoUseThroughUntrustedGateway ==
   \A i \in 1..Len(trace) :
     trace[i].kind = "started" /\ trace[i].gateway # NoGateway
@@ -489,6 +492,7 @@ Spec == Init /\ [][Next]_vars
 THEOREM Spec => []TypeOK
 THEOREM Spec => []GatewayIdentityIsMachineScoped
 THEOREM Spec => []TrustedGatewayHasVerifiedIdentity
+THEOREM Spec => []CapabilityGrantMatchesContract
 THEOREM Spec => []NoUseThroughUntrustedGateway
 THEOREM Spec => []RunningRequestHasPinnedRoute
 THEOREM Spec => []RevocationBlocksNewGatewayUse
