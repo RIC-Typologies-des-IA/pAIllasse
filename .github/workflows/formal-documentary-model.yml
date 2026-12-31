@@ -42,12 +42,12 @@ jobs:
         with:
           distribution: temurin
           java-version: "21"
-      - name: Download pinned TLA+ tools
+      - name: Download immutable pinned TLA+ tools
         run: |
           curl --fail --location --retry 3 \
-            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
+            https://github.com/zactionsz/tla-tools/releases/download/tla2tools-2026.08.11.125311/tla2tools.jar \
             --output /tmp/tla2tools.jar
-          echo "125b1b2e65ce3d6568a7a0d4b6305f3b64ecd23b  /tmp/tla2tools.jar" | sha1sum --check -
+          echo "ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f  /tmp/tla2tools.jar" | sha256sum --check -
       - name: Model-check documentary lifecycle
         run: |
           java -cp /tmp/tla2tools.jar tlc2.TLC \

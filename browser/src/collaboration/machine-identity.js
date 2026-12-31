@@ -41,6 +41,11 @@ export async function ensureMachineIdentity(db, productId) {
     const expectedId = await machineIdForPublicKey(existing.publicKey);
     if (existing.machineId !== expectedId || existing.version !== 1 || !existing.privateKey ||
         existing.privateKey.algorithm?.name !== "ECDSA") throw new Error("Identité de machine locale incohérente.");
+    const challenge = { purpose: "machine-key-check", nonce: cryptoApi().randomUUID() };
+    const signature = await signCanonicalPayload(existing.privateKey, challenge);
+    if (!await verifyCanonicalPayload(existing.publicKey, challenge, signature)) {
+      throw new Error("La clé privée locale ne correspond pas à l'identité publique de cette machine.");
+    }
     return Object.freeze(existing);
   }
   const pair = await cryptoApi().subtle.generateKey(
@@ -112,6 +117,7 @@ export function decodeMachineLinkPayload(serialized) {
 
 export async function createMachineLinkRequest(db, productId, machine, { now = Date.now(), ttlMs = 5 * 60 * 1000 } = {}) {
   requireMachine(machine);
+  if (machine.machineId !== await machineIdForPublicKey(machine.publicKey)) throw new Error("Identifiant de machine incohérent.");
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(ttlMs) || ttlMs < 30_000 || ttlMs > 10 * 60 * 1000) {
     throw new TypeError("Durée de demande de liaison invalide.");
   }
@@ -197,6 +203,7 @@ export async function loadLinkedParticipantIdentity(db, productId) {
 
 export async function createMachineIdentityProof(machine, linkedIdentity, payload) {
   requireMachine(machine);
+  if (machine.machineId !== await machineIdForPublicKey(machine.publicKey)) throw new Error("Identifiant de machine incohérent.");
   if (!linkedIdentity || linkedIdentity.machineId !== machine.machineId ||
       linkedIdentity.identityId !== linkedIdentity.certificate?.identityId ||
       linkedIdentity.certificate?.machineId !== machine.machineId ||
