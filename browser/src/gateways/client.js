@@ -26,6 +26,45 @@ function normalizeBaseUrl(value) {
   return url.origin + url.pathname.replace(/\/$/, "");
 }
 
+async function readBoundedResponseText(response, maxBytes) {
+  const declaredLength = response.headers?.get?.("content-length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      /^\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    throw new RangeError("Réponse de gateway supérieure à la limite autorisée.");
+  }
+  if (!response.body?.getReader) {
+    const text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) {
+      throw new RangeError("Réponse de gateway supérieure à la limite autorisée.");
+    }
+    return text;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        throw new RangeError("Réponse de gateway supérieure à la limite autorisée.");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+}
+
 function safeJson(value, label) {
   try { return JSON.stringify(value); }
   catch { throw new TypeError(label + " doit être sérialisable en JSON."); }
@@ -104,14 +143,11 @@ export function createGatewayClient({
         trace({ type: "gateway.request.transport-failed", operation, durationMs: Date.now() - startedAt });
         throw error;
       }
-      const contentLength = Number(response.headers?.get?.("content-length"));
-      if (Number.isFinite(contentLength) && contentLength > maxResponseBytes) {
+      let text;
+      try { text = await readBoundedResponseText(response, maxResponseBytes); }
+      catch (error) {
         trace({ type: "gateway.request.response-too-large", operation, durationMs: Date.now() - startedAt });
-        throw new RangeError("Réponse de gateway supérieure à la limite autorisée.");
-      }
-      const text = await response.text();
-      if (new TextEncoder().encode(text).byteLength > maxResponseBytes) {
-        throw new RangeError("Réponse de gateway supérieure à la limite autorisée.");
+        throw error;
       }
       let envelope;
       try { envelope = JSON.parse(text); }
