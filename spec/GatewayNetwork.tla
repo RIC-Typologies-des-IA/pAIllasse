@@ -177,7 +177,6 @@ TypeOK ==
   /\ grants \subseteq advertised
   /\ knownPeers \subseteq Peers
   /\ discoverySources \subseteq Gateways \X Peers
-  /\ outOfBandPeers \subseteq Peers
   /\ knownPeers = {p \in Peers : p \in outOfBandPeers \/ \E g \in Gateways : <<g, p>> \in discoverySources}
   /\ outOfBandPeers \subseteq Peers
   /\ directLinks \subseteq PeerPairs
@@ -198,6 +197,9 @@ DirectLinksDoNotDependOnGatewayAvailability ==
 
 PeerKnowledgeSurvivesGatewayLoss ==
   knownPeers = {p \in Peers : p \in outOfBandPeers \/ \E g \in Gateways : <<g, p>> \in discoverySources}
+
+OutOfBandPeerKnowledge ==
+  outOfBandPeers \subseteq knownPeers
 
 PeerKnowledgeIsMonotonic ==
   /\ knownPeers \subseteq knownPeers'
@@ -229,6 +231,7 @@ THEOREM Spec => []DiscoveryWasAuthorized
 THEOREM Spec => []RelayRequiresActiveTurnGrant
 THEOREM Spec => []DirectLinksDoNotDependOnGatewayAvailability
 THEOREM Spec => []PeerKnowledgeSurvivesGatewayLoss
+THEOREM Spec => []OutOfBandPeerKnowledge
 THEOREM Spec => []PeerKnowledgeIsMonotonic
 THEOREM Spec => []DirectLinksAreMonotonic
 THEOREM Spec => []GatewayRolesAreIndependent
