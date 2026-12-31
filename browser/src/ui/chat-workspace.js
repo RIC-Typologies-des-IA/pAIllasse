@@ -734,6 +734,9 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     approveButton.addEventListener("click", async () => {
       try {
         const request = JSON.parse(requestInput.value);
+        if (linkedIdentity && linkedIdentity.identityId !== identity.identityId) {
+          throw new Error("Cette PWA est liée à une identité dont la clé privée est conservée sur la machine racine. Approuvez la gateway depuis cette machine racine.");
+        }
         const signed = await approveMachineLinkRequest(identity, request);
         certificateOutput.value = JSON.stringify(signed, null, 2);
         feedback.textContent = "Demande approuvée. Transmettez le certificat JSON à la gateway, puis utilisez sa commande identity-accept.";
