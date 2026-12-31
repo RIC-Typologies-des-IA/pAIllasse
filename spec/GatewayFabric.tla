@@ -222,7 +222,13 @@ SelectGatewayModel(c, g, m) ==
   /\ c \in ModelCapabilities
   /\ g \in Gateways
   /\ routes[c] = g
-  /\ CanUseGateway(g, c)
+  /\ g \in trusted
+  /\ g \in connected
+  /\ g \in authenticated
+  /\ g \notin revoked
+  /\ <<g, c>> \in advertised
+  /\ <<g, c>> \in grants
+  /\ <<g, c>> \in catalogFresh
   /\ m \in Models
   /\ <<g, c, m>> \in catalogModels
   /\ selectedModels' = [selectedModels EXCEPT ![c] = m]
