@@ -39,7 +39,7 @@ CanUseGateway(g, c) ==
   /\ <<g, c>> \in grants
   /\ <<g, c>> \in catalogFresh
   /\ (c \notin ModelCapabilities \/
-       \E m \in Models : selectedModels[c] = m /\ <<g, m>> \in catalogModels)
+       \E m \in Models : selectedModels[c] = m /\ <<g, c, m>> \in catalogModels)
 
 RouteReady(c) ==
   IF routes[c] = Direct
@@ -137,8 +137,8 @@ PublishCatalog(g, c, models) ==
   /\ g \notin revoked
   /\ <<g, c>> \in advertised
   /\ models \subseteq Models
-  /\ catalogModels' = (catalogModels \ {p \in catalogModels : p[1] = g})
-                         \cup {<<g, m>> : m \in models}
+  /\ catalogModels' = (catalogModels \ {p \in catalogModels : p[1] = g /\ p[2] = c})
+                         \cup {<<g, c, m>> : m \in models}
   /\ catalogFresh' = catalogFresh \cup {<<g, c>>}
   /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
                  advertised, grants, directConfigured, routes, selectedModels,
@@ -309,7 +309,7 @@ TypeOK ==
   /\ advertised \subseteq GatewayCapabilityPairs
   /\ grants \subseteq advertised
   /\ catalogFresh \subseteq advertised
-  /\ catalogModels \subseteq Gateways \X Models
+  /\ catalogModels \subseteq Gateways \X Capabilities \X Models
   /\ directConfigured \subseteq Capabilities
   /\ routes \in [Capabilities -> RouteTargets]
   /\ selectedModels \in [Capabilities -> Models \cup {NoModel}]
