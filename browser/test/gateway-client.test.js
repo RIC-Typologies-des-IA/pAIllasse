@@ -126,3 +126,15 @@ test("refuses a fixed endpoint that is not part of the verified gateway identity
     ...route, endpoints: ["https://gateway.example.test"]
   }, { operation: "generate", input: {}, requestId }), /n'appartient pas aux endpoints vérifiés/);
 });
+
+test("enforces response limits while consuming a streamed body", async () => {
+  const client = createGatewayClient({
+    endpoint: "https://gateway.example.test",
+    getSessionToken: async () => "token",
+    maxResponseBytes: 1024,
+    fetchImpl: async () => new Response("x".repeat(2048), { status: 200 })
+  });
+  await assert.rejects(client.invoke(route, {
+    operation: "generate", input: {}, requestId
+  }), /supérieure à la limite/);
+});
