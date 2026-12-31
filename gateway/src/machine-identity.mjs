@@ -3,6 +3,7 @@ import {
   createPrivateKey,
   createPublicKey,
   generateKeyPairSync,
+  randomBytes,
   sign,
   verify
 } from "node:crypto";
@@ -95,7 +96,7 @@ export async function createGatewayMachineLinkRequest(vault, {
   });
   const machinePublicKey = pair.publicKey;
   const machineId = "machine:" + fingerprint(machinePublicKey);
-  const nonce = Buffer.from((await import("node:crypto")).randomBytes(24)).toString("base64url");
+  const nonce = randomBytes(24).toString("base64url");
   const request = Object.freeze({
     protocol: "paillasse-machine-link", version: 1, type: "request",
     machineId, machinePublicKey, nonce, issuedAt: now, expiresAt: now + ttlMs
