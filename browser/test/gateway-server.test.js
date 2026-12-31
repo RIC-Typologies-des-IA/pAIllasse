@@ -84,3 +84,16 @@ test("does not execute an unconfigured capability handler", async () => {
   const response = await handler(request());
   assert.equal((await response.json()).error.code, "CAPABILITY_UNAVAILABLE");
 });
+
+test("supports a gateway hosted below an origin base path", async () => {
+  const { handler } = server({ identity: { ...identity, basePath: "/base" } });
+  const metadata = await handler(new Request("https://gateway.example.test/.well-known/paillasse-gateway"));
+  assert.equal((await metadata.json()).basePath, "/base");
+  const proof = await handler(new Request("https://gateway.example.test/base/v1/identity/proof", {
+    method: "POST", body: JSON.stringify({
+      protocolVersion: 1, nonce: "nonce-123456789012345", endpoint: "https://gateway.example.test/base",
+      gatewayId: identity.gatewayId
+    })
+  }));
+  assert.equal(proof.status, 200);
+});
