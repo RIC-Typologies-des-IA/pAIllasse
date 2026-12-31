@@ -61,7 +61,7 @@ function normalizeIceUrl(value) {
   if (typeof value !== "string" || value.length > 2048) {
     throw new TypeError("URL TURN invalide.");
   }
-  const match = /^(turns?):(\\[[0-9a-f:.]+\\]|[a-z0-9.-]+)(?::([0-9]{1,5}))?(?:\\?transport=(udp|tcp))?$/i.exec(value);
+  const match = /^(turns?):(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(?::([0-9]{1,5}))?(?:\?transport=(udp|tcp))?$/i.exec(value);
   if (!match) throw new TypeError("Une gateway TURN doit fournir une URL turn: ou turns: valide.");
   if (match[3] !== undefined && (Number(match[3]) < 1 || Number(match[3]) > 65535)) {
     throw new TypeError("Port TURN invalide.");
