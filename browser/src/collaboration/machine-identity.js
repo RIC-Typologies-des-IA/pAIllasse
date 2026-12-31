@@ -75,6 +75,41 @@ export async function renameMachine(db, productId, machineId, displayName, { aut
   return Object.freeze(updated);
 }
 
+export function encodeMachineLinkPayload(payload) {
+  const envelope = payload?.certificate && typeof payload.signature === "string"
+    ? { protocol: "paillasse-machine-link", version: 1, type: "signed-certificate",
+        certificate: payload.certificate, signature: payload.signature }
+    : payload;
+  if (!envelope || envelope.protocol !== "paillasse-machine-link" || envelope.version !== 1 ||
+      !["request", "certificate", "signed-certificate"].includes(envelope.type)) {
+    throw new TypeError("Payload de liaison de machine non pris en charge.");
+  }
+  const serialized = canonicalJson(envelope);
+  if (serialized.length > 16_384) throw new RangeError("Payload de liaison trop volumineux pour un échange QR.");
+  return serialized;
+}
+
+export function decodeMachineLinkPayload(serialized) {
+  if (typeof serialized !== "string" || !serialized.trim() || serialized.length > 16_384) {
+    throw new TypeError("Texte de liaison de machine invalide.");
+  }
+  let payload;
+  try { payload = JSON.parse(serialized); }
+  catch { throw new TypeError("Le payload de liaison n'est pas un JSON valide."); }
+  if (!payload || Array.isArray(payload) || payload.protocol !== "paillasse-machine-link" ||
+      payload.version !== 1 || !["request", "certificate", "signed-certificate"].includes(payload.type)) {
+    throw new TypeError("Type de payload de liaison inconnu.");
+  }
+  if (payload.type === "signed-certificate") {
+    if (!payload.certificate || payload.certificate.protocol !== "paillasse-machine-link" ||
+        payload.certificate.type !== "certificate" || typeof payload.signature !== "string") {
+      throw new TypeError("Enveloppe de certificat signé invalide.");
+    }
+    return Object.freeze({ certificate: Object.freeze(payload.certificate), signature: payload.signature });
+  }
+  return Object.freeze(payload);
+}
+
 export async function createMachineLinkRequest(db, productId, machine, { now = Date.now(), ttlMs = 5 * 60 * 1000 } = {}) {
   requireMachine(machine);
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(ttlMs) || ttlMs < 30_000 || ttlMs > 10 * 60 * 1000) {

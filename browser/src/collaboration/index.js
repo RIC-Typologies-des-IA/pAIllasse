@@ -15,6 +15,7 @@ export { issueAccessGrant, verifyAccessGrant, issueAccessRevocation, verifyAcces
 export { createPresentationSession, createPresentationFollower } from "./presentation.js";
 export {
   ensureMachineIdentity, renameMachine, machineIdForPublicKey, machineResourceId, inferenceEngineId,
-  createMachineLinkRequest, approveMachineLinkRequest, acceptMachineLinkCertificate,
+  createMachineLinkRequest, encodeMachineLinkPayload, decodeMachineLinkPayload,
+  approveMachineLinkRequest, acceptMachineLinkCertificate,
   loadLinkedParticipantIdentity, createMachineIdentityProof, verifyMachineIdentityProof
 } from "./machine-identity.js";

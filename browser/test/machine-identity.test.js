@@ -5,7 +5,7 @@ import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import { createLocalParticipantIdentity, participantIdentityId, renameParticipantIdentity } from "../src/collaboration/identity-vault.js";
 import { normalizeInferenceRouting, resolveInferenceRoute } from "../src/inference/routing.js";
 import {
-  acceptMachineLinkCertificate, approveMachineLinkRequest, createMachineIdentityProof,
+  acceptMachineLinkCertificate, approveMachineLinkRequest, createMachineIdentityProof, decodeMachineLinkPayload, encodeMachineLinkPayload,
   createMachineLinkRequest, ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity,
   machineIdForPublicKey, machineResourceId, renameMachine, verifyMachineIdentityProof
 } from "../src/collaboration/machine-identity.js";
@@ -63,7 +63,8 @@ test("links a second machine to the same participant identity through a signed Q
       const targetMachine = await ensureMachineIdentity(targetDb, "product-a");
       const request = await createMachineLinkRequest(targetDb, "product-a", targetMachine);
       const signedCertificate = await approveMachineLinkRequest(sourceIdentity, request);
-      const linked = await acceptMachineLinkCertificate(targetDb, "product-a", targetMachine, signedCertificate);
+      const scannedCertificate = decodeMachineLinkPayload(encodeMachineLinkPayload(signedCertificate));
+      const linked = await acceptMachineLinkCertificate(targetDb, "product-a", targetMachine, scannedCertificate);
       assert.equal(linked.identityId, await participantIdentityId(sourceIdentity.publicKey));
       assert.equal((await loadLinkedParticipantIdentity(targetDb, "product-a")).identityId, sourceIdentity.identityId);
       const proof = await createMachineIdentityProof(targetMachine, linked, { action: "join-project", projectId: "p1" });
@@ -127,4 +128,15 @@ test("qualifies machine-dependent gateways with the owning machine identity", ()
     ...routing, gateways: [{ ...routing.gateways[0], machineId: remoteMachine }]
   });
   assert.equal(remote.gateways[0].resourceId, "gateway:" + remoteMachine + ":gateway-local");
+});
+
+test("serializes and parses QR-ready machine-link payloads canonically", async () => {
+  await withDatabase(async db => {
+    const machine = await ensureMachineIdentity(db, "product-a");
+    const request = await createMachineLinkRequest(db, "product-a", machine);
+    const encoded = encodeMachineLinkPayload(request);
+    assert.deepEqual(decodeMachineLinkPayload(encoded), request);
+    assert.throws(() => decodeMachineLinkPayload("{broken"), /JSON valide/);
+    assert.throws(() => decodeMachineLinkPayload(JSON.stringify({ protocol: "other", version: 1, type: "request" })), /inconnu/);
+  });
 });

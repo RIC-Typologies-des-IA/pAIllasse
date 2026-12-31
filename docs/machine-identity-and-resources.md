@@ -16,7 +16,7 @@ Toute ressource dépendante d'une machine est qualifiée par l'identifiant de ma
 
 - `ensureMachineIdentity`: création automatique au premier démarrage, conservation locale et idempotence.
 - `renameMachine`: nommage conditionné à un callback d'autorisation d'authentification.
-- `createMachineLinkRequest` / `approveMachineLinkRequest` / `acceptMachineLinkCertificate`: protocole de rattachement à une identité existante, adapté à un aller-retour QR.
+- `createMachineLinkRequest` / `approveMachineLinkRequest` / `acceptMachineLinkCertificate`: protocole de rattachement à une identité existante, adapté à un aller-retour QR. `encodeMachineLinkPayload` et `decodeMachineLinkPayload` fournissent le format JSON canonique à afficher ou scanner.
 - `createMachineIdentityProof` / `verifyMachineIdentityProof`: preuve signée par la clé de la machine et chaînée au certificat de l'identité participante.
 - `machineResourceId` / `inferenceEngineId`: identifiants déterministes et uniques dans l'espace global des machines.
 
@@ -29,3 +29,7 @@ La clé privée machine est non exportable et reste dans le stockage local. Le c
 Dans cette implémentation web, une « machine » désigne une installation pAIllasse sur une origine et un profil de stockage navigateur donnés. Le navigateur ne fournit pas d'identifiant matériel stable et l'application n'essaie pas de fingerprint le matériel. Deux profils de navigateur sur le même ordinateur peuvent donc avoir deux identités de machine distinctes, puis être rattachés à la même identité participante par le protocole de certificat.
 
 Les noms d'identité participante et de machine sont des métadonnées lisibles, jamais des identifiants. Le callback `authorize` des opérations de renommage doit être fourni par le futur adaptateur d'authentification ; cette tranche ne prétend pas implémenter un fournisseur de login.
+
+## Invariant formelle
+
+Le modèle `spec/InferenceBroker.tla` relie désormais chaque moteur abstrait à une machine et à un identifiant moteur global. `EngineIdentityIsMachineScoped` interdit qu'un même identifiant moteur global désigne deux machines distinctes ; les traces de runs et de branches conservent les deux identifiants. Le modèle est fini et sert à vérifier l'invariant de liaison, pas à prouver la sécurité cryptographique du protocole.
