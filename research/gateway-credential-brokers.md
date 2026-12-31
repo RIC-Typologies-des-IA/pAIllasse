@@ -214,3 +214,19 @@ Le modèle est volontairement fini et ne prouve pas l'implémentation cryptograp
 5. Intégration du client PWA et des traces de provenance.
 6. Mode LAN HTTPS et tests de compatibilité navigateur/LNA.
 7. Étude de stockage OS (Keychain macOS, Credential Manager Windows, Secret Service Linux) et intégration native.
+
+
+## 8. Traduction en code dans pAIllasse
+
+La branche de travail ajoute maintenant un premier paquet gateway indépendant du navigateur :
+
+- gateway/src/secret-vault.mjs : coffre chiffré AES-256-GCM, clé dérivée scrypt, permissions restrictives, écritures atomiques, verrouillage manuel/automatique.
+- gateway/src/local-server.mjs : serveur loopback par défaut, contrôle Host/Origin, CORS strict, appairage à usage unique, sessions éphémères limitées par capacité, révocation de session ; bind LAN refusé sans TLS.
+- gateway/src/provider-adapter.mjs : alias de modèles vers endpoint amont fixe et credentialRef interne, injection du secret serveur, rejet des champs d'authentification/destination fournis par le client, refus des redirections.
+- gateway/src/runtime.mjs : composition avec le gestionnaire de requêtes générique pAIllasse, le registre de sessions et les adaptateurs de fournisseurs.
+- browser/src/gateways/local-pairing.js : appairage de la PWA et session conservée uniquement en mémoire.
+- spec/GatewayCredentialVault.tla / .cfg : modèle de coffre, de sessions, de révocation et de conservation des traces.
+
+Les tests ciblent le coffre, les limites Origin/Host, le jumelage à usage unique, les scopes, la révocation, l'injection des secrets côté serveur et un flux d'inférence complet via la gateway personnelle.
+
+Les limites restent explicites : le signataire de preuve machine doit être raccordé à la clé non exportable pAIllasse ; il n'y a pas encore de CLI, d'installateur, d'interface d'administration, ni d'intégration native au trousseau du système. La gateway LAN TLS et les permissions Local Network Access doivent être validées sur de vrais navigateurs avant déploiement.
