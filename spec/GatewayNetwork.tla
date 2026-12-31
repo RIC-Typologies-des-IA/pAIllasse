@@ -202,12 +202,12 @@ OutOfBandPeerKnowledge ==
   outOfBandPeers \subseteq knownPeers
 
 PeerKnowledgeIsMonotonic ==
-  /\ knownPeers \subseteq knownPeers'
-  /\ discoverySources \subseteq discoverySources'
-  /\ outOfBandPeers \subseteq outOfBandPeers'
+  [] (/\ knownPeers \subseteq knownPeers'
+     /\ discoverySources \subseteq discoverySources'
+     /\ outOfBandPeers \subseteq outOfBandPeers')
 
 DirectLinksAreMonotonic ==
-  directLinks \subseteq directLinks'
+  [] (directLinks \subseteq directLinks')
 
 GatewayRolesAreIndependent ==
   \A r \in relayAllocations :
