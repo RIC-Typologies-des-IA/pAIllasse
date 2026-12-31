@@ -28,12 +28,21 @@ export function createNetworkCapabilityHandlers({
   issueTurnCredentials,
   now = Date.now
 } = {}) {
-  const getRelays = requireProvider(getPeerDiscoveryRelays, "getPeerDiscoveryRelays");
-  const issueCredentials = requireProvider(issueTurnCredentials, "issueTurnCredentials");
   if (typeof now !== "function") throw new TypeError("now doit être une fonction.");
+  if (getPeerDiscoveryRelays !== undefined && typeof getPeerDiscoveryRelays !== "function") {
+    throw new TypeError("getPeerDiscoveryRelays doit être une fonction.");
+  }
+  if (issueTurnCredentials !== undefined && typeof issueTurnCredentials !== "function") {
+    throw new TypeError("issueTurnCredentials doit être une fonction.");
+  }
+  if (typeof getPeerDiscoveryRelays !== "function" && typeof issueTurnCredentials !== "function") {
+    throw new TypeError("Au moins une capacité réseau doit être configurée.");
+  }
 
-  return Object.freeze({
-    "peer-discovery": Object.freeze({
+  const handlers = Object.create(null);
+  if (typeof getPeerDiscoveryRelays === "function") {
+    const getRelays = requireProvider(getPeerDiscoveryRelays, "getPeerDiscoveryRelays");
+    handlers["peer-discovery"] = Object.freeze({
       async invoke({ operation, input, principal, signal } = {}) {
         if (operation !== "get-relays") throw new Error("Opération peer-discovery inconnue.");
         requireEmptyInput(input);
@@ -42,8 +51,11 @@ export function createNetworkCapabilityHandlers({
         const result = await getRelays({ principal, signal });
         return normalizePeerDiscoveryConfiguration(result, { now: now() });
       }
-    }),
-    "turn-relay": Object.freeze({
+    });
+  }
+  if (typeof issueTurnCredentials === "function") {
+    const issueCredentials = requireProvider(issueTurnCredentials, "issueTurnCredentials");
+    handlers["turn-relay"] = Object.freeze({
       async invoke({ operation, input, principal, signal } = {}) {
         if (operation !== "get-ice-servers") throw new Error("Opération turn-relay inconnue.");
         requireEmptyInput(input);
@@ -52,6 +64,7 @@ export function createNetworkCapabilityHandlers({
         const result = await issueCredentials({ principal, signal });
         return normalizeTurnRelayConfiguration(result, { now: now() });
       }
-    })
-  });
+    });
+  }
+  return Object.freeze(handlers);
 }
