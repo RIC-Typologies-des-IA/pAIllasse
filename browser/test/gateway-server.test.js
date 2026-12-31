@@ -97,3 +97,30 @@ test("supports a gateway hosted below an origin base path", async () => {
   }));
   assert.equal(proof.status, 200);
 });
+
+test("scopes idempotency keys to the authenticated participant", async () => {
+  let calls = 0;
+  const { handler } = server({
+    authenticateRequest: async request => ({
+      authenticated: true,
+      identityId: request.headers.get("x-actor"),
+      grants: [{ capabilityId: "llm-inference", grantId: "grant-" + request.headers.get("x-actor") }]
+    }),
+    capabilityHandlers: {
+      "llm-inference": { invoke: async ({ principal }) => ({ actor: principal.identityId, call: ++calls }) }
+    }
+  });
+  const forActor = actor => new Request("https://gateway.example.test/v1/capabilities/llm-inference/invoke", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json", "Idempotency-Key": body.requestId,
+      "x-actor": actor
+    },
+    body: JSON.stringify(body)
+  });
+  const first = await (await handler(forActor("participant:a"))).json();
+  const second = await (await handler(forActor("participant:b"))).json();
+  assert.equal(first.result.actor, "participant:a");
+  assert.equal(second.result.actor, "participant:b");
+  assert.equal(calls, 2);
+});
