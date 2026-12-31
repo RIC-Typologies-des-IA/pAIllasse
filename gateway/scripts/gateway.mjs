@@ -7,7 +7,8 @@ import {
   acceptGatewayMachineLinkCertificate,
   createGatewayMachineIdentitySigner
 } from "../src/machine-identity.mjs";
-import { createPersonalGateway } from "../src/runtime.mjs";\nimport { createCoturnRestCredentialIssuer } from "../src/coturn-rest-credentials.mjs";
+import { createPersonalGateway } from "../src/runtime.mjs";
+import { createCoturnRestCredentialIssuer } from "../src/coturn-rest-credentials.mjs";
 
 function usage() {
   process.stderr.write(
