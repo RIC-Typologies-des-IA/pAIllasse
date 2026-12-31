@@ -153,4 +153,4 @@ Les secrets fournisseurs sont référencés par un credentialRef interne. Les mo
 
 Le modèle spec/GatewayCredentialVault.tla couvre démarrage, déverrouillage/verrouillage, loopback/LAN, appairage, expiration et révocation des sessions/origines, provisionnement/rotation/révocation/réapprovisionnement des credentials, invocation et conservation des traces. Il vérifie notamment que les références de secrets ne passent jamais dans l'état navigateur, que les appels exigent une gateway déverrouillée et une session appairée, que le LAN exige TLS, et que les historiques d'audit sont monotones.
 
-Le détail du protocole et de ses limites est dans docs/personal-gateway.md. Cette première implémentation est un socle testable : elle n'inclut pas encore de CLI d'installation, de signature machine intégrée au runtime, ni de trousseau natif du système.
+Le détail du protocole et de ses limites est dans docs/personal-gateway.md. Une CLI terminale permet désormais de provisionner le coffre ; il reste à livrer la CLI de démarrage du service, la signature machine intégrée au runtime et le trousseau natif du système.
