@@ -32,7 +32,7 @@ const textarea = (placeholder, label) => {
   return node;
 };
 
-export async function renderProjectsWorkspace({ root, product, storageState, onBack }) {
+export async function renderProjectsWorkspace({ root, product, storageState, gatewayRouter = null, onBack }) {
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
@@ -73,6 +73,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   const projectTitle = input("Nom du projet", "Nom du projet");
   const projectDescription = textarea("Description facultative", "Description du projet");
   const relays = input("wss://relay.example,wss://relay-two.example", "Relais Nostr sécurisés");
+  const discoverViaGateway = el("input");
+  discoverViaGateway.type = "checkbox";
+  discoverViaGateway.disabled = !gatewayRouter;
+  const discoveryLabel = el("label", "project-inline-option", "Découvrir les relais via une gateway");
+  discoveryLabel.prepend(discoverViaGateway);
+  const useTurnRelay = el("input");
+  useTurnRelay.type = "checkbox";
+  useTurnRelay.disabled = !gatewayRouter;
+  const turnLabel = el("label", "project-inline-option", "Utiliser le relais TURN d'une gateway pour cette salle");
+  turnLabel.prepend(useTurnRelay);
   const createButton = button("Créer le projet", "button button-primary", async () => {
     try {
       const relayList = relays.value.split(",").map(value => value.trim()).filter(Boolean);
@@ -89,7 +99,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       status.textContent = error?.message || "Création du projet impossible.";
     }
   });
-  createPanel.append(projectTitle, projectDescription, relays, createButton);
+  createPanel.append(projectTitle, projectDescription, relays, discoveryLabel, turnLabel, createButton);
 
   const joinPanel = el("section", "project-panel");
   joinPanel.append(el("h2", "", "Rejoindre un projet"));
@@ -242,6 +252,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     detail.replaceChildren(connecting);
     room = await openLocalProjectRoom(database, productId, project.id, {
       invitation: invite,
+      gatewayRouter,
+      useTurnRelay: useTurnRelay.checked,
       onPeerState: state => {
         if (room && activeProject?.id === project.id) renderRoomStatus(state);
       },
