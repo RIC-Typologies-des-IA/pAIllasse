@@ -37,7 +37,8 @@ export async function discoverGatewayEndpoint(db, productId, endpoint, {
   const baseUrl = normalizeEndpoint(endpoint);
   if (typeof fetchImpl !== "function") throw new TypeError("fetch est indisponible.");
   const origin = new URL(baseUrl).origin;
-  const suppliedPath = new URL(baseUrl).pathname.replace(/\\/$/, "");
+  const suppliedPathValue = new URL(baseUrl).pathname;
+  const suppliedPath = suppliedPathValue.endsWith("/") ? suppliedPathValue.slice(0, -1) : suppliedPathValue;
   const metadata = await readJson(await fetchImpl(origin + "/.well-known/paillasse-gateway", {
     method: "GET", headers: { Accept: "application/json" },
     credentials: "omit", cache: "no-store", redirect: "error"
@@ -49,7 +50,8 @@ export async function discoverGatewayEndpoint(db, productId, endpoint, {
   }
   const gatewayId = machineResourceId(metadata.machineId, "gateway", metadata.localId);
   if (metadata.gatewayId !== gatewayId) throw new Error("gatewayId n'est pas lié au machineId annoncé.");
-  const metadataBasePath = typeof metadata.basePath === "string" ? metadata.basePath.replace(/\\/$/, "") : "";
+  const metadataBasePathValue = typeof metadata.basePath === "string" ? metadata.basePath : "";
+  const metadataBasePath = metadataBasePathValue.endsWith("/") ? metadataBasePathValue.slice(0, -1) : metadataBasePathValue;
   if (metadataBasePath && (!metadataBasePath.startsWith("/") || metadataBasePath.includes("..") ||
       metadataBasePath.includes("?") || metadataBasePath.includes("#"))) {
     throw new Error("basePath publié par la gateway invalide.");
