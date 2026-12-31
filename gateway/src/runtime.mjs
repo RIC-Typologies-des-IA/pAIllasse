@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { createEncryptedSecretVault } from "./secret-vault.mjs";
 import { createLocalSessionAuthority, createLocalGatewayServer } from "./local-server.mjs";
 import { createProviderCapabilityHandlers } from "./provider-adapter.mjs";
@@ -11,15 +12,30 @@ function buildManifest(providerModels, additionalCapabilities = []) {
     current.push({ id: model.id, label: model.label || model.id });
     grouped.set(model.capabilityId, current);
   }
+  const privateConfiguration = [
+    ...providerModels.map(model => [
+      model.id, model.capabilityId, model.endpoint, model.upstreamModel,
+      model.credentialRef, model.authHeader || "authorization",
+      model.authScheme || "Bearer", model.operation || null
+    ]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+    ...additionalCapabilities.map(capability => [
+      capability.id, capability.contractVersion || "1.0.0",
+      [...(capability.operations || [])].sort(),
+      [...(capability.models || [])].map(model => model.id).sort()
+    ]).sort((a, b) => String(a[0]).localeCompare(String(b[0])))
+  ];
+  const manifestRevision = createHash("sha256")
+    .update(JSON.stringify(privateConfiguration))
+    .digest("hex").slice(0, 32);
   const descriptors = [...grouped.entries()].map(([id, models]) => ({
     id,
     contractVersion: "1.0.0",
     operations: id === "llm-inference" ? ["chat-completions"] : ["score"],
     models,
-    manifestRevision: "1"
+    manifestRevision
   }));
   return normalizeGatewayManifest({
-    manifestRevision: "1",
+    manifestRevision,
     capabilities: [...descriptors, ...additionalCapabilities]
   });
 }
