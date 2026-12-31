@@ -45,7 +45,7 @@ test("refuses to store a provider key in the browser without explicit acknowledg
       id: "unacknowledged", task: "llm", provider: "openai-compatible",
       baseUrl: "https://api.provider.example/v1", model: "model-a", credentialRef: null
     }, { secret: "provider-secret" }), /confirmation explicite/);
-    assert.deepEqual(await getSetting(db, productId, INFERENCE_PROFILES_KEY), undefined);
+    assert.equal(await getSetting(db, productId, INFERENCE_PROFILES_KEY), null);
   });
 });
 
