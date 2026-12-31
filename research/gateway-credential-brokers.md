@@ -11,13 +11,13 @@ Le besoin correspond à une combinaison de trois motifs industriels :
 
 La gateway personnelle pAIllasse est donc un **agent local de capacités et courtier de secrets**. Elle ne doit pas devenir un simple proxy HTTP ouvert, ni un serveur qui renvoie les clés au navigateur.
 
-## 1. Ce qui existe dans Assistant-ICARE
+## 1. Précédent dans un prototype d'assistant web
 
-Le dépôt Assistant-ICARE contient déjà :
+Un prototype d'assistant web de l'écosystème contient déjà :
 - \`browser/credentials.js\` : coffre navigateur chiffré AES-GCM, avec CryptoKey non exportable dans IndexedDB. Le code reconnaît lui-même que cette protection au repos ne protège pas contre une XSS ou du code de même origine compromis.
 - \`browser/gateway-config.js\` : routage distinct LLM, audio et scoring, direct ou par gateway.
 - \`enterprise-gateway/server.mjs\` et ses tests : serveur distant, destinations amont administrées, alias de modèles, secrets injectés côté serveur, authentification via reverse proxy de confiance, CORS par origine exacte, quotas et tailles bornés.
-- \`browser/security/ICARE_ENTERPRISE_GATEWAY.tla\` : premier modèle qui vérifie que les secrets fournisseurs ne sont pas dans l'ensemble connu du navigateur et que les appels sont liés à une identité et à des modèles autorisés.
+- un modèle formel de gateway d'entreprise : il vérifie que les secrets fournisseurs ne sont pas dans l'ensemble connu du navigateur et que les appels sont liés à une identité et à des modèles autorisés.
 - ADR 0001 : rejette explicitement une gateway locale obligatoire pour préserver l'expérience « ouvrir simplement l'URL ».
 
 Le modèle pAIllasse généralise cette base : une gateway peut être personnelle, d'organisation ou hébergée ; locale ou distante ; et exposer N capacités indépendantes. Le mode gateway personnelle doit être facultatif : le mode PWA autonome continue à fonctionner sans installation.
