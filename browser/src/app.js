@@ -4,6 +4,7 @@ import { renderChatWorkspace } from "./ui/chat-workspace.js";
 import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
 import { renderProjectsWorkspace } from "./ui/projects-workspace.js";
 import { createPresentationWorkspaceControls } from "./collaboration/presentation-workspace.js";
+import { createCapabilityRouter } from "./gateways/router.js";
 
 const root = document.querySelector("#app");
 
@@ -33,6 +34,20 @@ async function start() {
       product,
       productExtension: globalThis.PAILLASSE_PRODUCT_EXTENSION || null
     });
+    const gatewayContext = {
+      sessions: new Map(),
+      connections: new Map(),
+      router: null
+    };
+    gatewayContext.router = createCapabilityRouter({
+      db: storageState.db,
+      productId: product.id,
+      getSessionToken: gatewayId => {
+        const session = gatewayContext.sessions.get(gatewayId);
+        if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways.");
+        return session.getSessionToken();
+      }
+    });
     let currentWorkspace = null;
     let currentRoute = "/chat";
     const views = new Map();
@@ -58,6 +73,7 @@ async function start() {
           onOpenDocuments: () => navigateTo("/documents"),
           onOpenProjects: () => navigateTo("/projects"),
           presentationControls: presentationControls.element,
+          gatewayContext,
           initialDocumentContext: documentContext
         });
         views.set("/chat", [...root.childNodes]);
@@ -71,6 +87,7 @@ async function start() {
       try {
         currentWorkspace = await renderProjectsWorkspace({
           root, product, storageState,
+          gatewayRouter: gatewayContext.router,
           onBack: () => navigateTo("/chat")
         });
         handles.set("/projects", currentWorkspace);
