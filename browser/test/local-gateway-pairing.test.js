@@ -100,5 +100,5 @@ test("revokes the server session and clears the local token", async () => {
   assert.equal(await session.revoke(), true);
   assert.equal(calls[1].url, "http://127.0.0.1:43821/v1/local/revoke-session");
   assert.equal(calls[1].options.headers.authorization, "Bearer " + token);
-  assert.throws(() => session.getSessionToken(), /expiré/);
+  await assert.rejects(session.getSessionToken(), /expiré/);
 });
