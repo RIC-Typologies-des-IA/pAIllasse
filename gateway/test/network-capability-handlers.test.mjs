@@ -91,3 +91,28 @@ test("network handlers reject aborted requests before issuing credentials", asyn
   }), /Requête annulée/);
   assert.equal(calls, 0);
 });
+
+test("discovery-only and TURN-only gateways expose independent capabilities", async () => {
+  const discoveryOnly = createNetworkCapabilityHandlers({
+    getPeerDiscoveryRelays: async () => ({
+      relays: ["wss://relay.example"], expiresAt: 20_000
+    }),
+    now: () => 10_000
+  });
+  assert.deepEqual(Object.keys(discoveryOnly), ["peer-discovery"]);
+  assert.deepEqual((await discoveryOnly["peer-discovery"].invoke({
+    operation: "get-relays", input: {}, principal
+  })).relays, ["wss://relay.example"]);
+
+  const turnOnly = createNetworkCapabilityHandlers({
+    issueTurnCredentials: async () => ({
+      iceServers: [{ urls: "turns:turn.example", username: "u", credential: "p" }],
+      expiresAt: 20_000
+    }),
+    now: () => 10_000
+  });
+  assert.deepEqual(Object.keys(turnOnly), ["turn-relay"]);
+  assert.equal((await turnOnly["turn-relay"].invoke({
+    operation: "get-ice-servers", input: {}, principal
+  })).iceServers[0].credential, "p");
+});
