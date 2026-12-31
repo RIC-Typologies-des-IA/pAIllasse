@@ -351,7 +351,7 @@ PublishVersion(v) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestStatus,
-                 requestCapability, requestGateway, acquiredVersions, trace>>
+                 requestCapability, requestGateway, acquiredVersions, historicalReads, trace>>
 
 AcquireVersion(v) ==
   /\ v \in publishedVersions
@@ -361,7 +361,7 @@ AcquireVersion(v) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestStatus,
-                 requestCapability, requestGateway, publishedVersions, trace>>
+                 requestCapability, requestGateway, publishedVersions, historicalReads, trace>>
 
 ReadHistoricalVersion(v) ==
   /\ v \in acquiredVersions
@@ -369,7 +369,7 @@ ReadHistoricalVersion(v) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 Next ==
   \/ \E g \in Gateways : RegisterGateway(g)
