@@ -46,8 +46,9 @@ RouteReady(c) ==
   THEN c \in directConfigured
   ELSE CanUseGateway(routes[c], c)
 
-TraceEvent(kind, c, g) ==
-  [kind |-> kind, capability |-> c, gateway |-> g]
+TraceEvent(kind, c, g, authorizedAtStart) ==
+  [kind |-> kind, capability |-> c, gateway |-> g,
+   authorizedAtStart |-> authorizedAtStart]
 
 Init ==
   /\ registered = Gateways
@@ -220,7 +221,7 @@ StartRequest(c) ==
   /\ requestCapability' = c
   /\ requestGateway' = IF routes[c] = Direct THEN NoGateway ELSE routes[c]
   /\ trace' = Append(trace, TraceEvent("started", c,
-                         IF routes[c] = Direct THEN NoGateway ELSE routes[c]))
+                         IF routes[c] = Direct THEN NoGateway ELSE routes[c], TRUE))
   /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
                  advertised, grants, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, publishedVersions,
@@ -229,7 +230,7 @@ StartRequest(c) ==
 CompleteRequest ==
   /\ requestStatus = "running"
   /\ requestStatus' = "completed"
-  /\ trace' = Append(trace, TraceEvent("completed", requestCapability, requestGateway))
+  /\ trace' = Append(trace, TraceEvent("completed", requestCapability, requestGateway, TRUE))
   /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
                  advertised, grants, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestCapability,
@@ -238,7 +239,7 @@ CompleteRequest ==
 FailRequest ==
   /\ requestStatus = "running"
   /\ requestStatus' = "failed"
-  /\ trace' = Append(trace, TraceEvent("failed", requestCapability, requestGateway))
+  /\ trace' = Append(trace, TraceEvent("failed", requestCapability, requestGateway, TRUE))
   /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
                  advertised, grants, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestCapability,
@@ -360,6 +361,7 @@ THEOREM Spec => []NoUseThroughUntrustedGateway
 THEOREM Spec => []RunningRequestHasPinnedRoute
 THEOREM Spec => []RevocationBlocksNewGatewayUse
 THEOREM Spec => []HistoricalAcquisitionsSurviveRevocation
+THEOREM Spec => []AcquisitionsAreMonotonic
 THEOREM Spec => []GatewayCapabilityIsolation
 THEOREM Spec => []MultiGatewayIndependentRoutes
 THEOREM Spec => []TracePinsActualGateway
