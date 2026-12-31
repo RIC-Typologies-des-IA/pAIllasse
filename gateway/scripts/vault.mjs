@@ -70,7 +70,7 @@ async function main() {
       const second = await readHidden("Confirmer la phrase secrète : ");
       if (first !== second) throw new Error("Les phrases secrètes ne correspondent pas.");
       await vault.initialize(first);
-      process.stdout.write("Coffre initialisé et déverrouillé.\n");
+      process.stdout.write("Coffre initialisé ; le processus va le reverrouiller.\n");
       return;
     }
 
