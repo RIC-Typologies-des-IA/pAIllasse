@@ -637,6 +637,11 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
 
     discover.addEventListener("click", async () => {
       const preset = getProviderPreset(presetSelect.value);
+      if (!preset) return;
+      if (preset.requiresApiKey && !exposureConsent.checked) {
+        feedback.textContent = "Confirmez explicitement l’exposition de la clé au navigateur, ou utilisez une gateway personnelle.";
+        return;
+      }
       const providerId = providerIdForPreset(preset);
       const profile = { id: "discovery", task: "llm", provider: providerId, baseUrl: baseUrl.value, model: model.value };
       try {
@@ -677,6 +682,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     form.addEventListener("submit", async event => {
       event.preventDefault();
       const preset = getProviderPreset(presetSelect.value);
+      if (!preset) return;
       const providerId = providerIdForPreset(preset);
       if (preset.requiresApiKey && !secret.value) {
         feedback.textContent = "Une clé API est requise pour ce fournisseur.";
