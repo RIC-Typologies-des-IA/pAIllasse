@@ -180,7 +180,10 @@ export async function publishGatewayManifest(db, productId, gatewayId, input, { 
     if (await verifyManifest({ gatewayId, machineId: gateway.machineId, manifest }) !== true) {
       throw new Error("Le manifeste de capacités n'a pas été authentifié.");
     }
-    return { ...gateway, manifest, manifestObservedAt: Date.now() };
+    const compatibleCapabilityIds = new Set(manifest.capabilities.map(item => item.id + ":" + item.contractVersion));
+    const grants = gateway.grants.filter(grant =>
+      compatibleCapabilityIds.has(grant.capabilityId + ":" + grant.contractVersion));
+    return { ...gateway, manifest, grants, manifestObservedAt: Date.now() };
   });
 }
 
@@ -189,7 +192,12 @@ export async function grantGatewayCapability(db, productId, gatewayId, capabilit
     if (gateway.trustStatus !== "trusted" || !gateway.manifest?.capabilities.some(item => item.id === capabilityId)) {
       throw new Error("Impossible d'autoriser une capacité non annoncée par une gateway de confiance.");
     }
-    const grant = { capabilityId, grantId: requireText(grantId, "grantId"), scope: requireText(scope, "scope", 120), grantedAt: Date.now() };
+    const descriptor = gateway.manifest.capabilities.find(item => item.id === capabilityId);
+    const grant = {
+      capabilityId, contractVersion: descriptor.contractVersion,
+      grantId: requireText(grantId, "grantId"),
+      scope: requireText(scope, "scope", 120), grantedAt: Date.now()
+    };
     return { ...gateway, grants: [...gateway.grants.filter(item => item.capabilityId !== capabilityId), grant] };
   });
 }
@@ -245,7 +253,9 @@ export async function resolveGatewayRoute(db, productId, capabilityId, { now = D
   const manifestFresh = Number.isSafeInteger(gateway.manifestObservedAt) &&
     manifestAge >= -30_000 && manifestAge <= maxManifestAgeMs;
   const ready = gateway.trustStatus === "trusted" &&
-    gateway.connectionStatus === "authenticated" && Boolean(capability && grant && manifestFresh);
+    gateway.connectionStatus === "authenticated" && Boolean(
+      capability && grant && grant.contractVersion === capability.contractVersion && manifestFresh
+    );
   if (!ready) throw new Error("La route gateway n'est pas utilisable : confiance, connexion, catalogue ou autorisation manquante.");
   return Object.freeze({
     mode: "gateway", capabilityId, gatewayId: gateway.gatewayId, machineId: gateway.machineId,
