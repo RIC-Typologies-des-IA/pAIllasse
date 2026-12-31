@@ -445,6 +445,22 @@ SessionScopesAreCapabilities ==
 NoUseAfterRevocation ==
   requestStatus = "running" => secretState[requestProvider] = "active"
 
+VaultReferencesMatchSecretState ==
+  /\ \A p \in Providers :
+       (secretState[p] = "active" =>
+          <<p, secretVersion[p]>> \in vaultSecretRefs)
+       /\ (secretState[p] = "revoked" =>
+          ~\E r \in vaultSecretRefs : r[1] = p)
+       /\ (secretState[p] = "absent" =>
+          secretVersion[p] = 0 /\ ~\E r \in vaultSecretRefs : r[1] = p)
+
+LockedGatewayHasNoSession ==
+  gatewayState # "unlocked" => sessionActive = FALSE
+
+AuditTraceMonotonic ==
+  [] (Len(auditTrace') >= Len(auditTrace) /\
+      SubSeq(auditTrace', 1, Len(auditTrace)) = auditTrace)
+
 HistoricalTraceIsAppendOnly ==
   Len(auditTrace) <= 4
 
@@ -459,6 +475,8 @@ THEOREM Spec => []LANBindingRequiresTLS
 THEOREM Spec => []SessionRequiresPairedOrigin
 THEOREM Spec => []SessionScopesAreCapabilities
 THEOREM Spec => []NoUseAfterRevocation
+THEOREM Spec => []VaultReferencesMatchSecretState
+THEOREM Spec => []LockedGatewayHasNoSession
 THEOREM Spec => []HistoricalTraceIsAppendOnly
 
 =============================================================================
