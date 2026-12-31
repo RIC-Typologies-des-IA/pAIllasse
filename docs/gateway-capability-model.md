@@ -132,7 +132,7 @@ Le droit d'écrire ou de synchroniser de nouvelles versions via une capacité `d
 
 ## Découverte de pairs et relais TURN
 
-Les capacités peer-discovery et turn-relay sont indépendantes et peuvent être fournies par des gateways distinctes. La découverte ajoute une connaissance de pair avec une provenance ; elle ne crée pas une dépendance permanente au serveur qui l'a annoncée. Une fois les informations de pair obtenues, une liaison directe P2P peut être établie et doit survivre à la déconnexion ou à la révocation de la gateway de découverte.
+Les capacités peer-discovery et turn-relay sont indépendantes et peuvent être fournies par des gateways distinctes. La découverte ajoute une connaissance de pair avec une provenance ; elle ne crée pas une dépendance permanente au serveur qui l'a annoncée. Le modèle autorise également l'acceptation d'une invitation de pair hors bande (par exemple QR code ou échange direct), sans aucune gateway : le fonctionnement P2P ne dépend donc pas d'un service de découverte centralisé. Une fois les informations de pair obtenues, une liaison directe P2P peut être établie et doit survivre à la déconnexion ou à la révocation de la gateway de découverte.
 
 Le relais TURN est différent : une allocation active dépend du service TURN qui la porte. La déconnexion de cette gateway ou la révocation de sa capacité turn-relay ferme les allocations qu'elle héberge. Elle n'efface ni les identités de pairs déjà découvertes, ni les liaisons directes qui peuvent continuer sans relais. Une autre gateway disposant de turn-relay peut fournir de nouvelles allocations, à condition d'être indépendamment authentifiée et autorisée.
 
