@@ -279,16 +279,14 @@ export async function resolveGatewayRoute(db, productId, capabilityId, { now = D
   const manifestFresh = Number.isSafeInteger(gateway.manifestObservedAt) &&
     manifestAge >= -30_000 && manifestAge <= maxManifestAgeMs;
   const selectedModelId = route.selectedModelId || null;
-  const selectedModelAvailable = !selectedModelId ||
-    capability?.models.some(model => model.id === selectedModelId) === true;
-  if (!selectedModelAvailable) {
-    throw new Error("Le modèle sélectionné n'appartient plus au catalogue courant de la gateway.");
-  }
   const ready = gateway.trustStatus === "trusted" &&
     gateway.connectionStatus === "authenticated" && Boolean(
       capability && grant && grant.contractVersion === capability.contractVersion && manifestFresh
     );
   if (!ready) throw new Error("La route gateway n'est pas utilisable : confiance, connexion, catalogue ou autorisation manquante.");
+  if (selectedModelId && !capability.models.some(model => model.id === selectedModelId)) {
+    throw new Error("Le modèle sélectionné n'appartient plus au catalogue courant de la gateway.");
+  }
   return Object.freeze({
     mode: "gateway", capabilityId, gatewayId: gateway.gatewayId, machineId: gateway.machineId,
     ownerIdentityId: gateway.ownerIdentityId,
