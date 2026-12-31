@@ -110,7 +110,7 @@ test("PWA discovers, verifies, pairs, grants and invokes a personal gateway with
     assert.equal(connection.manifest.capabilities[0].id, "llm-inference");
     assert.equal(JSON.stringify(connection.manifest).includes("provider-secret-never-in-browser"), false);
 
-    const grant = await connection.authorizeCapability("llm-inference");
+    const grant = await connection.authorizeCapability("llm-inference", { selectedModelId: "llm:default" });
     assert.equal(grant.capabilityId, "llm-inference");
 
     const router = createCapabilityRouter({
