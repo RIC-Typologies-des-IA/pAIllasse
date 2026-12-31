@@ -248,3 +248,17 @@ test("allows a transport disconnect to cancel a pending gateway connection", asy
     await assert.rejects(markGatewayConnected(db, productId, gateway.gatewayId), /Transition vers connected interdite/);
   });
 });
+
+test("preserves concurrent independent capability route updates", async () => {
+  await withDatabase(async (db, productId) => {
+    await Promise.all([
+      setGatewayRoute(db, productId, "llm-inference", { mode: "direct", providerId: "provider-a" }),
+      setGatewayRoute(db, productId, "scoring", { mode: "direct", providerId: "provider-b" }),
+      setGatewayRoute(db, productId, "turn-relay", { mode: "direct", providerId: "provider-c" })
+    ]);
+    const routes = await getSetting(db, productId, GATEWAY_ROUTES_KEY);
+    assert.equal(routes["llm-inference"].providerId, "provider-a");
+    assert.equal(routes.scoring.providerId, "provider-b");
+    assert.equal(routes["turn-relay"].providerId, "provider-c");
+  });
+});
