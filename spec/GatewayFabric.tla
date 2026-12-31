@@ -360,6 +360,7 @@ TypeOK ==
   /\ advertised \subseteq GatewayCapabilityPairs
   /\ grants \subseteq advertised
   /\ catalogFresh \subseteq advertised
+  /\ catalogFresh \subseteq {p \in advertised : p[1] \in authenticated}
   /\ catalogModels \subseteq Gateways \X Capabilities \X Models
   /\ directConfigured \subseteq Capabilities
   /\ routes \in [Capabilities -> RouteTargets]
@@ -378,6 +379,9 @@ TypeOK ==
 GatewayIdentityIsMachineScoped ==
   /\ \A g1 \in Gateways, g2 \in Gateways :
        GatewayIdOf(g1) = GatewayIdOf(g2) => MachineOf(g1) = MachineOf(g2)
+
+GatewayCatalogFreshOnlyWhenAuthenticated ==
+  catalogFresh \subseteq {p \in advertised : p[1] \in authenticated}
 
 TrustedGatewayHasVerifiedIdentity ==
   trusted \subseteq identityVerified
