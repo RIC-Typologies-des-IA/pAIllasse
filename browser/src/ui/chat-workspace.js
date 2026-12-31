@@ -327,15 +327,32 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         documentContext.blockId + ") :\n" + documentContext.quote
       : text;
     let profile = effectiveProfile();
-    if (!profile || !profile.model) {
-      setStatus("Choisissez un modèle dans la configuration du moteur.", "warning");
+    let gatewayRoute = null;
+    let useGateway = false;
+    try {
+      const selection = await getGatewayRouteSelection(database, productId, "llm-inference");
+      useGateway = selection.mode === "gateway";
+      if (useGateway) {
+        gatewayRoute = await resolveGatewayRoute(database, productId, "llm-inference");
+        if (gatewayRoute.models.length && !gatewayRoute.selectedModelId) {
+          openGatewaySettings();
+          setStatus("Choisissez un modèle exact dans le catalogue de la gateway.", "warning");
+          return;
+        }
+      }
+    } catch (error) {
+      setStatus(error?.message || "La route gateway configurée n'est pas disponible.", "error");
+      return;
+    }
+    if (!useGateway && (!profile || !profile.model)) {
+      setStatus("Choisissez un modèle direct ou raccordez une gateway.", "warning");
       openProviderSettings();
       return;
     }
-    if (profile.credentialRef && profile.browserCredentialExposureAcknowledged !== true) {
+    if (!useGateway && profile.credentialRef && profile.browserCredentialExposureAcknowledged !== true) {
       const accepted = typeof globalThis.confirm === "function" && globalThis.confirm(
-        "Cette configuration directe rend la clé fournisseur accessible au JavaScript de la PWA. " +
-        "Une gateway personnelle permet de garder la clé côté serveur. Confirmez-vous cette exposition ?"
+        "Cette configuration directe rend la clé fournisseur accessible au navigateur. " +
+        "Une gateway personnelle permet de garder cette clé côté serveur. Confirmez-vous cette exposition ?"
       );
       if (!accepted) {
         setStatus("Envoi annulé : la clé reste protégée. Configurez une gateway personnelle ou confirmez explicitement le mode direct.", "warning");
@@ -369,12 +386,12 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       const history = await listConversationMessages(database, productId, activeConversation.id, { actorId });
       const assistant = await appendConversationMessage(database, productId, {
         conversationId: activeConversation.id, role: "assistant", content: "", createdAt: now(),
-        status: "streaming", model: profile.model, route: profile.provider + ":" + profile.id
+        status: "streaming", model: useGateway ? gatewayRoute.selectedModelId : profile.model,\n        route: useGateway ? "gateway:" + gatewayRoute.gatewayId : profile.provider + ":" + profile.id
       }, { actorId });
       messages = history.concat(assistant.message);
       renderMessages();
       await refreshConversations();
-      const credential = await credentialForProfile(database, productId, profile);
+      const credential = useGateway ? "" : await credentialForProfile(database, productId, profile);
       const requestMessages = [];
       const activePrompt = workspaceState.promptLibrary.find(prompt => prompt.id === effectivePromptId() && prompt.task !== "scoring");
       const systemPrompt = activePrompt ? activePrompt.content : product.content?.systemPrompt;
@@ -384,16 +401,37 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
           requestMessages.push({ role: message.role, content: message.content });
         }
       }
-      const response = await registry.execute({
-        providerId: profile.provider, task: "llm", profile,
-        payload: { messages: requestMessages, temperature: 0.4 },
-        credential, signal: controller.signal
-      });
-      await persistAssistantMessage(assistant.message, responseText(response), "complete", {
-        engineId: profile.engineId || inferenceEngineId(machine.machineId, profile.id),
-        machineId: machine.machineId, profileId: profile.id, provider: profile.provider,
-        model: profile.model, task: "llm", executedAt: now()
-      });
+      let response;
+      let provenance;
+      if (useGateway) {
+        const dispatched = await capabilityRouter.invoke("llm-inference", {
+          operation: "chat-completions",
+          input: { messages: requestMessages, temperature: 0.4 },
+          requestId: "chat-" + crypto.randomUUID(),
+          signal: controller.signal
+        });
+        response = dispatched.result;
+        provenance = {
+          gatewayId: gatewayRoute.gatewayId, machineId: gatewayRoute.machineId,
+          ownerIdentityId: gatewayRoute.ownerIdentityId,
+          capabilityId: "llm-inference", grantId: gatewayRoute.grantId,
+          manifestRevision: gatewayRoute.manifestRevision,
+          provider: "personal-gateway", model: gatewayRoute.selectedModelId,
+          task: "llm", executedAt: now()
+        };
+      } else {
+        response = await registry.execute({
+          providerId: profile.provider, task: "llm", profile,
+          payload: { messages: requestMessages, temperature: 0.4 },
+          credential, signal: controller.signal
+        });
+        provenance = {
+          engineId: profile.engineId || inferenceEngineId(machine.machineId, profile.id),
+          machineId: machine.machineId, profileId: profile.id, provider: profile.provider,
+          model: profile.model, task: "llm", executedAt: now()
+        };
+      }
+      await persistAssistantMessage(assistant.message, responseText(response), "complete", provenance);
       setStatus("Réponse terminée.", "success");
     } catch (error) {
       const aborted = error?.name === "AbortError" || controller?.signal.aborted;
