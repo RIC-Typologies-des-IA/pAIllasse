@@ -305,11 +305,31 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         documentContext.documentTitle + " », document " + documentContext.documentId + ", bloc " +
         documentContext.blockId + ") :\n" + documentContext.quote
       : text;
-    const profile = effectiveProfile();
+    let profile = effectiveProfile();
     if (!profile || !profile.model) {
       setStatus("Choisissez un modèle dans la configuration du moteur.", "warning");
       openProviderSettings();
       return;
+    }
+    if (profile.credentialRef && profile.browserCredentialExposureAcknowledged !== true) {
+      const accepted = typeof globalThis.confirm === "function" && globalThis.confirm(
+        "Cette configuration directe rend la clé fournisseur accessible au JavaScript de la PWA. " +
+        "Une gateway personnelle permet de garder la clé côté serveur. Confirmez-vous cette exposition ?"
+      );
+      if (!accepted) {
+        setStatus("Envoi annulé : la clé reste protégée. Configurez une gateway personnelle ou confirmez explicitement le mode direct.", "warning");
+        return;
+      }
+      try {
+        profile = await saveInferenceProfile(database, productId, {
+          ...profile, browserCredentialExposureAcknowledged: true
+        }, { defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
+        profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
+        refreshProfileSelect();
+      } catch (error) {
+        setStatus(error?.message || "Impossible d’enregistrer votre confirmation de sécurité.", "error");
+        return;
+      }
     }
     busy = true;
     controller = new AbortController();
@@ -541,6 +561,10 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     secret.type = "password";
     secret.autocomplete = "new-password";
     secret.placeholder = "Clé API (laissée vide pour conserver la clé existante)";
+    const exposureConsent = element("input");
+    exposureConsent.type = "checkbox";
+    const exposureField = field("J’accepte que la clé fournisseur soit accessible au navigateur. Une gateway personnelle permet de garder cette clé côté serveur.", exposureConsent);
+    exposureField.hidden = true;
     const labelInput = element("input");
     labelInput.type = "text";
     labelInput.placeholder = "Nom de ce profil";
@@ -581,6 +605,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       field("Nom du profil", labelInput),
       field("Adresse de l’API", baseUrl),
       field("Clé API", secret),
+      exposureField,
       field("Modèle", model),
       discover,
       field("Catalogue découvert", catalog),
@@ -598,6 +623,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       if (!preset) return;
       baseUrl.value = preset.baseUrl;
       secret.required = preset.requiresApiKey;
+      exposureField.hidden = !preset.requiresApiKey;
+      exposureConsent.checked = false;
       labelInput.value = preset.name;
       model.value = "";
       catalog.hidden = true;
@@ -655,12 +682,17 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         feedback.textContent = "Une clé API est requise pour ce fournisseur.";
         return;
       }
+      if (preset.requiresApiKey && !exposureConsent.checked) {
+        feedback.textContent = "Confirmez explicitement l’exposition de la clé au navigateur, ou utilisez une gateway personnelle.";
+        return;
+      }
       try {
         const id = preset.id + "-" + crypto.randomUUID().slice(0, 8);
         const saved = await saveInferenceProfile(database, productId, {
           id, label: labelInput.value.trim() || preset.name,
           task: "llm", provider: providerId, presetId: preset.id,
-          baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null
+          baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null,
+          browserCredentialExposureAcknowledged: preset.requiresApiKey ? exposureConsent.checked : false
         }, { secret: secret.value, defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
         profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
         activeProfileId = saved.id;
