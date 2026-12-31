@@ -20,13 +20,11 @@ Aucune de ces étapes ne peut être déduite d'une autre.
 
 Un mécanisme de découverte peut annoncer une URL et une identité candidate. Cette annonce est non fiable jusqu'à vérification cryptographique.
 
-Le document de découverte recommandé est servi à `/.well-known/paillasse-gateway` et contient :
-- `protocol: "paillasse-gateway"`, `protocolVersion: 1` ;
-- `gatewayId`, `machineId`, `localId`, `ownerIdentityId` ;
-- clé publique machine et preuve signée liant l'URL à cette identité ;
-- endpoint de manifeste et version minimale du protocole.
+Le document de découverte est servi à `/.well-known/paillasse-gateway` et contient `protocol`, `protocolVersion`, `gatewayId`, `machineId`, `localId`, `ownerIdentityId` et le nom d'affichage. Le client recalcule `gatewayId = gateway:{machineId}:{localId}` et refuse toute incohérence.
 
-La réponse doit être authentifiée par une preuve vérifiable avec les mécanismes d'identité machine de pAIllasse. La découverte seule n'accorde aucun droit.
+Il génère ensuite un nonce imprévisible et appelle `POST /v1/identity/proof` avec `{ protocolVersion, nonce, endpoint, gatewayId }`. La gateway répond avec une preuve signée au format machine pAIllasse. La preuve doit lier exactement l'identité machine, l'identité propriétaire, l'endpoint, le gatewayId et le nonce, avec une fenêtre de validité courte. Le client vérifie la signature avec `verifyMachineIdentityProof`.
+
+La découverte seule n'accorde aucun droit : l'utilisateur ou la politique doit encore approuver la gateway, puis une session doit être authentifiée.
 
 ## 3. Session et manifeste
 
@@ -105,4 +103,4 @@ La révocation globale interdit toute nouvelle utilisation de la gateway et inva
 
 ## 8. État de réalisation
 
-Le registre navigateur et ses contrats de capacité sont implémentés. Le client de transport générique définit le contrat d'invocation côté navigateur. Le serveur gateway, les adaptateurs de capacités, la preuve de découverte et le protocole de session interopérable restent à implémenter et à tester de bout en bout ; les callbacks de vérification et d'authentification ne sont pas des mécanismes cryptographiques fictifs.
+Le registre navigateur, les contrats de capacité, le client d'invocation et la vérification cryptographique du défi d'identité machine sont implémentés. Les adaptateurs de session et de manifeste restent injectés par le transport tant que le serveur gateway n'est pas livré. Le serveur gateway et les adaptateurs de capacités restent à implémenter et à tester de bout en bout.
