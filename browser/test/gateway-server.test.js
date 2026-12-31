@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGatewayRequestHandler } from "../src/gateways/server.js";
+
+const machineId = "machine:" + "d".repeat(64);
+const identity = {
+  machineId, localId: "edge", gatewayId: "gateway:" + machineId + ":edge",
+  ownerIdentityId: "participant:owner", name: "Edge gateway"
+};
+const manifest = {
+  manifestRevision: "v9",
+  capabilities: [{ id: "llm-inference", contractVersion: "1.0.0",
+    operations: ["generate"], models: [{ id: "model-a" }] }]
+};
+const body = {
+  protocolVersion: 1, requestId: "request-12345678", operation: "generate",
+  contractVersion: "1.0.0", manifestRevision: "v9", modelId: "model-a",
+  input: { prompt: "hello" }
+};
+const request = (payload = body, requestId = body.requestId) => new Request(
+  "https://gateway.example.test/v1/capabilities/llm-inference/invoke", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "Idempotency-Key": requestId },
+    body: JSON.stringify(payload)
+  }
+);
+
+function server(overrides = {}) {
+  const calls = [];
+  const handler = createGatewayRequestHandler({
+    identity, getManifest: async () => manifest,
+    createIdentityProof: async challenge => ({ challenge }),
+    authenticateRequest: async () => ({
+      authenticated: true, identityId: "participant:client",
+      grants: [{ capabilityId: "llm-inference", grantId: "grant-1", active: true }]
+    }),
+    capabilityHandlers: {
+      "llm-inference": { invoke: async args => { calls.push(args); return { text: "ok" }; } }
+    },
+    ...overrides
+  });
+  return { handler, calls };
+}
+
+test("serves machine-bound gateway metadata and a nonce challenge proof", async () => {
+  const { handler } = server();
+  const metadata = await handler(new Request("https://gateway.example.test/.well-known/paillasse-gateway"));
+  assert.equal(metadata.status, 200);
+  assert.equal((await metadata.json()).gatewayId, identity.gatewayId);
+  const proof = await handler(new Request("https://gateway.example.test/v1/identity/proof", {
+    method: "POST", body: JSON.stringify({
+      protocolVersion: 1, nonce: "nonce-123456789012345", endpoint: "https://gateway.example.test",
+      gatewayId: identity.gatewayId
+    })
+  }));
+  assert.equal(proof.status, 200);
+  assert.equal((await proof.json()).proof.challenge.nonce, "nonce-123456789012345");
+});
+
+test("enforces authentication, capability grants, manifest revision and exact model catalog", async () => {
+  const { handler } = server({
+    authenticateRequest: async () => ({ authenticated: true, identityId: "participant:x", grants: [] })
+  });
+  const denied = await handler(request());
+  assert.equal((await denied.json()).error.code, "CAPABILITY_FORBIDDEN");
+  const mismatch = await handler(request({ ...body, manifestRevision: "old" }));
+  assert.equal((await mismatch.json()).error.code, "CONTRACT_MISMATCH");
+  const model = await handler(request({ ...body, modelId: "unknown" }));
+  assert.equal((await model.json()).error.code, "MODEL_NOT_IN_CATALOG");
+});
+
+test("idempotently returns the same result and refuses request-id payload substitution", async () => {
+  const { handler, calls } = server();
+  const first = await handler(request());
+  const second = await handler(request());
+  assert.deepEqual(await first.json(), await second.json());
+  assert.equal(calls.length, 1);
+  const substituted = await handler(request({ ...body, input: { prompt: "different" } }));
+  assert.equal(substituted.status, 409);
+});
+
+test("does not execute an unconfigured capability handler", async () => {
+  const { handler } = server({ capabilityHandlers: {} });
+  const response = await handler(request());
+  assert.equal((await response.json()).error.code, "CAPABILITY_UNAVAILABLE");
+});
