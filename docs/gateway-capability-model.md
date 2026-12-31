@@ -32,7 +32,7 @@ Les capacités de découverte et TURN sont distinctes : le rendez-vous/découver
 Identité de gateway, machine hôte, URL, connexion et capacité sont des objets distincts :
 
 - `gatewayId` est globalement unique et dérivé ou certifié par l'identité de machine.
-- `machineId` identifie l'installation/instance de machine selon le modèle d'identité existant.
+- `machineId` identifie l'installation/instance de machine selon le modèle d'identité existant. Le modèle TLA+ impose que deux références portant le même gatewayId ne puissent pas désigner deux machines distinctes ; les identifiants de gateway et de machine restent des champs séparés.
 - `gatewayEndpointId` identifie un point d'accès, versionné et remplaçable.
 - `capabilityId` + version identifie le contrat de service.
 - `gatewayCapabilityId` identifie l'annonce d'une capacité donnée par une gateway.
