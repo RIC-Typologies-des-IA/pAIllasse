@@ -103,6 +103,9 @@ export function createLocalSessionAuthority({
     const token = randomBytes(32).toString("base64url");
     const sessionId = randomBytes(16).toString("hex");
     const expiresAt = now() + maxSessionTtlMs;
+    for (const [key, existing] of sessions) {
+      if (existing.origin === normalizedOrigin) sessions.delete(key);
+    }
     sessions.set(hashToken(token).toString("hex"), {
       sessionId, origin: normalizedOrigin, scopes: matched.scopes, expiresAt
     });
@@ -117,10 +120,11 @@ export function createLocalSessionAuthority({
     const key = hashToken(match[1]).toString("hex");
     const session = sessions.get(key);
     if (!session) return null;
-    if (session.expiresAt <= now() || session.origin !== origin) {
+    if (session.expiresAt <= now()) {
       sessions.delete(key);
       return null;
     }
+    if (session.origin !== origin) return null;
     return Object.freeze({
       authenticated: true,
       identityId: principalId || "local-gateway-session:" + session.sessionId,
