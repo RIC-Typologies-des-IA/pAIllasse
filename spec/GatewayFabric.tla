@@ -206,7 +206,7 @@ PublishCatalog(g, c, models) ==
   /\ selectedModels' = [selectedModels EXCEPT
        ![c] = IF selectedModels[c] \in models THEN selectedModels[c] ELSE NoModel]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
-                 advertised, advertisedContracts, grants, grantedContracts, directConfigured, routes, selectedModels,
+                 advertised, advertisedContracts, grants, grantedContracts, directConfigured, routes,
                  requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, historicalReads, trace>>
 
@@ -238,7 +238,7 @@ ConfigureDirect(c) ==
   /\ selectedModels' = [selectedModels EXCEPT ![c] = NoModel]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
-                 selectedModels, requestStatus, requestCapability,
+                 requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 ConfigureGatewayRoute(c, g) ==
@@ -249,7 +249,7 @@ ConfigureGatewayRoute(c, g) ==
   /\ selectedModels' = [selectedModels EXCEPT ![c] = NoModel]
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
-                 directConfigured, selectedModels, requestStatus,
+                 directConfigured, requestStatus,
                  requestCapability, requestGateway, publishedVersions,
                  acquiredVersions, historicalReads, trace>>
 
