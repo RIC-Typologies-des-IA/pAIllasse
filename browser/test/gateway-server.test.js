@@ -63,9 +63,9 @@ test("enforces authentication, capability grants, manifest revision and exact mo
   });
   const denied = await handler(request());
   assert.equal((await denied.json()).error.code, "CAPABILITY_FORBIDDEN");
-  const mismatch = await handler(request({ ...body, manifestRevision: "old" }));
+  const mismatch = await handler(request({ ...body, requestId: "request-mismatch-1234", manifestRevision: "old" }, "request-mismatch-1234"));
   assert.equal((await mismatch.json()).error.code, "CONTRACT_MISMATCH");
-  const model = await handler(request({ ...body, modelId: "unknown" }));
+  const model = await handler(request({ ...body, requestId: "request-model-123456", modelId: "unknown" }, "request-model-123456"));
   assert.equal((await model.json()).error.code, "MODEL_NOT_IN_CATALOG");
 });
 
