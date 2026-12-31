@@ -21,6 +21,8 @@ on:
       - "spec/GatewayNetwork.cfg"
       - "spec/GatewayCredentialVault.tla"
       - "spec/GatewayCredentialVault.cfg"
+      - "spec/GatewayCredentialExposure.tla"
+      - "spec/GatewayCredentialExposure.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -100,3 +102,9 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/GatewayCredentialVault.cfg \
             spec/GatewayCredentialVault.tla
+
+      - name: Model-check explicit browser credential exposure opt-in
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayCredentialExposure.cfg \
+            spec/GatewayCredentialExposure.tla
