@@ -717,7 +717,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
           task: "llm", provider: providerId, presetId: preset.id,
           baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null,
           browserCredentialExposureAcknowledged: preset.requiresApiKey ? exposureConsent.checked : false
-        }, { secret: secret.value.trim(), defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
+        }, { secret: preset.requiresApiKey ? secret.value.trim() : "", defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
         profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
         activeProfileId = saved.id;
         refreshProfileSelect();
