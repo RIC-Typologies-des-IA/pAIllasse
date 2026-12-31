@@ -59,10 +59,10 @@ Le coffre protège les credentials au repos. Il ne protège pas un processus gat
 
 1. L'administrateur déverrouille le coffre localement.
 2. Il émet un code aléatoire d'appairage pour une origine exacte et une liste de capacités précise.
-3. Le runtime génère le code hors du navigateur ; l'intégration de son affichage dans une CLI de démarrage reste à réaliser. Le code expire rapidement et ne peut être utilisé qu'une fois.
+3. La CLI de démarrage génère et affiche le code hors du navigateur. Le code expire rapidement et ne peut être utilisé qu'une fois.
 4. L'utilisateur saisit ce code dans la PWA.
 5. La gateway vérifie le code, l'origine réelle de la requête et émet un jeton de session aléatoire.
-6. La PWA garde le jeton uniquement en mémoire ; la durée de vie est courte et les scopes sont limités.
+6. La PWA garde le jeton uniquement en mémoire ; elle le renouvelle avant expiration par rotation, en conservant exactement les mêmes scopes.
 7. À expiration, verrouillage, révocation ou fermeture de la gateway, la session ne permet plus de nouveaux appels.
 8. La PWA peut révoquer sa session ; l'administrateur peut révoquer toutes les sessions en verrouillant la gateway.
 
@@ -100,7 +100,9 @@ Le paquet gateway/ contient actuellement :
 - composition runtime avec le protocole de gateway pAIllasse ;
 - tests d'intégration du flux d'inférence.
 
-Le signataire de preuve machine est volontairement injecté et doit être raccordé à l'identité machine non exportable pAIllasse. Il n'y a pas encore de CLI d'installation/démarrage du service, d'interface d'administration des capacités, d'intégration native au trousseau système ni de service packagé. Le mode LAN HTTPS doit encore être testé avec de vrais certificats et des navigateurs réels. Cette tranche est donc une base d'implémentation testable, pas une livraison de gateway prête à installer pour le grand public.
+La gateway possède maintenant un enrôlement machine P-256 : la CLI génère la clé dans le coffre, la PWA approuve une demande JSON avec l'identité participante, puis la CLI importe le certificat signé. Le signataire Node produit des preuves vérifiées par le navigateur. La CLI démarre le service personnel et affiche le code d'appairage ; le panneau Gateways de la PWA permet d'approuver la machine, d'appairer le service, d'autoriser les capacités et de choisir les modèles. Le routage LLM du chat, la découverte de relais à la création d'un projet et le TURN optionnel des salles sont raccordés. Le renouvellement des sessions est testé.
+
+La distribution n'est toutefois pas encore une livraison grand public complète : pas d'installateur signé ni de service OS supervisé, pas d'intégration au trousseau natif (macOS Keychain, Windows Credential Manager, Secret Service ou TPM), pas encore d'interface QR, et le mode LAN HTTPS doit être validé avec de vrais certificats, des navigateurs réels et des réseaux représentatifs. Le stockage documentaire distant et les capacités de preuve/vérification restent à implémenter. Le mode loopback est le chemin d'usage prioritaire actuellement.
 
 
 ## Consentement explicite pour le mode direct
