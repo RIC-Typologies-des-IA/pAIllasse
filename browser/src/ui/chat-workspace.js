@@ -6,7 +6,7 @@ import {
   revokeInferenceProfileBrowserCredentialConsent
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
-import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";\nimport { connectPersonalGateway } from "../gateways/personal.js";\nimport { createCapabilityRouter } from "../gateways/router.js";\nimport { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway } from "../gateways/registry.js";
+import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";\nimport { connectPersonalGateway } from "../gateways/personal.js";\nimport { createCapabilityRouter } from "../gateways/router.js";\nimport { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway, disconnectGateway } from "../gateways/registry.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
@@ -662,7 +662,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
           gatewaySessions.delete(gateway.gatewayId);
           const connection = gatewayConnections.get(gateway.gatewayId);
           if (connection) await connection.disconnect().catch(() => {});
-          else await (await import("../gateways/registry.js")).disconnectGateway(database, productId, gateway.gatewayId);
+          else await disconnectGateway(database, productId, gateway.gatewayId);
           gatewayConnections.delete(gateway.gatewayId);
           await refreshKnownGateways();
           setStatus("Gateway déconnectée ; les versions historiques restent disponibles.", "success");
