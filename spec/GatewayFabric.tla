@@ -178,6 +178,7 @@ GrantCapability(g, c, v) ==
 UpdateCapabilityContract(g, c, v) ==
   /\ <<g, c>> \in advertised
   /\ v \in Versions
+  /\ \E old \in Versions : <<g, c, old>> \in advertisedContracts /\ old # v
   /\ advertisedContracts' = {p \in advertisedContracts : p[1] # g \/ p[2] # c} \cup {<<g, c, v>>}
   /\ grants' = grants \ {<<g, c>>}
   /\ grantedContracts' = {p \in grantedContracts : p[1] # g \/ p[2] # c}
