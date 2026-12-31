@@ -224,3 +224,16 @@ test("routes different capabilities independently across multiple trusted gatewa
     assert.equal((await resolveGatewayRoute(db, productId, "turn-relay")).gatewayId, first.gatewayId);
   });
 });
+
+test("discovery announcements cannot refresh an authenticated manifest", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("alpha"));
+    await activate(db, productId, gateway.gatewayId);
+    await setGatewayRoute(db, productId, "llm-inference", { mode: "gateway", gatewayId: gateway.gatewayId });
+    const future = Date.now() + 10 * 60 * 1000;
+    await discoverGateway(db, productId, descriptor("alpha"), { now: future });
+    await assert.rejects(resolveGatewayRoute(db, productId, "llm-inference", {
+      now: future, maxManifestAgeMs: 5 * 60 * 1000
+    }), /confiance, connexion/);
+  });
+});
