@@ -115,6 +115,8 @@ RevokeDirectConsent ==
 RevokeProviderSecret ==
   /\ providerSecretActive
   /\ providerSecretActive' = FALSE
+  /\ routeMode' = IF routeMode = "direct-with-secret" THEN "direct-no-secret" ELSE routeMode
+  /\ directConsent' = FALSE
   /\ browserSecrets' = {}
   /\ gatewaySecrets' = {}
   /\ requestStatus' = IF requestStatus = "running" /\ requestMode # "direct-no-secret"
@@ -122,8 +124,7 @@ RevokeProviderSecret ==
   /\ trace' = IF requestStatus = "running" /\ requestMode # "direct-no-secret"
        THEN Append(trace, TraceEvent("cancelled", requestMode))
        ELSE trace
-  /\ UNCHANGED <<routeMode, directConsent, gatewayUnlocked,
-                 gatewaySessionActive, requestMode>>
+  /\ UNCHANGED <<gatewayUnlocked, gatewaySessionActive, requestMode>>
 
 ReprovisionProviderSecret ==
   /\ ~providerSecretActive
