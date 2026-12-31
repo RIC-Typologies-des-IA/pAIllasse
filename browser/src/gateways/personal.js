@@ -179,7 +179,6 @@ export async function connectPersonalGateway(db, productId, {
     let manifestSnapshot = null;
     await authenticateGateway(db, productId, gateway.gatewayId, {
       authenticate: async () => {
-        session.getSessionToken();
         manifestSnapshot = await readGatewayManifest({
           mode: "gateway",
           gatewayId: discovered.gatewayId,
