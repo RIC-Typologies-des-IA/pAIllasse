@@ -53,3 +53,10 @@ createPersonalGateway composes the shared gateway request handler with the local
 The machine proof signer is deliberately injected. Tests may use a test-only signer, but deployments must not. The runtime has no CLI, installer, admin UI, OS keychain integration or release packaging yet. Do not expose a LAN listener until TLS certificates, host policy, firewall rules and browser compatibility have been tested.
 
 See docs/personal-gateway.md and docs/gateway-protocol.md for the architecture and threat model.
+
+
+### Découverte et raccordement depuis la PWA
+
+Le client appelle le point well-known, vérifie les métadonnées publiques, demande une preuve cryptographique fraîche et vérifie que celle-ci lie le nonce, l'endpoint, le gatewayId, le machineId et l'identité propriétaire. Ce n'est qu'après cette vérification qu'il consomme le code d'appairage. Il vérifie ensuite le manifeste signé avant de rendre les capacités éligibles.
+
+Aucun grant n'est créé automatiquement. L'utilisateur doit autoriser chaque capacité annoncée, puis la route correspondante est enregistrée. Un nouvel appairage pour la même origine invalide les anciennes sessions de cette origine. La déconnexion révoque le jeton courant et marque la gateway déconnectée ; les grants historiques restent conservés mais ne permettent plus de dispatch tant que la connexion et le manifeste ne sont pas de nouveau valides.
