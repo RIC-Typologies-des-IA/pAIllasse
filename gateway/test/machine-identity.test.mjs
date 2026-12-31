@@ -144,7 +144,7 @@ test("rejects a certificate for another machine, another request or a modified s
     };
     await assert.rejects(acceptGatewayMachineLinkCertificate(vault, otherMachine, { now: 2_000_001 }),
       /Certificat de liaison/);
-    const tampered = { ...approved, signature: approved.signature.slice(0, -1) + "A" };
+    const tampered = { ...approved, signature: (approved.signature[0] === "A" ? "B" : "A") + approved.signature.slice(1) };
     await assert.rejects(acceptGatewayMachineLinkCertificate(vault, tampered, { now: 2_000_001 }),
       /signature participante/);
     await assert.rejects(acceptGatewayMachineLinkCertificate(vault, approved, { now: request.expiresAt + 1 }),
