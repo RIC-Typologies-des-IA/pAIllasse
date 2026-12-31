@@ -10,5 +10,6 @@
   "providerModels": [],
   "discoveryRelays": [
     "wss://relay.example.org"
-  ]
+  ],
+  "turn": null
 }
