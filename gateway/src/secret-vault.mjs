@@ -190,8 +190,22 @@ export function createEncryptedSecretVault({
       requirePassphrase(passphrase);
       const metadata = await lstat(filePath);
       if (!metadata.isFile() || metadata.isSymbolicLink()) throw new Error("Le fichier du coffre doit être un fichier régulier, pas un lien symbolique.");
-      if (process.platform !== "win32" && (metadata.mode & 0o077) !== 0) throw new Error("Le fichier du coffre doit être privé (permissions 0600).");
-      const bytes = await readFile(filePath);
+      const fileHandle = await open(filePath, "r");
+      let bytes;
+      try {
+        const openedMetadata = await fileHandle.stat();
+        if (!openedMetadata.isFile() || openedMetadata.dev !== metadata.dev ||
+            openedMetadata.ino !== metadata.ino) {
+          throw new Error("Le fichier du coffre a changé pendant son ouverture.");
+        }
+        if (process.platform !== "win32" && (openedMetadata.mode & 0o077) !== 0) {
+          throw new Error("Le fichier du coffre doit être privé (permissions 0600).");
+        }
+        if (openedMetadata.size > MAX_VAULT_BYTES) throw new RangeError("Le coffre dépasse la taille maximale.");
+        bytes = await fileHandle.readFile();
+      } finally {
+        await fileHandle.close();
+      }
       if (bytes.length > MAX_VAULT_BYTES) throw new RangeError("Le coffre dépasse la taille maximale.");
       const envelope = JSON.parse(bytes.toString("utf8"));
       const storedSalt = Buffer.from(envelope?.kdf?.salt || "", "base64");
