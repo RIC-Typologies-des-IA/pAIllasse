@@ -229,4 +229,4 @@ La branche de travail ajoute maintenant un premier paquet gateway indépendant d
 
 Les tests ciblent le coffre, les limites Origin/Host, le jumelage à usage unique, les scopes, la révocation, l'injection des secrets côté serveur et un flux d'inférence complet via la gateway personnelle.
 
-Les limites restent explicites : le signataire de preuve machine doit être raccordé à la clé non exportable pAIllasse ; il n'y a pas encore de CLI, d'installateur, d'interface d'administration, ni d'intégration native au trousseau du système. La gateway LAN TLS et les permissions Local Network Access doivent être validées sur de vrais navigateurs avant déploiement.
+Les limites restent explicites : le signataire de preuve machine doit être raccordé à la clé non exportable pAIllasse ; une CLI terminale de gestion du coffre est ajoutée, mais il n'y a pas encore de CLI de démarrage du service, d'installateur, d'interface d'administration des capacités, ni d'intégration native au trousseau du système. La gateway LAN TLS et les permissions Local Network Access doivent être validées sur de vrais navigateurs avant déploiement.
