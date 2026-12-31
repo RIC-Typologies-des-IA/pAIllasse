@@ -290,15 +290,33 @@ FailRequest ==
                  directConfigured, routes, selectedModels, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions>>
 
+CancelRequest ==
+  /\ requestStatus = "running"
+  /\ requestStatus' = "cancelled"
+  /\ trace' = Append(trace, TraceEvent("cancelled", requestCapability, requestGateway, TRUE))
+  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions>>
+
+MarkRequestOutcomeUnknown ==
+  /\ requestStatus = "running"
+  /\ requestStatus' = "unknown"
+  /\ trace' = Append(trace, TraceEvent("unknown", requestCapability, requestGateway, TRUE))
+  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
+                 advertised, grants, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions>>
+
 ResetRequest ==
-  /\ requestStatus \in {"completed", "failed"}
+  /\ requestStatus \in {"completed", "failed", "cancelled", "unknown"}
   /\ requestStatus' = "idle"
   /\ requestCapability' = NoCapability
   /\ requestGateway' = NoGateway
+  /\ trace' = <<>>
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
-                 advertised, grants, catalogFresh, catalogModels,
-                 directConfigured, routes, selectedModels, publishedVersions,
-                 acquiredVersions, trace>>
+                 advertised, grants, catalogFresh, catalogModels, directConfigured, routes, selectedModels,
+                 publishedVersions, acquiredVersions>>
 
 PublishVersion(v) ==
   /\ v \in Versions
@@ -341,6 +359,8 @@ Next ==
   \/ \E c \in Capabilities : StartRequest(c)
   \/ CompleteRequest
   \/ FailRequest
+  \/ CancelRequest
+  \/ MarkRequestOutcomeUnknown
   \/ ResetRequest
   \/ \E v \in Versions : PublishVersion(v)
   \/ \E v \in Versions : AcquireVersion(v)
@@ -365,12 +385,12 @@ TypeOK ==
   /\ directConfigured \subseteq Capabilities
   /\ routes \in [Capabilities -> RouteTargets]
   /\ selectedModels \in [Capabilities -> Models \cup {NoModel}]
-  /\ requestStatus \in {"idle", "running", "completed", "failed"}
+  /\ requestStatus \in {"idle", "running", "completed", "failed", "cancelled", "unknown"}
   /\ requestCapability \in Capabilities \cup {NoCapability}
   /\ requestGateway \in Gateways \cup {NoGateway}
   /\ publishedVersions \subseteq Versions
   /\ acquiredVersions \subseteq publishedVersions
-  /\ trace \in Seq([kind : {"started", "completed", "failed"},
+  /\ trace \in Seq([kind : {"started", "completed", "failed", "cancelled", "unknown"},
                      capability : Capabilities,
                      gateway : Gateways \cup {NoGateway},
                      authorizedAtStart : BOOLEAN])
@@ -431,6 +451,11 @@ TracePinsActualGateway ==
        /\ trace[Len(trace) - 1].kind = "started"
        /\ trace[Len(trace) - 1].gateway = requestGateway
 
+RequestTerminalStateMatchesTrace ==
+  requestStatus \in {"completed", "failed", "cancelled", "unknown"}
+    => Len(trace) = 2
+       /\ trace[2].kind = requestStatus
+
 Spec == Init /\ [][Next]_vars
 
 THEOREM Spec => []TypeOK
@@ -443,5 +468,6 @@ THEOREM Spec => []HistoricalAcquisitionsSurviveRevocation
 THEOREM Spec => []GatewayCapabilityIsolation
 THEOREM Spec => []MultiGatewayIndependentRoutes
 THEOREM Spec => []TracePinsActualGateway
+THEOREM Spec => []RequestTerminalStateMatchesTrace
 
 ===============================================================
