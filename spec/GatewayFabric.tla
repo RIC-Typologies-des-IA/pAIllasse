@@ -29,13 +29,13 @@ VARIABLES registered, identityVerified, trusted, connecting, connected, authenti
           advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
           directConfigured, routes, selectedModels,
           requestStatus, requestCapability, requestGateway,
-          publishedVersions, acquiredVersions, trace
+          publishedVersions, acquiredVersions, historicalReads, trace
 
 vars == <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
           advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
           directConfigured, routes, selectedModels,
           requestStatus, requestCapability, requestGateway,
-          publishedVersions, acquiredVersions, trace>>
+          publishedVersions, acquiredVersions, historicalReads, trace>>
 
 CanUseGateway(g, c) ==
   /\ g \in registered
@@ -81,6 +81,7 @@ Init ==
   /\ requestGateway = NoGateway
   /\ publishedVersions = {}
   /\ acquiredVersions = {}
+  /\ historicalReads = {}
   /\ trace = <<>>
 
 RegisterGateway(g) ==
@@ -89,7 +90,7 @@ RegisterGateway(g) ==
   /\ UNCHANGED <<identityVerified, trusted, connecting, connected, authenticated, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 VerifyGatewayIdentity(g) ==
   /\ g \in registered
@@ -99,7 +100,7 @@ VerifyGatewayIdentity(g) ==
   /\ UNCHANGED <<registered, trusted, connecting, connected, authenticated, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 TrustGateway(g) ==
   /\ g \in identityVerified
@@ -108,7 +109,7 @@ TrustGateway(g) ==
   /\ UNCHANGED <<registered, identityVerified, connecting, connected, authenticated, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 
 BeginGatewayConnection(g) ==
@@ -121,7 +122,7 @@ BeginGatewayConnection(g) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 CompleteGatewayConnection(g) ==
   /\ g \in connecting
@@ -130,7 +131,7 @@ CompleteGatewayConnection(g) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 FailGatewayConnection(g) ==
   /\ g \in connecting
@@ -138,7 +139,7 @@ FailGatewayConnection(g) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 
 AuthenticateGateway(g) ==
@@ -149,7 +150,7 @@ AuthenticateGateway(g) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 AdvertiseCapability(g, c) ==
   /\ g \in trusted
@@ -160,7 +161,7 @@ AdvertiseCapability(g, c) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 GrantCapability(g, c, v) ==
   /\ g \in trusted
@@ -175,7 +176,7 @@ GrantCapability(g, c, v) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 UpdateCapabilityContract(g, c, v) ==
   /\ <<g, c>> \in advertised
@@ -188,7 +189,7 @@ UpdateCapabilityContract(g, c, v) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, catalogModels, directConfigured, routes, selectedModels,
                  requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 PublishCatalog(g, c, models) ==
   /\ g \in connected
@@ -203,7 +204,7 @@ PublishCatalog(g, c, models) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, directConfigured, routes, selectedModels,
                  requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 MarkCatalogStale(g, c) ==
   /\ <<g, c>> \in catalogFresh
@@ -211,7 +212,7 @@ MarkCatalogStale(g, c) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 SelectModel(c, m) ==
   /\ c \in ModelCapabilities
@@ -220,7 +221,7 @@ SelectModel(c, m) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 ConfigureDirect(c) ==
   /\ c \in Capabilities
@@ -229,7 +230,7 @@ ConfigureDirect(c) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 ConfigureGatewayRoute(c, g) ==
   /\ c \in Capabilities
@@ -251,7 +252,7 @@ DisconnectGateway(g) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, revoked, advertised, advertisedContracts, grants, grantedContracts,
                  catalogModels, directConfigured, routes, selectedModels,
                  requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 
 RevokeCapability(g, c) ==
@@ -262,7 +263,7 @@ RevokeCapability(g, c) ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
-                 publishedVersions, acquiredVersions, trace>>
+                 publishedVersions, acquiredVersions, historicalReads, trace>>
 
 RevokeGateway(g) ==
   /\ g \in registered
@@ -277,7 +278,7 @@ RevokeGateway(g) ==
   /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
   /\ UNCHANGED <<registered, identityVerified, advertised, advertisedContracts, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads, trace>>
 
 
 StartRequest(c) ==
@@ -303,7 +304,7 @@ CompleteRequest ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads>>
 
 FailRequest ==
   /\ requestStatus = "running"
@@ -312,7 +313,7 @@ FailRequest ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads>>
 
 CancelRequest ==
   /\ requestStatus = "running"
@@ -321,7 +322,7 @@ CancelRequest ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads>>
 
 MarkRequestOutcomeUnknown ==
   /\ requestStatus = "running"
@@ -330,7 +331,7 @@ MarkRequestOutcomeUnknown ==
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions>>
+                 requestGateway, publishedVersions, acquiredVersions, historicalReads>>
 
 ResetRequest ==
   /\ requestStatus \in {"completed", "failed", "cancelled", "unknown"}
@@ -340,7 +341,7 @@ ResetRequest ==
   /\ trace' = <<>>
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels, directConfigured, routes, selectedModels,
-                 publishedVersions, acquiredVersions>>
+                 publishedVersions, acquiredVersions, historicalReads>>
 
 PublishVersion(v) ==
   /\ v \in Versions
@@ -361,6 +362,14 @@ AcquireVersion(v) ==
                  advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, requestStatus,
                  requestCapability, requestGateway, publishedVersions, trace>>
+
+ReadHistoricalVersion(v) ==
+  /\ v \in acquiredVersions
+  /\ historicalReads' = historicalReads \cup {v}
+  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
+                 advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
+                 directConfigured, routes, selectedModels, requestStatus, requestCapability,
+                 requestGateway, publishedVersions, acquiredVersions, trace>>
 
 Next ==
   \/ \E g \in Gateways : RegisterGateway(g)
@@ -389,6 +398,7 @@ Next ==
   \/ ResetRequest
   \/ \E v \in Versions : PublishVersion(v)
   \/ \E v \in Versions : AcquireVersion(v)
+  \/ \E v \in Versions : ReadHistoricalVersion(v)
   \/ UNCHANGED vars
 
 TypeOK ==
@@ -419,6 +429,7 @@ TypeOK ==
   /\ requestGateway \in Gateways \cup {NoGateway}
   /\ publishedVersions \subseteq Versions
   /\ acquiredVersions \subseteq publishedVersions
+  /\ historicalReads \subseteq acquiredVersions
   /\ trace \in Seq([kind : {"started", "completed", "failed", "cancelled", "unknown"},
                      capability : Capabilities,
                      gateway : Gateways \cup {NoGateway},
@@ -457,6 +468,9 @@ RevocationBlocksNewGatewayUse ==
 HistoricalAcquisitionsSurviveRevocation ==
   acquiredVersions \subseteq publishedVersions
 
+HistoricalReadsRequirePriorAcquisition ==
+  historicalReads \subseteq acquiredVersions
+
 GatewayCapabilityIsolation ==
   \A g \in Gateways, c1 \in Capabilities, c2 \in Capabilities :
     <<g, c1>> \in grants /\ <<g, c2>> \notin grants
@@ -471,6 +485,7 @@ StateConstraint ==
   /\ Cardinality(grants) <= 2
   /\ Cardinality(advertisedContracts) <= 2
   /\ Cardinality(grantedContracts) <= 2
+  /\ Cardinality(historicalReads) <= 2
   /\ Cardinality(catalogFresh) <= 2
   /\ Cardinality(catalogModels) <= 1
   /\ Cardinality({c \in Capabilities : routes[c] # Direct}) <= 2
@@ -500,6 +515,7 @@ THEOREM Spec => []NoUseThroughUntrustedGateway
 THEOREM Spec => []RunningRequestHasPinnedRoute
 THEOREM Spec => []RevocationBlocksNewGatewayUse
 THEOREM Spec => []HistoricalAcquisitionsSurviveRevocation
+THEOREM Spec => []HistoricalReadsRequirePriorAcquisition
 THEOREM Spec => []GatewayCapabilityIsolation
 THEOREM Spec => []MultiGatewayIndependentRoutes
 THEOREM Spec => []TracePinsActualGateway
