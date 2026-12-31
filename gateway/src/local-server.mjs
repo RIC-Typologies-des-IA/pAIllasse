@@ -275,14 +275,25 @@ export function createLocalGatewayServer({
         return;
       }
       const headers = new Headers();
+      const forwardedHeaders = new Set([
+        "accept", "authorization", "content-type", "idempotency-key",
+        "origin", "x-paillasse-challenge"
+      ]);
       for (const [name, value] of Object.entries(incoming.headers)) {
+        if (!forwardedHeaders.has(name)) continue;
         if (Array.isArray(value)) headers.set(name, value.join(", "));
         else if (typeof value === "string") headers.set(name, value);
       }
       const body = ["GET", "HEAD"].includes(incoming.method) ? undefined : incoming;
+      const controller = new AbortController();
+      incoming.once("aborted", () => controller.abort());
+      outgoing.once("close", () => {
+        if (!outgoing.writableEnded) controller.abort();
+      });
       const request = new Request(url, {
         method: incoming.method,
         headers,
+        signal: controller.signal,
         ...(body ? { body, duplex: "half" } : {})
       });
       const response = await handler(request);
