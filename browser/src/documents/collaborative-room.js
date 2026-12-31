@@ -1,4 +1,5 @@
-import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";\nimport { createGatewayBackedWebRtcMesh } from "../collaboration/gateway-network.js";
+import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";
+import { createGatewayBackedWebRtcMesh } from "../collaboration/gateway-network.js";
 import { openCollaborativeBlockDocumentSession } from "./collaborative-session.js";
 
 const MESH_AUTHORIZATION_CONTEXT = "paillasse/authorized-webrtc-mesh";
@@ -14,6 +15,8 @@ export async function openCollaborativeBlockDocumentRoom({
   identityProofProvider,
   accessGrant = null,
   iceServers = [],
+  gatewayRouter = null,
+  useTurnRelay = false,
   initialDocument = null,
   onPersistenceError = () => {},
   onPeerState = () => {},
