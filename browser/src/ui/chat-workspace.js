@@ -5,6 +5,7 @@ import {
   loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
 import { loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
@@ -54,6 +55,7 @@ function statusLabel(status) {
 export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, onOpenProjects, presentationControls, initialDocumentContext = null }) {
   const database = storageState.db;
   const productId = product.id;
+  const machine = await ensureMachineIdentity(database, productId);
   const identity = await createLocalParticipantIdentity(database, productId);
   const linkedIdentity = await loadLinkedParticipantIdentity(database, productId);
   const actorId = linkedIdentity?.identityId || identity.identityId || identity.id;
@@ -70,7 +72,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     workspaceState = { ...workspaceState, activePromptId: chatPrompts()[0]?.id || null };
   }
   workspaceState = await saveWorkspace(database, productId, null, workspaceState);
-  let profiles = await loadInferenceProfiles(database, product);
+  let profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
   let conversations = await listConversations(database, productId, { actorId });
   let activeConversation = null;
   let messages = [];
@@ -279,7 +281,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     const profile = profiles.find(item => item.id === activeProfileId) || profiles[0];
     const conversation = await createConversationRecord(database, {
       productId, scope: "personal", visibility: "private",
-      inferenceOverride: { kind: "provider", id: profile.id, model: profile.model },
+      inferenceOverride: { kind: "provider", id: profile.id, engineId: profile.engineId || inferenceEngineId(machine.machineId, profile.id), machineId: machine.machineId, model: profile.model },
       promptOverride: workspaceState.activePromptId
     }, { actorId, policy });
     await openConversation(conversation.id);
@@ -565,8 +567,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         dialog.close();
       }));
       row.append(button("Supprimer", "button button-small button-danger", async () => {
-        await removeInferenceProfile(database, productId, profile.id, { defaultProfiles: product.inference?.profiles || [] });
-        profiles = await loadInferenceProfiles(database, product);
+        await removeInferenceProfile(database, productId, profile.id, { defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
+        profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
         refreshProfileSelect();
         dialog.close();
         openProviderSettings();
@@ -660,12 +662,12 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
           id, label: labelInput.value.trim() || preset.name,
           task: "llm", provider: providerId, presetId: preset.id,
           baseUrl: baseUrl.value, model: model.value.trim(), credentialRef: null
-        }, { secret: secret.value, defaultProfiles: product.inference?.profiles || [] });
-        profiles = await loadInferenceProfiles(database, product);
+        }, { secret: secret.value, defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId });
+        profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
         activeProfileId = saved.id;
         refreshProfileSelect();
         if (activeConversation) activeConversation = await updateConversationInference(database, productId, activeConversation.id, {
-          kind: "provider", id: saved.id, model: saved.model
+          kind: "provider", id: saved.id, engineId: saved.engineId || inferenceEngineId(machine.machineId, saved.id), machineId: machine.machineId, model: saved.model
         }, { actorId });
         dialog.close();
         setStatus("Moteur enregistré.", "success");

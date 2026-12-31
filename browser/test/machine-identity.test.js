@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
-import { createLocalParticipantIdentity } from "../src/collaboration/identity-vault.js";
+import { createLocalParticipantIdentity, participantIdentityId, renameParticipantIdentity } from "../src/collaboration/identity-vault.js";
 import {
   acceptMachineLinkCertificate, approveMachineLinkRequest, createMachineIdentityProof,
   createMachineLinkRequest, ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity,
@@ -63,8 +63,8 @@ test("links a second machine to the same participant identity through a signed Q
       const request = await createMachineLinkRequest(targetDb, "product-a", targetMachine);
       const signedCertificate = await approveMachineLinkRequest(sourceIdentity, request);
       const linked = await acceptMachineLinkCertificate(targetDb, "product-a", targetMachine, signedCertificate);
-      assert.equal(linked.identityId, "participant:" + linked.identityId.slice("participant:".length));
-      assert.equal((await loadLinkedParticipantIdentity(targetDb, "product-a")).identityId, sourceIdentity.id);
+      assert.equal(linked.identityId, await participantIdentityId(sourceIdentity.publicKey));
+      assert.equal((await loadLinkedParticipantIdentity(targetDb, "product-a")).identityId, sourceIdentity.identityId);
       const proof = await createMachineIdentityProof(targetMachine, linked, { action: "join-project", projectId: "p1" });
       assert.equal(await verifyMachineIdentityProof(proof), true);
       proof.payload.payload.projectId = "attacker";
@@ -110,3 +110,4 @@ test("assigns a stable participant identity id and gates the human-readable name
     assert.equal(named.displayName, "Alice");
   });
 });
+

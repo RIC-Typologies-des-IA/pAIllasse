@@ -12,7 +12,7 @@ const definition = (version = "1.0.0", model = "engine-v1") => ({
   schemaVersion: 1, id: "group-assistant", version, metadata: { title: "Assistant collectif" },
   graph: { schemaVersion: 1, start: "answer", steps: [{ id: "answer", type: "model", input: "prompt", engineRef: model }] },
   components: [
-    { id: model, version: "1.0.0", digest, kind: "engine", distribution: "external", grantRef: "grant:" + model, dependencies: [] },
+    { id: model, version: "1.0.0", digest, kind: "engine", machineId: "machine:" + "c".repeat(64), engineId: "engine:machine:" + "c".repeat(64) + ":" + model, distribution: "external", grantRef: "grant:" + model, dependencies: [] },
     { id: "algorithm-base", version: "1.0.0", digest, kind: "algorithm", distribution: "embedded", redistributionAllowed: true, dependencies: [] }
   ]
 });
@@ -39,6 +39,9 @@ test("normalizes a composable harness and rejects secret-bearing manifests", () 
   const missingEngine = definition();
   missingEngine.graph.steps[0].engineRef = "unlisted-engine";
   assert.throws(() => normalizeHarnessDefinition(missingEngine), /moteur référencé.*pas déclaré/);
+  const unboundEngine = definition();
+  delete unboundEngine.components[0].machineId;
+  assert.throws(() => normalizeHarnessDefinition(unboundEngine), /rattaché à un identifiant de machine/);
 });
 
 test("validates exact dependency closure and rejects substitution and cycles", async () => {
@@ -87,13 +90,17 @@ test("executes a pinned release and records harness and algorithm provenance", a
     const release = await publishHarnessRelease(db, "product-a", "project-1", definition());
     const result = await executeHarnessRelease(release, {
       context: { prompt: "bonjour" },
-      traceContext: { runId: "run-1", branchId: "main", providerByStep: { answer: "provider-x" }, modelByStep: { answer: "model-x" } },
+      traceContext: { runId: "run-1", branchId: "main", providerByStep: { answer: "provider-x" }, modelByStep: { answer: "model-x" }, engineIdByStep: { answer: "engine:machine:" + "d".repeat(64) + ":resolved-engine" }, machineIdByStep: { answer: "machine:" + "d".repeat(64) } },
       executors: { model: async ({ input }) => ({ content: input }) }
     });
     assert.equal(result.values.answer.content, "bonjour");
     assert.equal(result.trace[0].harnessReleaseId, release.releaseId);
     assert.equal(result.trace[0].harnessDigest, release.digest);
     assert.equal(result.trace[0].provider, "provider-x");
+    assert.equal(result.trace[0].declaredEngineId, "engine:machine:" + "c".repeat(64) + ":engine-v1");
+    assert.equal(result.trace[0].declaredMachineId, "machine:" + "c".repeat(64));
+    assert.equal(result.trace[0].engineId, "engine:machine:" + "d".repeat(64) + ":resolved-engine");
+    assert.equal(result.trace[0].machineId, "machine:" + "d".repeat(64));
     assert.equal(result.trace[0].algorithmBundle[0].id, "algorithm-base");
   });
 });

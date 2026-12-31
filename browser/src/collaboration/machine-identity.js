@@ -159,13 +159,27 @@ export async function acceptMachineLinkCertificate(db, productId, machine, signe
 }
 
 export async function loadLinkedParticipantIdentity(db, productId) {
-  return getSetting(db, productId, LINKED_IDENTITY_KEY);
+  const linked = await getSetting(db, productId, LINKED_IDENTITY_KEY);
+  if (!linked) return null;
+  const machine = requireMachine(await ensureMachineIdentity(db, productId));
+  const certificate = linked.certificate;
+  if (linked.machineId !== machine.machineId || certificate?.machineId !== machine.machineId ||
+      linked.identityId !== certificate?.identityId ||
+      canonicalJson(linked.identityPublicKey) !== canonicalJson(certificate.identityPublicKey) ||
+      linked.identityId !== await participantIdentityId(certificate.identityPublicKey) ||
+      !await verifyCanonicalPayload(certificate.identityPublicKey, certificate, linked.signature)) {
+    throw new Error("Le rattachement de cette machine à l'identité participante est invalide.");
+  }
+  return Object.freeze(linked);
 }
 
 export async function createMachineIdentityProof(machine, linkedIdentity, payload) {
   requireMachine(machine);
   if (!linkedIdentity || linkedIdentity.machineId !== machine.machineId ||
       linkedIdentity.identityId !== linkedIdentity.certificate?.identityId ||
+      linkedIdentity.certificate?.machineId !== machine.machineId ||
+      canonicalJson(linkedIdentity.identityPublicKey) !== canonicalJson(linkedIdentity.certificate?.identityPublicKey) ||
+      linkedIdentity.identityId !== await participantIdentityId(linkedIdentity.identityPublicKey) ||
       !await verifyCanonicalPayload(linkedIdentity.identityPublicKey, linkedIdentity.certificate, linkedIdentity.signature)) {
     throw new Error("Certificat de rattachement de la machine invalide.");
   }
@@ -183,10 +197,9 @@ export async function createMachineIdentityProof(machine, linkedIdentity, payloa
 
 export async function verifyMachineIdentityProof(proof) {
   const certificate = proof?.certificate;
-  if (!certificate || certificate.protocol !== "paillasse-machine-link" ||
+  if (!proof?.payload || proof.payload.protocol !== "paillasse-machine-proof" || proof.payload.version !== 1 ||
+      !certificate || certificate.protocol !== "paillasse-machine-link" ||
       certificate.machineId !== proof.machineId || certificate.identityId !== proof.identityId ||
-      certificate.machineId !== await machineIdForPublicKey(certificate.machinePublicKey) ||
-      certificate.identityId !== await participantIdentityId(certificate.identityPublicKey) ||
       certificate.machineId !== await machineIdForPublicKey(certificate.machinePublicKey) ||
       certificate.identityId !== await participantIdentityId(certificate.identityPublicKey) ||
       proof.payload?.identityId !== proof.identityId || proof.payload?.machineId !== proof.machineId ||

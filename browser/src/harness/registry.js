@@ -52,6 +52,14 @@ function normalizeComponent(component, index) {
   if (!["embedded", "external"].includes(component.distribution)) throw new TypeError("Mode de distribution invalide pour " + component.id + ".");
   if (component.distribution === "embedded" && component.redistributionAllowed !== true) throw new Error("La redistribution du composant embarqué " + component.id + " n'est pas autorisée.");
   if (component.distribution === "external" && (typeof component.grantRef !== "string" || !component.grantRef.trim())) throw new Error("Un grant indépendant est requis pour le composant externe " + component.id + ".");
+  if (component.kind === "engine") {
+    if (typeof component.machineId !== "string" || !/^machine:[a-f0-9]{64}$/.test(component.machineId) ||
+        component.engineId !== "engine:" + component.machineId + ":" + component.id) {
+      throw new Error("Un composant moteur doit être rattaché à un identifiant de machine et à son engineId global : " + component.id);
+    }
+  } else if (component.machineId !== undefined || component.engineId !== undefined) {
+    throw new Error("Seul un composant moteur peut déclarer machineId et engineId : " + component.id);
+  }
   const dependencies = component.dependencies ?? [];
   if (!Array.isArray(dependencies)) throw new TypeError("dependencies doit être un tableau pour " + component.id + ".");
   const seen = new Set();
@@ -68,6 +76,7 @@ function normalizeComponent(component, index) {
     id: component.id, version: component.version, digest: component.digest.toLowerCase(), kind: component.kind,
     distribution: component.distribution,
     ...(component.distribution === "embedded" ? { redistributionAllowed: true } : { grantRef: component.grantRef }),
+    ...(component.kind === "engine" ? { machineId: component.machineId, engineId: component.engineId } : {}),
     dependencies: Object.freeze(normalizedDependencies)
   });
 }
@@ -239,6 +248,12 @@ export async function executeHarnessRelease(release, { context = {}, executors =
     runId: traceContext.runId || null, branchId: traceContext.branchId || null,
     harnessReleaseId: release.releaseId, harnessDigest: release.digest, algorithmBundle,
     declaredEngineRef: release.definition.graph.steps.find(step => step.id === event.stepId)?.engineRef || null,
+    declaredEngineId: release.definition.components.find(component =>
+      component.id === release.definition.graph.steps.find(step => step.id === event.stepId)?.engineRef)?.engineId || null,
+    declaredMachineId: release.definition.components.find(component =>
+      component.id === release.definition.graph.steps.find(step => step.id === event.stepId)?.engineRef)?.machineId || null,
+    engineId: traceContext.engineIdByStep?.[event.stepId] || null,
+    machineId: traceContext.machineIdByStep?.[event.stepId] || null,
     provider: traceContext.providerByStep?.[event.stepId] || null,
     model: traceContext.modelByStep?.[event.stepId] || null,
     peerId: traceContext.peerByStep?.[event.stepId] || null,
