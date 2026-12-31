@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { request as httpRequest } from "node:http";
 import {
   createLocalGatewayServer,
   createLocalSessionAuthority
@@ -81,10 +82,20 @@ test("loopback server enforces exact Origin and Host, and never enables wildcard
   assert.equal(badOrigin.status, 403);
   assert.equal(badOrigin.headers.get("access-control-allow-origin"), null);
 
-  const badHost = await fetch(base + "/v1/local/pair", {
-    method: "POST",
-    headers: { Host: "attacker.example:" + address.port, Origin: ORIGIN, "Content-Type": "application/json" },
-    body: JSON.stringify({ code: pairing.code })
+  const badHost = await new Promise((resolve, reject) => {
+    const outgoing = httpRequest(base + "/v1/local/pair", {
+      method: "POST",
+      headers: {
+        Host: "attacker.example:" + address.port,
+        Origin: ORIGIN,
+        "Content-Type": "application/json"
+      }
+    }, incoming => {
+      incoming.resume();
+      incoming.on("end", () => resolve({ status: incoming.statusCode }));
+    });
+    outgoing.on("error", reject);
+    outgoing.end(JSON.stringify({ code: pairing.code }));
   });
   assert.equal(badHost.status, 421);
 
