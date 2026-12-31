@@ -2,7 +2,8 @@ import { createDefaultInferenceRegistry } from "../inference/providers/index.js"
 import { listProviderPresets, getProviderPreset } from "../inference/provider-presets.js";
 import { assessCatalogCapabilities } from "../inference/model-capabilities.js";
 import {
-  loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile
+  loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile,
+  revokeInferenceProfileBrowserCredentialConsent
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
@@ -596,6 +597,18 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         dialog.close();
         openProviderSettings();
       }));
+      if (profile.credentialRef && profile.browserCredentialExposureAcknowledged) {
+        row.append(button("Révoquer consentement navigateur", "button button-small", async () => {
+          await revokeInferenceProfileBrowserCredentialConsent(database, productId, profile.id, {
+            defaultProfiles: product.inference?.profiles || [], machineId: machine.machineId
+          });
+          profiles = await loadInferenceProfiles(database, product, { machineId: machine.machineId });
+          refreshProfileSelect();
+          dialog.close();
+          openProviderSettings();
+          setStatus("Consentement d’exposition navigateur révoqué.", "success");
+        }));
+      }
       profileRows.append(row);
     }
     const controls = element("div", "dialog-actions");
