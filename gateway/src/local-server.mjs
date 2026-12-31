@@ -162,6 +162,7 @@ function formatHost(host, port) {
 async function readJsonBody(request, maxBytes) {
   const declared = request.headers["content-length"];
   if (declared && /^\d+$/.test(declared) && Number(declared) > maxBytes) {
+    request.resume();
     const error = new Error("Requête trop volumineuse."); error.status = 413; throw error;
   }
   const chunks = [];
@@ -169,7 +170,7 @@ async function readJsonBody(request, maxBytes) {
   for await (const chunk of request) {
     size += chunk.length;
     if (size > maxBytes) {
-      request.destroy();
+      request.resume();
       const error = new Error("Requête trop volumineuse."); error.status = 413; throw error;
     }
     chunks.push(chunk);
@@ -241,14 +242,17 @@ export function createLocalGatewayServer({
     try {
       const hostHeader = String(incoming.headers.host || "").toLowerCase();
       if (!acceptedHosts.has(hostHeader)) {
+        incoming.resume();
         sendJson(outgoing, 421, { error: { code: "HOST_NOT_ALLOWED", message: "Hôte HTTP non autorisé." } });
         return;
       }
       if (!origin || !origins.has(origin)) {
+        incoming.resume();
         sendJson(outgoing, 403, { error: { code: "ORIGIN_NOT_ALLOWED", message: "Origine navigateur non autorisée." } });
         return;
       }
       if (incoming.method === "OPTIONS") {
+        incoming.resume();
         outgoing.writeHead(204, { ...cors, "content-length": "0" });
         outgoing.end();
         return;
