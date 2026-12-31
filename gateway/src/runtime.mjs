@@ -54,7 +54,7 @@ export async function createPersonalGateway({
   vaultPath,
   vaultPassphrase,
   initializeVault = false,
-  providerModels,
+  providerModels = [],
   additionalCapabilities = [],
   additionalCapabilityHandlers = {},
   createIdentityProof,
@@ -71,8 +71,8 @@ export async function createPersonalGateway({
   if (typeof createIdentityProof !== "function") {
     throw new TypeError("Le signataire de preuve d'identité machine pAIllasse est obligatoire.");
   }
-  if (!Array.isArray(providerModels) || providerModels.length < 1) {
-    throw new TypeError("Au moins un modèle fournisseur administré est requis.");
+  if (!Array.isArray(providerModels)) {
+    throw new TypeError("providerModels doit être un tableau.");
   }
   const vault = createEncryptedSecretVault({ filePath: vaultPath, idleTimeoutMs });
   if (initializeVault) await vault.initialize(vaultPassphrase);
@@ -89,6 +89,10 @@ export async function createPersonalGateway({
         { id: "turn-relay", contractVersion: "1.0.0", operations: ["get-ice-servers"], models: [] }
       ] : [])
     ];
+    if (!Array.isArray(additionalCapabilities) ||
+        providerModels.length + additionalCapabilities.length + networkCapabilities.length === 0) {
+      throw new TypeError("La gateway doit exposer au moins une capacité configurée.");
+    }
     const manifest = buildManifest(providerModels, [...additionalCapabilities, ...networkCapabilities]);
     const providerHandlers = createProviderCapabilityHandlers({
       vault, models: providerModels, fetchImpl
