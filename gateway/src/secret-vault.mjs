@@ -168,13 +168,13 @@ export function createEncryptedSecretVault({
       } catch (error) {
         if (error.code !== "ENOENT") throw error;
       }
-      const salt = randomBytes(16);
-      const nextKey = await deriveKey(passphrase, salt);
-      const envelope = encodeVault(nextKey, {}, salt);
+      const newSalt = randomBytes(16);
+      const nextKey = await deriveKey(passphrase, newSalt);
+      const envelope = encodeVault(nextKey, {}, newSalt);
       await atomicWrite(filePath, envelope);
       key?.fill(0);
       key = nextKey;
-      salt = Buffer.from(salt);
+      salt = Buffer.from(newSalt);
       records = {};
       touch();
       return Object.freeze({ initialized: true, locked: false });
@@ -187,9 +187,9 @@ export function createEncryptedSecretVault({
       const bytes = await readFile(filePath);
       if (bytes.length > MAX_VAULT_BYTES) throw new RangeError("Le coffre dépasse la taille maximale.");
       const envelope = JSON.parse(bytes.toString("utf8"));
-      const salt = Buffer.from(envelope?.kdf?.salt || "", "base64");
-      if (salt.length !== 16) throw new Error("Sel du coffre invalide.");
-      const nextKey = await deriveKey(passphrase, salt);
+      const storedSalt = Buffer.from(envelope?.kdf?.salt || "", "base64");
+      if (storedSalt.length !== 16) throw new Error("Sel du coffre invalide.");
+      const nextKey = await deriveKey(passphrase, storedSalt);
       let nextRecords;
       try {
         nextRecords = decodeVault(envelope, nextKey);
@@ -199,7 +199,7 @@ export function createEncryptedSecretVault({
       }
       key?.fill(0);
       key = nextKey;
-      salt = Buffer.from(salt);
+      salt = Buffer.from(storedSalt);
       records = nextRecords;
       touch();
       return Object.freeze({ unlocked: true, credentialCount: Object.keys(records).length });
@@ -216,7 +216,6 @@ export function createEncryptedSecretVault({
         [ref]: { value: secret, updatedAt: now() }
       };
       await persist(next);
-      requireUnlocked();
       requireUnlocked();
       records = next;
       touch();
