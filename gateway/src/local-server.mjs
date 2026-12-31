@@ -128,9 +128,12 @@ export function createLocalSessionAuthority({
     });
   }
 
-  function revokeSession(token) {
+  function revokeSession(token, origin = null) {
     if (typeof token !== "string" || !token) return false;
-    return sessions.delete(hashToken(token).toString("hex"));
+    const key = hashToken(token).toString("hex");
+    const session = sessions.get(key);
+    if (!session || (origin !== null && session.origin !== origin)) return false;
+    return sessions.delete(key);
   }
 
   function revokeAllSessions() {
@@ -257,7 +260,7 @@ export function createLocalGatewayServer({
       }
       if (url.pathname === "/v1/local/revoke-session" && incoming.method === "POST") {
         const match = BEARER.exec(String(incoming.headers.authorization || ""));
-        if (!match || !sessionAuthority.revokeSession(match[1])) {
+        if (!match || !sessionAuthority.revokeSession(match[1], origin)) {
           sendJson(outgoing, 401, { error: { code: "SESSION_NOT_FOUND", message: "Session inconnue ou déjà révoquée." } }, cors);
           return;
         }
