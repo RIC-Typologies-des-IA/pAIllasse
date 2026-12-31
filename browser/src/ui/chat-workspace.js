@@ -9,7 +9,7 @@ import { createLocalParticipantIdentity } from "../collaboration/identity-vault.
 import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";
 import { connectPersonalGateway } from "../gateways/personal.js";
 import { createCapabilityRouter } from "../gateways/router.js";
-import { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway, disconnectGateway } from "../gateways/registry.js";
+import { listGateways, getGatewayRouteSelection, resolveGatewayRoute, revokeGateway, disconnectGateway, setGatewayRoute } from "../gateways/registry.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
@@ -672,6 +672,13 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         const row = element("div", "saved-profile-row");
         const caps = (gateway.manifest?.capabilities || []).map(item => item.id).join(", ") || "Manifeste indisponible";
         row.append(element("span", "", gateway.name + " · " + gateway.connectionStatus + " · " + caps));
+        for (const capability of gateway.manifest?.capabilities || []) {
+          row.append(button("Passer " + capability.id + " en direct", "button button-small", async () => {
+            await setGatewayRoute(database, productId, capability.id, { mode: "direct" });
+            await refreshKnownGateways();
+            setStatus("Route " + capability.id + " repassée explicitement en mode direct.", "success");
+          }));
+        }
         row.append(button("Déconnecter", "button button-small", async () => {
           const session = gatewaySessions.get(gateway.gatewayId);
           if (session) await session.revoke().catch(() => {});
