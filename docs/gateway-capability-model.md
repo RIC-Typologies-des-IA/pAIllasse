@@ -120,6 +120,6 @@ La trace épingle le fournisseur réellement utilisé. Modifier la route après 
 
 ## 10. Vérification formelle et limites
 
-`spec/GatewayFabric.tla` vérifie un espace fini comprenant trois gateways, huit capacités, deux modèles et deux versions documentaires. Les invariants couvrent les frontières de confiance, l'indépendance des capacités, le routage multi-gateway, l'épinglage de route d'une requête, la révocation et la conservation des acquisitions historiques.
+`spec/GatewayFabric.tla` vérifie un espace fini comprenant deux gateways, huit capacités, deux modèles et deux versions documentaires. Les invariants couvrent les frontières de confiance, l'indépendance des capacités, le routage multi-gateway, l'épinglage de route d'une requête, la révocation et la conservation des acquisitions historiques.
 
 Ce modèle est une abstraction de transition et non une preuve de l'implémentation réseau. Il ne démontre pas la sécurité cryptographique de TLS, WebRTC, ICE/TURN, NOSTR ou du stockage ; il ne spécifie pas les algorithmes de sélection de pair, les quotas, la réplication multi-région, ni la concurrence de plusieurs requêtes. Ces aspects devront être modélisés ou testés dans les tranches correspondantes avant de revendiquer une garantie de production.
