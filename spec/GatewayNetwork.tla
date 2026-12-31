@@ -54,7 +54,7 @@ ConnectGateway(g) ==
   /\ g \notin connected
   /\ connected' = connected \cup {g}
   /\ UNCHANGED <<trusted, authenticated, revoked, advertised, grants,
-                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace, outOfBandPeers>>
 
 AuthenticateGateway(g) ==
   /\ g \in connected
@@ -62,7 +62,7 @@ AuthenticateGateway(g) ==
   /\ g \notin authenticated
   /\ authenticated' = authenticated \cup {g}
   /\ UNCHANGED <<trusted, connected, revoked, advertised, grants,
-                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace, outOfBandPeers>>
 
 AdvertiseCapability(g, c) ==
   /\ g \in authenticated
@@ -70,7 +70,7 @@ AdvertiseCapability(g, c) ==
   /\ <<g, c>> \notin advertised
   /\ advertised' = advertised \cup {<<g, c>>}
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, grants,
-                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace, outOfBandPeers>>
 
 GrantCapability(g, c) ==
   /\ g \in authenticated
@@ -78,7 +78,7 @@ GrantCapability(g, c) ==
   /\ <<g, c>> \notin grants
   /\ grants' = grants \cup {<<g, c>>}
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised,
-                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, relayAllocations, discoveryTrace, outOfBandPeers>>
 
 DiscoverPeer(g, p) ==
   /\ CanUseGateway(g, PeerDiscovery)
@@ -89,7 +89,7 @@ DiscoverPeer(g, p) ==
   /\ discoveryTrace' = Append(discoveryTrace,
        [gateway |-> g, peer |-> p, authorizedAtDiscovery |-> TRUE])
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised, grants,
-                 directLinks, relayAllocations>>
+                 directLinks, relayAllocations, outOfBandPeers>>
 
 AcceptOutOfBandPeerInvite(p) ==
   /\ p \in Peers
@@ -106,7 +106,7 @@ EstablishDirectLink(pair) ==
   /\ pair \notin directLinks
   /\ directLinks' = directLinks \cup {pair}
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised, grants,
-                 knownPeers, discoverySources, relayAllocations, discoveryTrace>>
+                 knownPeers, discoverySources, relayAllocations, discoveryTrace, outOfBandPeers>>
 
 AllocateTurnRelay(g, pair) ==
   /\ CanUseGateway(g, TurnRelay)
@@ -116,13 +116,13 @@ AllocateTurnRelay(g, pair) ==
   /\ <<g, pair>> \notin relayAllocations
   /\ relayAllocations' = relayAllocations \cup {<<g, pair>>}
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised, grants,
-                 knownPeers, discoverySources, directLinks, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, discoveryTrace, outOfBandPeers>>
 
 ReleaseTurnRelay(g, pair) ==
   /\ <<g, pair>> \in relayAllocations
   /\ relayAllocations' = relayAllocations \ {<<g, pair>>}
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised, grants,
-                 knownPeers, discoverySources, directLinks, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, discoveryTrace, outOfBandPeers>>
 
 DisconnectGateway(g) ==
   /\ g \in connected
@@ -130,7 +130,7 @@ DisconnectGateway(g) ==
   /\ authenticated' = authenticated \ {g}
   /\ relayAllocations' = {r \in relayAllocations : r[1] # g}
   /\ UNCHANGED <<trusted, revoked, advertised, grants, knownPeers,
-                 discoverySources, directLinks, discoveryTrace>>
+                 discoverySources, directLinks, discoveryTrace, outOfBandPeers>>
 
 RevokeCapability(g, c) ==
   /\ <<g, c>> \in grants
@@ -139,7 +139,7 @@ RevokeCapability(g, c) ==
         THEN relayAllocations' = {r \in relayAllocations : r[1] # g}
         ELSE relayAllocations' = relayAllocations
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, advertised,
-                 knownPeers, discoverySources, directLinks, discoveryTrace>>
+                 knownPeers, discoverySources, directLinks, discoveryTrace, outOfBandPeers>>
 
 RevokeGateway(g) ==
   /\ g \in trusted
@@ -149,7 +149,7 @@ RevokeGateway(g) ==
   /\ revoked' = revoked \cup {g}
   /\ grants' = {grant \in grants : grant[1] # g}
   /\ relayAllocations' = {r \in relayAllocations : r[1] # g}
-  /\ UNCHANGED <<advertised, knownPeers, discoverySources, directLinks, discoveryTrace>>
+  /\ UNCHANGED <<advertised, knownPeers, discoverySources, directLinks, discoveryTrace, outOfBandPeers>>
 
 Next ==
   \/ \E g \in Gateways : TrustGateway(g)
