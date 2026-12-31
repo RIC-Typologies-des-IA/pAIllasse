@@ -245,6 +245,7 @@ export async function resolveGatewayRoute(db, productId, capabilityId, { now = D
   if (!ready) throw new Error("La route gateway n'est pas utilisable : confiance, connexion, catalogue ou autorisation manquante.");
   return Object.freeze({
     mode: "gateway", capabilityId, gatewayId: gateway.gatewayId, machineId: gateway.machineId,
+    ownerIdentityId: gateway.ownerIdentityId,
     endpoints: gateway.endpoints, contractVersion: capability.contractVersion,
     models: capability.models, grantId: grant.grantId, manifestRevision: gateway.manifest.manifestRevision,
     ready: true
