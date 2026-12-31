@@ -31,19 +31,23 @@ export function createGatewayBackedWebRtcMesh({
   router,
   signaling,
   iceServers = [],
+  useTurnRelay = false,
   ...meshOptions
 } = {}) {
   if (!router || typeof router.invoke !== "function") {
     throw new TypeError("Un routeur de capacités pAIllasse est requis.");
   }
   if (!Array.isArray(iceServers)) throw new TypeError("iceServers doit être un tableau.");
+  if (typeof useTurnRelay !== "boolean") throw new TypeError("useTurnRelay doit être booléen.");
   return createWebRtcMesh({
     ...meshOptions,
     signaling,
     iceServers,
-    iceServersProvider: async () => {
-      const turn = await loadTurnRelayConfiguration(router);
-      return [...iceServers, ...turn.iceServers];
-    }
+    ...(useTurnRelay ? {
+      iceServersProvider: async () => {
+        const turn = await loadTurnRelayConfiguration(router);
+        return [...iceServers, ...turn.iceServers];
+      }
+    } : {})
   });
 }
