@@ -12,7 +12,8 @@ import {
   issueAccessRevocation, verifyAccessRevocation, saveAccessRevocation,
   loadProjectAccessRecords, createProjectAccessPolicy
 } from "../collaboration/access-policy.js";
-import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";\nimport { loadPeerDiscoveryConfiguration } from "../gateways/network-capabilities.js";
+import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
+import { loadPeerDiscoveryConfiguration } from "../gateways/network-capabilities.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
 import { createBlock, createBlockDocument } from "./block-model.js";
 
@@ -72,7 +73,10 @@ export async function createLocalProject(database, productId, {
   const projectTitle = requireText(title, "Le nom du projet");
   const projectDescription = typeof description === "string" ? description.trim().slice(0, 2000) : "";
   if (!PROJECT_ID.test(id)) throw new TypeError("Identifiant de projet invalide.");
-  const discoveredRelays = relays === undefined && gatewayRouter\n    ? (await loadPeerDiscoveryConfiguration(gatewayRouter)).relays\n    : relays;\n  const relayList = normalizeProjectRelays(discoveredRelays);
+  const discoveredRelays = relays === undefined && gatewayRouter
+    ? (await loadPeerDiscoveryConfiguration(gatewayRouter)).relays
+    : relays;
+  const relayList = normalizeProjectRelays(discoveredRelays);
   const identity = await createProjectIdentity(database, productId, id);
   const timestamp = new Date().toISOString();
   const project = {
@@ -273,7 +277,9 @@ export async function openLocalProjectRoom(database, productId, projectId, {
   iceServers = [],
   onPeerState = () => {},
   onError = () => {},
-  onPersistenceError = () => {}
+  onPersistenceError = () => {},
+  gatewayRouter = null,
+  useTurnRelay = false
 } = {}) {
   const project = requireProject(await getProject(database, productId, projectId));
   const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
@@ -352,6 +358,8 @@ export async function openLocalProjectRoom(database, productId, projectId, {
       identityProofProvider,
       accessGrant,
       iceServers,
+      gatewayRouter,
+      useTurnRelay,
       initialDocument,
       onPersistenceError,
       onPeerState,
