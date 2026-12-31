@@ -5,7 +5,7 @@ import {
   scrypt as scryptCallback
 } from "node:crypto";
 import { promisify } from "node:util";
-import { mkdir, open, readFile, rename, chmod, unlink } from "node:fs/promises";
+import { mkdir, open, readFile, rename, chmod, unlink, stat, lstat } from "node:fs/promises";
 import { dirname, basename, join } from "node:path";
 
 const scrypt = promisify(scryptCallback);
@@ -94,7 +94,9 @@ function decodeVault(envelope, key) {
 async function atomicWrite(filePath, value) {
   const directory = dirname(filePath);
   await mkdir(directory, { recursive: true, mode: 0o700 });
-  await chmod(directory, 0o700);
+  if (process.platform !== "win32" && ((await stat(directory)).mode & 0o077) !== 0) {
+    throw new Error("Le répertoire du coffre doit être privé (permissions 0700).");
+  }
   const temporary = join(directory, "." + basename(filePath) + "." + randomBytes(12).toString("hex") + ".tmp");
   const bytes = Buffer.from(JSON.stringify(value), "utf8");
   if (bytes.length > MAX_VAULT_BYTES) throw new RangeError("Le coffre dépasse la taille maximale.");
@@ -184,6 +186,9 @@ export function createEncryptedSecretVault({
   async function unlock(passphrase) {
     return serialize(async () => {
       requirePassphrase(passphrase);
+      const metadata = await lstat(filePath);
+      if (!metadata.isFile() || metadata.isSymbolicLink()) throw new Error("Le fichier du coffre doit être un fichier régulier, pas un lien symbolique.");
+      if (process.platform !== "win32" && (metadata.mode & 0o077) !== 0) throw new Error("Le fichier du coffre doit être privé (permissions 0600).");
       const bytes = await readFile(filePath);
       if (bytes.length > MAX_VAULT_BYTES) throw new RangeError("Le coffre dépasse la taille maximale.");
       const envelope = JSON.parse(bytes.toString("utf8"));
