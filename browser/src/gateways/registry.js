@@ -257,6 +257,12 @@ export async function setGatewayRoute(db, productId, capabilityId, route) {
   return Object.freeze(next);
 }
 
+export async function getGatewayRouteSelection(db, productId, capabilityId) {
+  const capability = requireText(capabilityId, "capabilityId", 120);
+  const routes = await getSetting(db, productId, GATEWAY_ROUTES_KEY);
+  return Object.freeze(routes?.[capability] || { mode: "direct", providerId: null });
+}
+
 export async function resolveGatewayRoute(db, productId, capabilityId, { now = Date.now(), maxManifestAgeMs = 5 * 60 * 1000 } = {}) {
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(maxManifestAgeMs) || maxManifestAgeMs < 1) {
     throw new TypeError("Paramètres de fraîcheur du manifeste invalides.");
