@@ -33,6 +33,8 @@ on:
       - "spec/HarnessBundle.cfg"
       - "spec/GatewayFabric.tla"
       - "spec/GatewayFabric.cfg"
+      - "spec/GatewayNetwork.tla"
+      - "spec/GatewayNetwork.cfg"
       - ".github/workflows/formal-documentary-model.yml"
 
 permissions:
