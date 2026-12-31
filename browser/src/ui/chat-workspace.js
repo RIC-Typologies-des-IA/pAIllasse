@@ -636,6 +636,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
       if (!preset) return;
       baseUrl.value = preset.baseUrl;
       secret.required = preset.requiresApiKey;
+      secret.value = "";
       exposureField.hidden = !preset.requiresApiKey;
       exposureConsent.checked = false;
       labelInput.value = preset.name;
