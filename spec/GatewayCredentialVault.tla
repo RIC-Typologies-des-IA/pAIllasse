@@ -126,6 +126,35 @@ IssuePairingChallenge(origin) ==
                  modelCatalog, requestStatus, requestCapability, requestProvider,
                  requestModel, requestSecretVersion, auditTrace>>
 
+ExpirePairingChallenge(origin) ==
+  /\ origin \in pairingChallenges
+  /\ pairingChallenges' = pairingChallenges \ {origin}
+  /\ UNCHANGED <<gatewayState, bindMode, tlsEnabled, allowedOrigins, pairedOrigins,
+                 sessionActive, sessionOrigin, sessionScopes, sessionExpires,
+                 secretState, secretVersion, vaultSecretRefs, browserSecretRefs,
+                 modelCatalog, requestStatus, requestCapability, requestProvider,
+                 requestModel, requestSecretVersion, auditTrace>>
+
+RevokePairedOrigin(origin) ==
+  /\ origin \in pairedOrigins
+  /\ pairedOrigins' = pairedOrigins \ {origin}
+  /\ pairingChallenges' = pairingChallenges \ {origin}
+  /\ sessionActive' = IF sessionOrigin = origin THEN FALSE ELSE sessionActive
+  /\ sessionOrigin' = IF sessionOrigin = origin THEN NoOrigin ELSE sessionOrigin
+  /\ sessionScopes' = IF sessionOrigin = origin THEN {} ELSE sessionScopes
+  /\ sessionExpires' = IF sessionOrigin = origin THEN TRUE ELSE sessionExpires
+  /\ requestStatus' = IF sessionOrigin = origin /\ requestStatus = "running"
+       THEN "cancelled" ELSE requestStatus
+  /\ auditTrace' = IF sessionOrigin = origin /\ requestStatus = "running"
+       THEN Append(auditTrace, [kind |-> "cancelled", capability |-> requestCapability,
+                                provider |-> requestProvider, model |-> requestModel,
+                                secretVersion |-> requestSecretVersion])
+       ELSE auditTrace
+  /\ UNCHANGED <<gatewayState, bindMode, tlsEnabled, allowedOrigins,
+                 secretState, secretVersion, vaultSecretRefs, browserSecretRefs,
+                 modelCatalog, requestCapability, requestProvider,
+                 requestModel, requestSecretVersion>>
+
 ApprovePairing(origin) ==
   /\ gatewayState = "unlocked"
   /\ origin \in pairingChallenges
@@ -248,7 +277,7 @@ ReprovisionSecret(p) ==
 
 StartProviderCall(c) ==
   /\ requestStatus = "idle"
-  /\ Len(auditTrace) <= 2
+  /\ Len(auditTrace) <= 4
   /\ gatewayState = "unlocked"
   /\ sessionActive
   /\ ~sessionExpires
@@ -333,6 +362,8 @@ Next ==
   \/ ConfigureLoopbackBinding
   \/ \E o \in Origins : IssuePairingChallenge(o)
   \/ \E o \in Origins : ApprovePairing(o)
+  \/ \E o \in Origins : ExpirePairingChallenge(o)
+  \/ \E o \in Origins : RevokePairedOrigin(o)
   \/ \E o \in Origins, s \in SUBSET Capabilities : IssueScopedSession(o, s)
   \/ ExpireSession
   \/ RevokeSession
@@ -415,7 +446,7 @@ NoUseAfterRevocation ==
   requestStatus = "running" => secretState[requestProvider] = "active"
 
 HistoricalTraceIsAppendOnly ==
-  Len(auditTrace) <= 2
+  Len(auditTrace) <= 4
 
 Spec == Init /\ [][Next]_vars
 
