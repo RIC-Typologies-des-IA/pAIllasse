@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { openPaillasseDatabase, getSetting } from "../src/storage/indexeddb.js";
 import {
   loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile,
-  normalizeInferenceProfile, INFERENCE_PROFILES_KEY, loadLocalInferenceEngineCatalog
+  normalizeInferenceProfile, INFERENCE_PROFILES_KEY, loadLocalInferenceEngineCatalog,
+  revokeInferenceProfileBrowserCredentialConsent
 } from "../src/inference/profile-store.js";
 
 async function withDatabase(run) {
@@ -63,6 +64,19 @@ test("binds profiles and credential references to the owning machine", async () 
     assert.equal((await loadInferenceProfiles(db, { id: productId }, { machineId: machineA }))[0].engineId, profile.engineId);
     assert.deepEqual(await loadInferenceProfiles(db, { id: productId }, { machineId: machineB }), []);
     assert.equal(await credentialForProfile(db, productId, profile), "machine-secret");
+  });
+});
+
+test("revokes browser credential exposure consent without deleting the credential", async () => {
+  await withDatabase(async (db, productId) => {
+    const profile = await saveInferenceProfile(db, productId, {
+      id: "consent-revoke", task: "llm", provider: "openai-compatible",
+      baseUrl: "https://api.provider.example/v1", model: "model-a", credentialRef: null,
+      browserCredentialExposureAcknowledged: true
+    }, { secret: "provider-secret" });
+    const revoked = await revokeInferenceProfileBrowserCredentialConsent(db, productId, profile.id);
+    assert.equal(revoked.browserCredentialExposureAcknowledged, false);
+    assert.equal(await credentialForProfile(db, productId, profile), "provider-secret");
   });
 });
 
