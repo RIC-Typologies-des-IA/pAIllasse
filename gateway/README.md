@@ -63,6 +63,24 @@ The terminal displays a one-use pairing code. In the PWA **Gateways** panel, ent
 
 The machine signing callback reads the private key from the unlocked encrypted vault for each proof. Locking the vault therefore prevents further machine proofs. The service uses a separate vault handle for provider credentials and automatically locks it after inactivity.
 
+To expose a TURN capability, store the coturn REST shared secret in the vault and add a `turn` object to the config:
+
+```sh
+npm run vault -- set ~/.config/paillasse-personal-gateway/credentials.vault turn:shared-secret
+```
+
+```json
+{
+  "turn": {
+    "urls": ["turns:turn.example.net:5349?transport=tcp"],
+    "credentialRef": "turn:shared-secret",
+    "ttlSeconds": 300
+  }
+}
+```
+
+The gateway mints an identity-scoped username and HMAC-SHA1 credential for coturn's REST authentication scheme. The shared secret remains in the encrypted vault; only short-lived ICE credentials are returned to the PWA. `peer-discovery` and `turn-relay` can be enabled independently.
+
 The enrollment request expires after five minutes. The signed certificate is bound to the exact machine public key and request nonce; it cannot be replayed for another gateway machine.
 
 ## Security model
