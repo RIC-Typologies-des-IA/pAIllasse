@@ -8,6 +8,6 @@
   },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/secret-vault.mjs && node --check src/local-server.mjs && node --check src/provider-adapter.mjs"
+    "check": "node --check src/secret-vault.mjs && node --check src/local-server.mjs && node --check src/provider-adapter.mjs && node --check src/runtime.mjs"
   }
 }
