@@ -241,7 +241,8 @@ RevokeCapability(g, c) ==
                  requestGateway, publishedVersions, acquiredVersions, trace>>
 
 RevokeGateway(g) ==
-  /\ g \in trusted
+  /\ g \in registered
+  /\ g \notin revoked
   /\ revoked' = revoked \cup {g}
   /\ trusted' = trusted \ {g}
   /\ connecting' = connecting \ {g}
