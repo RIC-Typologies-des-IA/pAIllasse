@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGatewayClient } from "../src/gateways/client.js";
+import { createGatewayClient, readGatewayManifest } from "../src/gateways/client.js";
 
 const route = {
   mode: "gateway", ready: true, gatewayId: "gateway:machine:" + "a".repeat(64) + ":edge",
@@ -137,4 +137,18 @@ test("enforces response limits while consuming a streamed body", async () => {
   await assert.rejects(client.invoke(route, {
     operation: "generate", input: {}, requestId
   }), /supérieure à la limite/);
+});
+
+test("bounds gateway manifest streams before parsing or signature verification", async () => {
+  const gatewayRoute = {
+    mode: "gateway",
+    gatewayId: route.gatewayId,
+    machineId: route.machineId,
+    ownerIdentityId: "participant:owner",
+    endpoints: ["https://gateway.example.test"]
+  };
+  await assert.rejects(readGatewayManifest(gatewayRoute, {
+    getSessionToken: async () => "token",
+    fetchImpl: async () => new Response("x".repeat(300_000), { status: 200 })
+  }), /supérieur à la limite/);
 });
