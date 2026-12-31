@@ -233,13 +233,24 @@ export async function disconnectGateway(db, productId, gatewayId) {
 }
 
 export async function setGatewayRoute(db, productId, capabilityId, route) {
-  const target = route?.mode === "direct"
-    ? { mode: "direct", providerId: route.providerId == null ? null : requireText(route.providerId, "providerId") }
-    : route?.mode === "gateway"
-      ? { mode: "gateway", gatewayId: requireText(route.gatewayId, "gatewayId") }
-      : null;
-  if (!target) throw new TypeError("Route de capacité invalide.");
   const capability = requireText(capabilityId, "capabilityId", 120);
+  let target;
+  if (route?.mode === "direct") {
+    target = { mode: "direct", providerId: route.providerId == null ? null : requireText(route.providerId, "providerId") };
+  } else if (route?.mode === "gateway") {
+    const gatewayId = requireText(route.gatewayId, "gatewayId");
+    const gateways = await listGateways(db, productId);
+    const gateway = gateways.find(item => item.gatewayId === gatewayId);
+    const descriptor = gateway?.manifest?.capabilities.find(item => item.id === capability);
+    if (!gateway || !descriptor) throw new Error("La gateway ne publie pas cette capacité.");
+    const selectedModelId = route.selectedModelId == null ? null : requireText(route.selectedModelId, "selectedModelId", 256);
+    if (selectedModelId && !descriptor.models.some(model => model.id === selectedModelId)) {
+      throw new Error("Le modèle sélectionné n'appartient pas au catalogue courant de cette gateway.");
+    }
+    target = { mode: "gateway", gatewayId, selectedModelId };
+  } else {
+    throw new TypeError("Route de capacité invalide.");
+  }
   const next = await mutateSetting(db, productId, GATEWAY_ROUTES_KEY,
     current => current && typeof current === "object" && !Array.isArray(current) ? current : {},
     routes => ({ ...routes, [capability]: target }));
