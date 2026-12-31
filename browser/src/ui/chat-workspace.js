@@ -6,7 +6,7 @@ import {
   revokeInferenceProfileBrowserCredentialConsent
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
-import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
+import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity, approveMachineLinkRequest } from "../collaboration/machine-identity.js";\nimport { connectPersonalGateway } from "../gateways/personal.js";\nimport { createCapabilityRouter } from "../gateways/router.js";\nimport { listGateways, resolveGatewayRoute, revokeGateway } from "../gateways/registry.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
@@ -59,7 +59,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const identity = await createLocalParticipantIdentity(database, productId);
   const linkedIdentity = await loadLinkedParticipantIdentity(database, productId);
   const actorId = linkedIdentity?.identityId || identity.identityId || identity.id;
-  const registry = createDefaultInferenceRegistry();
+  const registry = createDefaultInferenceRegistry();\n  const gatewaySessions = new Map();\n  const capabilityRouter = createCapabilityRouter({\n    db: database, productId,\n    getSessionToken: gatewayId => {\n      const session = gatewaySessions.get(gatewayId);\n      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways : aucune session n’est conservée après rechargement.");\n      return session.getSessionToken();\n    }\n  });
   const policy = {
     taskId: "conversation",
     allowedScopes: ["personal"],
@@ -118,7 +118,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   main.append(mainHeader, messageList, composer);
   sidebarHeader.append(element("div", "chat-sidebar-title", "Conversations"));
   sidebarHeader.append(button("+ Nouvelle", "button button-primary button-small", () => createNewConversation()));
-  sidebar.append(sidebarHeader, conversationList, button("Configurer les moteurs", "button button-secondary sidebar-configure", () => openProviderSettings()));
+  sidebar.append(sidebarHeader, conversationList, button("Configurer les moteurs", "button button-secondary sidebar-configure", () => openProviderSettings()), button("Gérer les gateways", "button button-secondary sidebar-configure", () => openGatewaySettings()));
   shell.append(sidebar, main);
 
   const topbar = element("header", "topbar");
