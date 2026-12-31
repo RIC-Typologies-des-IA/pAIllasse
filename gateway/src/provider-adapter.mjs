@@ -118,8 +118,8 @@ export function createProviderCapabilityHandlers({
   maxResponseBytes = 8 * 1024 * 1024
 } = {}) {
   if (!vault || typeof vault.withSecret !== "function") throw new TypeError("Coffre de credentials requis.");
-  if (!Array.isArray(models) || models.length < 1 || models.length > 256) {
-    throw new TypeError("Le catalogue administré doit contenir de 1 à 256 modèles.");
+  if (!Array.isArray(models) || models.length > 256) {
+    throw new TypeError("Le catalogue administré doit contenir au maximum 256 modèles.");
   }
   if (typeof fetchImpl !== "function") throw new TypeError("fetch fournisseur indisponible.");
   if (!Number.isSafeInteger(maxResponseBytes) || maxResponseBytes < 1024 || maxResponseBytes > 64 * 1024 * 1024) {
