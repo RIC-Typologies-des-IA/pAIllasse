@@ -2,23 +2,23 @@
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS
-  GatewayA, GatewayB, GatewayC, NoGateway, Direct,
-  MachineA, MachineB, MachineC, GatewayIdA, GatewayIdB, GatewayIdC,
+  GatewayA, GatewayB, NoGateway, Direct,
+  MachineA, MachineB, GatewayIdA, GatewayIdB,
   LLM, Transcription, Scoring, ProofAssistant, ModelVerifier,
   PeerDiscovery, TurnRelay, DocumentStorage,
   ModelA, ModelB, NoModel, Version1, Version2, NoCapability,
   Request1
 
-Gateways == {GatewayA, GatewayB, GatewayC}
-Machines == {MachineA, MachineB, MachineC}
-GatewayIds == {GatewayIdA, GatewayIdB, GatewayIdC}
+Gateways == {GatewayA, GatewayB}
+Machines == {MachineA, MachineB}
+GatewayIds == {GatewayIdA, GatewayIdB}
 MachineOf(g) == IF g = GatewayA THEN MachineA
-                ELSE IF g = GatewayB THEN MachineB ELSE MachineC
+                ELSE MachineB
 GatewayIdOf(g) == IF g = GatewayA THEN GatewayIdA
-                  ELSE IF g = GatewayB THEN GatewayIdB ELSE GatewayIdC
+                  ELSE GatewayIdB
 Capabilities == {LLM, Transcription, Scoring, ProofAssistant,
                  ModelVerifier, PeerDiscovery, TurnRelay, DocumentStorage}
-ModelCapabilities == {LLM, Transcription}
+ModelCapabilities == {LLM}
 Models == {ModelA, ModelB}
 Versions == {Version1, Version2}
 GatewayCapabilityPairs == Gateways \X Capabilities
