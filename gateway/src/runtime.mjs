@@ -81,18 +81,19 @@ export async function createPersonalGateway({
   try {
     const hasDiscoveryProvider = typeof getPeerDiscoveryRelays === "function";
     const hasTurnProvider = typeof issueTurnCredentials === "function";
-    if (hasDiscoveryProvider !== hasTurnProvider) {
-      throw new TypeError("peer-discovery et turn-relay doivent être configurées ensemble.");
-    }
-    const networkCapabilities = hasDiscoveryProvider ? [
-      { id: "peer-discovery", contractVersion: "1.0.0", operations: ["get-relays"], models: [] },
-      { id: "turn-relay", contractVersion: "1.0.0", operations: ["get-ice-servers"], models: [] }
-    ] : [];
+    const networkCapabilities = [
+      ...(hasDiscoveryProvider ? [
+        { id: "peer-discovery", contractVersion: "1.0.0", operations: ["get-relays"], models: [] }
+      ] : []),
+      ...(hasTurnProvider ? [
+        { id: "turn-relay", contractVersion: "1.0.0", operations: ["get-ice-servers"], models: [] }
+      ] : [])
+    ];
     const manifest = buildManifest(providerModels, [...additionalCapabilities, ...networkCapabilities]);
     const providerHandlers = createProviderCapabilityHandlers({
       vault, models: providerModels, fetchImpl
     });
-    const networkHandlers = hasDiscoveryProvider
+    const networkHandlers = hasDiscoveryProvider || hasTurnProvider
       ? createNetworkCapabilityHandlers({ getPeerDiscoveryRelays, issueTurnCredentials })
       : {};
     const capabilityHandlers = Object.create(null);
