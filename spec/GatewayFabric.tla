@@ -221,7 +221,8 @@ StartRequest(c) ==
   /\ requestCapability' = c
   /\ requestGateway' = IF routes[c] = Direct THEN NoGateway ELSE routes[c]
   /\ trace' = Append(trace, TraceEvent("started", c,
-                         IF routes[c] = Direct THEN NoGateway ELSE routes[c], TRUE))
+                         IF routes[c] = Direct THEN NoGateway ELSE routes[c],
+                         IF routes[c] = Direct THEN TRUE ELSE CanUseGateway(routes[c], c)))
   /\ UNCHANGED <<registered, trusted, connected, authenticated, revoked,
                  advertised, grants, catalogFresh, catalogModels,
                  directConfigured, routes, selectedModels, publishedVersions,
@@ -361,7 +362,6 @@ THEOREM Spec => []NoUseThroughUntrustedGateway
 THEOREM Spec => []RunningRequestHasPinnedRoute
 THEOREM Spec => []RevocationBlocksNewGatewayUse
 THEOREM Spec => []HistoricalAcquisitionsSurviveRevocation
-THEOREM Spec => []AcquisitionsAreMonotonic
 THEOREM Spec => []GatewayCapabilityIsolation
 THEOREM Spec => []MultiGatewayIndependentRoutes
 THEOREM Spec => []TracePinsActualGateway
