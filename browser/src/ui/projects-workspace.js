@@ -89,7 +89,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
       const project = await createLocalProject(database, productId, {
         title: projectTitle.value,
         description: projectDescription.value,
-        relays: relayList
+        relays: discoverViaGateway.checked ? undefined : relayList,
+        gatewayRouter: discoverViaGateway.checked ? gatewayRouter : null
       });
       projects = await listLocalProjects(database, productId);
       renderProjectList();
