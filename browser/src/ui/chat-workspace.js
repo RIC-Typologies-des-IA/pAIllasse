@@ -656,6 +656,10 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         feedback.textContent = "Confirmez explicitement l’exposition de la clé au navigateur, ou utilisez une gateway personnelle.";
         return;
       }
+      if (preset.requiresApiKey && !secret.value.trim()) {
+        feedback.textContent = "Une clé API est requise pour découvrir les modèles de ce fournisseur.";
+        return;
+      }
       const providerId = providerIdForPreset(preset);
       const profile = { id: "discovery", task: "llm", provider: providerId, baseUrl: baseUrl.value, model: model.value };
       try {
