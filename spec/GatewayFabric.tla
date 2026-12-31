@@ -3,12 +3,19 @@ EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS
   GatewayA, GatewayB, GatewayC, NoGateway, Direct,
+  MachineA, MachineB, MachineC, GatewayIdA, GatewayIdB, GatewayIdC,
   LLM, Transcription, Scoring, ProofAssistant, ModelVerifier,
   PeerDiscovery, TurnRelay, DocumentStorage,
   ModelA, ModelB, NoModel, Version1, Version2, NoCapability,
   Request1
 
 Gateways == {GatewayA, GatewayB, GatewayC}
+Machines == {MachineA, MachineB, MachineC}
+GatewayIds == {GatewayIdA, GatewayIdB, GatewayIdC}
+MachineOf(g) == IF g = GatewayA THEN MachineA
+                ELSE IF g = GatewayB THEN MachineB ELSE MachineC
+GatewayIdOf(g) == IF g = GatewayA THEN GatewayIdA
+                  ELSE IF g = GatewayB THEN GatewayIdB ELSE GatewayIdC
 Capabilities == {LLM, Transcription, Scoring, ProofAssistant,
                  ModelVerifier, PeerDiscovery, TurnRelay, DocumentStorage}
 ModelCapabilities == {LLM, Transcription}
@@ -325,6 +332,10 @@ TypeOK ==
                      authorizedAtStart : BOOLEAN])
   /\ Len(trace) <= 2
 
+GatewayIdentityIsMachineScoped ==
+  /\\ \\A g1 \\in Gateways, g2 \\in Gateways :
+       GatewayIdOf(g1) = GatewayIdOf(g2) => MachineOf(g1) = MachineOf(g2)
+
 NoUseThroughUntrustedGateway ==
   \A i \in 1..Len(trace) :
     trace[i].kind = "started" /\ trace[i].gateway # NoGateway
@@ -371,6 +382,7 @@ TracePinsActualGateway ==
 Spec == Init /\ [][Next]_vars
 
 THEOREM Spec => []TypeOK
+THEOREM Spec => []GatewayIdentityIsMachineScoped
 THEOREM Spec => []NoUseThroughUntrustedGateway
 THEOREM Spec => []RunningRequestHasPinnedRoute
 THEOREM Spec => []RevocationBlocksNewGatewayUse
