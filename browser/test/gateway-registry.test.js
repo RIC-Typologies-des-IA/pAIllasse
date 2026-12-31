@@ -207,3 +207,20 @@ test("rejects a manifest timestamp implausibly in the future", async () => {
     }), /confiance, connexion/);
   });
 });
+
+test("routes different capabilities independently across multiple trusted gateways", async () => {
+  await withDatabase(async (db, productId) => {
+    const first = await discoverGateway(db, productId, descriptor("alpha", machineA,
+      "https://alpha.example.test/api"));
+    const second = await discoverGateway(db, productId, descriptor("beta", machineB,
+      "https://beta.example.test/api"));
+    await activate(db, productId, first.gatewayId);
+    await activate(db, productId, second.gatewayId);
+    await setGatewayRoute(db, productId, "llm-inference", { mode: "gateway", gatewayId: first.gatewayId });
+    await setGatewayRoute(db, productId, "scoring", { mode: "gateway", gatewayId: second.gatewayId });
+    await setGatewayRoute(db, productId, "turn-relay", { mode: "gateway", gatewayId: first.gatewayId });
+    assert.equal((await resolveGatewayRoute(db, productId, "llm-inference")).gatewayId, first.gatewayId);
+    assert.equal((await resolveGatewayRoute(db, productId, "scoring")).gatewayId, second.gatewayId);
+    assert.equal((await resolveGatewayRoute(db, productId, "turn-relay")).gatewayId, first.gatewayId);
+  });
+});
