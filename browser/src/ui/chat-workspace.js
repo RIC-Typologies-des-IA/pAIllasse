@@ -41,7 +41,7 @@ const providerIdForPreset = preset => preset.protocol === "anthropic"
   ? "anthropic" : preset.protocol === "lemonade" ? "lemonade" : "openai-compatible";
 
 function responseText(response) {
-  if (typeof response?.content === "string") return response.content;
+  if (typeof response?.content === "string") return response.content;\n  const assistantContent = response?.choices?.[0]?.message?.content;\n  if (typeof assistantContent === "string") return assistantContent;
   if (Array.isArray(response?.content)) {
     return response.content.filter(part => part?.type === "text").map(part => part.text || "").join("\n");
   }
