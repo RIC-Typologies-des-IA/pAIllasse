@@ -26,7 +26,7 @@ Le modèle pAIllasse généralise cette base : une gateway peut être personnell
 
 ### 2.1 OAuth 2.0 for Browser-Based Applications — RFC 10017
 
-La RFC 10017 (2025) classe le BFF en tête des architectures OAuth pour applications navigateur : le composant serveur détient les jetons d'accès/renouvellement et relaie les appels ; aucun jeton fournisseur n'est exposé à l'application web. Le token-mediating backend et le client OAuth entièrement navigateur offrent des garanties plus faibles.
+La RFC 10017 (août 2026) classe le BFF en tête des architectures OAuth pour applications navigateur : le composant serveur détient les jetons d'accès/renouvellement et relaie les appels ; aucun jeton fournisseur n'est exposé à l'application web. Le token-mediating backend et le client OAuth entièrement navigateur offrent des garanties plus faibles.
 
 Application pAIllasse : une gateway personnelle est un BFF local, avec un périmètre de capacités beaucoup plus large que l'inférence. Le navigateur doit uniquement obtenir une session éphémère vers la gateway ; jamais le secret amont.
 
@@ -42,7 +42,7 @@ Référence : https://www.rfc-editor.org/rfc/rfc8252.html
 
 ### 2.3 Local Network Access (LNA) des navigateurs
 
-Chrome a déployé le contrôle Local Network Access à partir de la version 142. Il soumet les accès d'une origine publique vers localhost ou le réseau local à une permission navigateur, dans un contexte sécurisé. Les permissions deviennent plus granulaires (loopback-network / local-network). Cette permission est une défense supplémentaire du navigateur, pas une authentification de la gateway.
+Chrome a commencé à déployer le contrôle Local Network Access avec Chrome 142 : les accès d'une origine publique vers localhost ou le réseau local sont soumis à une permission navigateur dans un contexte sécurisé. Chrome 145 distingue les permissions loopback-network et local-network. Cette permission est une défense supplémentaire du navigateur, pas une authentification de la gateway. La gateway doit donc conserver ses contrôles Host, Origin et session indépendamment du navigateur.
 
 Application : la PWA doit expliquer et demander l'autorisation LNA au moment du raccordement. Le client ne doit pas considérer l'échec de cette permission comme une panne du fournisseur. Les autres navigateurs et versions doivent être testés ; il faut conserver un parcours de déploiement où la gateway sert aussi la PWA en même origine lorsque cela est utile.
 
