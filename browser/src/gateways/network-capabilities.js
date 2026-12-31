@@ -105,12 +105,12 @@ export async function loadPeerDiscoveryConfiguration(router, {
   now = Date.now()
 } = {}) {
   requireRouter(router);
-  const result = await router.invoke("peer-discovery", {
+  const response = await router.invoke("peer-discovery", {
     operation: "get-relays",
     input: {},
     requestId: requireRequestId(id)
   });
-  return normalizePeerDiscoveryConfiguration(result, { now });
+  return normalizePeerDiscoveryConfiguration(response?.result ?? response, { now });
 }
 
 /** Load short-lived TURN credentials. They are returned in memory and never persisted here. */
@@ -119,10 +119,10 @@ export async function loadTurnRelayConfiguration(router, {
   now = Date.now()
 } = {}) {
   requireRouter(router);
-  const result = await router.invoke("turn-relay", {
+  const response = await router.invoke("turn-relay", {
     operation: "get-ice-servers",
     input: {},
     requestId: requireRequestId(id)
   });
-  return normalizeTurnRelayConfiguration(result, { now });
+  return normalizeTurnRelayConfiguration(response?.result ?? response, { now });
 }
