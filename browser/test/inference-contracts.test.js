@@ -66,7 +66,7 @@ test("résout un profil direct et une Gateway selon les capacités déclarées",
   assert.equal(resolveInferenceRoute({ task: "scoring", routing, profiles }).provider, "lemonade-systemone");
   const gateway = resolveInferenceRoute({ task: "audio", routing, profiles });
   assert.equal(gateway.task, "transcription");
-  assert.equal(gateway.credentials, "include");
+  assert.equal(gateway.credentials, "omit");
 });
 
 test("refuse les routes vers une Gateway qui ne déclare pas la tâche", () => {
