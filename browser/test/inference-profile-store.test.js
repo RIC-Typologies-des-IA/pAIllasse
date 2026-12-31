@@ -37,6 +37,23 @@ test("stores provider profiles without embedding API secrets", async () => {
   });
 });
 
+test("binds profiles and credential references to the owning machine", async () => {
+  await withDatabase(async (db, productId) => {
+    const machineA = "machine:" + "a".repeat(64);
+    const machineB = "machine:" + "b".repeat(64);
+    const profile = await saveInferenceProfile(db, productId, {
+      id: "local-engine", task: "llm", provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:1234/v1", model: "local-model", credentialRef: null
+    }, { machineId: machineA, secret: "machine-secret" });
+    assert.equal(profile.machineId, machineA);
+    assert.equal(profile.engineId, "engine:" + machineA + ":local-engine");
+    assert.equal(profile.credentialRef, "provider-key:" + profile.engineId);
+    assert.equal((await loadInferenceProfiles(db, { id: productId }, { machineId: machineA }))[0].engineId, profile.engineId);
+    assert.deepEqual(await loadInferenceProfiles(db, { id: productId }, { machineId: machineB }), []);
+    assert.equal(await credentialForProfile(db, productId, profile), "machine-secret");
+  });
+});
+
 test("loads product defaults until a local profile configuration exists", async () => {
   await withDatabase(async (db, productId) => {
     const product = { id: productId, inference: { profiles: [{

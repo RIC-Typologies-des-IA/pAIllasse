@@ -47,7 +47,7 @@ export async function saveInferenceProfile(db, productId, input, { secret = "", 
   const profile = normalizeInferenceProfile(input);
   let credentialRef = profile.credentialRef;
   if (secret) {
-    credentialRef = "provider-key:" + profile.id;
+    credentialRef = "provider-key:" + (profile.engineId || profile.id);
     await saveCredential(db, productId, credentialRef, secret);
   }
   const savedProfile = { ...profile, credentialRef };

@@ -5,6 +5,7 @@ import {
   loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import { loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
@@ -54,7 +55,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const database = storageState.db;
   const productId = product.id;
   const identity = await createLocalParticipantIdentity(database, productId);
-  const actorId = identity.id;
+  const linkedIdentity = await loadLinkedParticipantIdentity(database, productId);
+  const actorId = linkedIdentity?.identityId || identity.identityId || identity.id;
   const registry = createDefaultInferenceRegistry();
   const policy = {
     taskId: "conversation",
@@ -283,8 +285,8 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     await openConversation(conversation.id);
   }
 
-  async function persistAssistantMessage(message, content, messageStatus) {
-    const updated = { ...message, content, status: messageStatus, updatedAt: now() };
+  async function persistAssistantMessage(message, content, messageStatus, inferenceProvenance = null) {
+    const updated = { ...message, content, status: messageStatus, updatedAt: now(), ...(inferenceProvenance ? { inferenceProvenance } : {}) };
     await putConversationMessage(database, productId, updated);
     const conversation = await getConversation(database, productId, message.conversationId);
     if (conversation) await putConversation(database, productId, { ...conversation, updatedAt: now() });
@@ -345,7 +347,11 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         payload: { messages: requestMessages, temperature: 0.4 },
         credential, signal: controller.signal
       });
-      await persistAssistantMessage(assistant.message, responseText(response), "complete");
+      await persistAssistantMessage(assistant.message, responseText(response), "complete", {
+        engineId: profile.engineId || inferenceEngineId(machine.machineId, profile.id),
+        machineId: machine.machineId, profileId: profile.id, provider: profile.provider,
+        model: profile.model, task: "llm", executedAt: now()
+      });
       setStatus("Réponse terminée.", "success");
     } catch (error) {
       const aborted = error?.name === "AbortError" || controller?.signal.aborted;

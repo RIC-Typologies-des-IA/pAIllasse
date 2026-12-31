@@ -116,6 +116,7 @@ async function createOrLoadIdentity(database, productId, id, kind, projectId = n
   const record = {
     id, kind, projectId, version: 1,
     publicKey: material.publicKey,
+    identityId: await participantIdentityId(material.publicKey),
     privateKeyCredentialId,
     createdAt: Date.now()
   };
