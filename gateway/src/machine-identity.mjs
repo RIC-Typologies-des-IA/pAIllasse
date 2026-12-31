@@ -156,16 +156,28 @@ export async function createGatewayMachineIdentitySigner(vault) {
     machineId,
     ownerIdentityId,
     async createIdentityProof(payload) {
+      // Re-read the key from the vault for every proof. Locking the vault
+      // therefore disables signing instead of leaving a private key closure alive.
+      const currentPrivatePem = await readSecret(vault, GATEWAY_MACHINE_PRIVATE_KEY_REF);
+      const currentEnvelope = normalizeCertificateEnvelope(JSON.parse(
+        await readSecret(vault, GATEWAY_MACHINE_LINK_CERTIFICATE_REF)
+      ));
+      if (currentEnvelope.certificate.machineId !== machineId ||
+          currentEnvelope.certificate.identityId !== ownerIdentityId) {
+        throw new Error("L'identité machine active a changé.");
+      }
+      const currentPrivateKey = createPrivateKey(currentPrivatePem);
       const signedPayload = {
         protocol: "paillasse-machine-proof", version: 1,
         identityId: ownerIdentityId, machineId, payload
       };
       const signature = sign("sha256", Buffer.from(canonicalJson(signedPayload), "utf8"), {
-        key: privateKey, dsaEncoding: "ieee-p1363"
+        key: currentPrivateKey, dsaEncoding: "ieee-p1363"
       }).toString("base64url");
       return Object.freeze({
         identityId: ownerIdentityId, machineId,
-        certificate, certificateSignature: envelope.signature,
+        certificate: currentEnvelope.certificate,
+        certificateSignature: currentEnvelope.signature,
         payload: signedPayload, signature
       });
     }
