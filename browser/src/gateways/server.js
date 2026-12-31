@@ -80,7 +80,7 @@ export function createGatewayRequestHandler({
     return principal;
   }
 
-  function cacheResponse(requestId, rawBody, promise) {
+  function cacheResponse(requestId, rawBody, execute) {
     const existing = idempotency.get(requestId);
     if (existing) {
       if (existing.rawBody !== rawBody) {
@@ -92,6 +92,7 @@ export function createGatewayRequestHandler({
       const oldest = idempotency.keys().next().value;
       if (oldest) idempotency.delete(oldest);
     }
+    const promise = Promise.resolve().then(execute);
     idempotency.set(requestId, { rawBody, promise });
     return promise;
   }
@@ -144,7 +145,8 @@ export function createGatewayRequestHandler({
         }
         const principal = await requirePrincipal(request);
         const cacheKey = principal.identityId + ":" + requestId;
-        const promise = (async () => {
+        const rawIdempotencyBody = capabilityId + "\\n" + raw;
+        return jsonResponse(200, await cacheResponse(cacheKey, rawIdempotencyBody, async () => {
           try {
             const operation = requireText(value?.operation, "operation", 80);
             const manifest = await currentManifest();
@@ -183,8 +185,7 @@ export function createGatewayRequestHandler({
                 retryable: error?.retryable === true
               } };
           }
-        })();
-        return jsonResponse(200, await cacheResponse(cacheKey, raw, promise));
+        }));
       }
       return jsonResponse(404, { error: { code: "NOT_FOUND", message: "Route gateway inconnue." } });
     } catch (error) {
