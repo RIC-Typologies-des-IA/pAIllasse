@@ -25,7 +25,7 @@ GatewayCapabilityPairs == Gateways \X Capabilities
 RouteTargets == Gateways \cup {Direct}
 
 VARIABLES registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
-          advertised, grants, catalogFresh, catalogModels,
+          advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
           directConfigured, routes, selectedModels,
           requestStatus, requestCapability, requestGateway,
           publishedVersions, acquiredVersions, trace
@@ -157,16 +157,30 @@ AdvertiseCapability(g, c) ==
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
 
-GrantCapability(g, c) ==
+GrantCapability(g, c, v) ==
   /\ g \in trusted
   /\ g \notin revoked
   /\ <<g, c>> \in advertised
+  /\ <<g, c, v>> \in advertisedContracts
   /\ <<g, c>> \notin grants
   /\ grants' = grants \cup {<<g, c>>}
+  /\ grantedContracts' = grantedContracts \cup {<<g, c, v>>}
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
-                 advertised, catalogFresh, catalogModels, directConfigured,
-                 routes, selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 advertised, advertisedContracts, catalogFresh, catalogModels, directConfigured,
+                 routes, selectedModels, requestStatus, requestCapability, requestGateway,
+                 publishedVersions, acquiredVersions, trace>>
+
+UpdateCapabilityContract(g, c, v) ==
+  /\ <<g, c>> \in advertised
+  /\ v \in Versions
+  /\ advertisedContracts' = {p \in advertisedContracts : p[1] # g \/ p[2] # c} \cup {<<g, c, v>>}
+  /\ grants' = grants \ {<<g, c>>}
+  /\ grantedContracts' = {p \in grantedContracts : p[1] # g \/ p[2] # c}
+  /\ catalogFresh' = catalogFresh \ {<<g, c>>}
+  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
+                 advertised, catalogModels, directConfigured, routes, selectedModels,
+                 requestStatus, requestCapability, requestGateway,
+                 publishedVersions, acquiredVersions, trace>>
 
 PublishCatalog(g, c, models) ==
   /\ g \in connected
@@ -235,11 +249,12 @@ DisconnectGateway(g) ==
 RevokeCapability(g, c) ==
   /\ <<g, c>> \in grants
   /\ grants' = grants \ {<<g, c>>}
+  /\ grantedContracts' = {p \in grantedContracts : p[1] # g \/ p[2] # c}
   /\ catalogFresh' = catalogFresh \ {<<g, c>>}
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
-                 advertised, catalogModels, directConfigured, routes,
-                 selectedModels, requestStatus, requestCapability,
-                 requestGateway, publishedVersions, acquiredVersions, trace>>
+                 advertised, advertisedContracts, catalogModels, directConfigured, routes,
+                 selectedModels, requestStatus, requestCapability, requestGateway,
+                 publishedVersions, acquiredVersions, trace>>
 
 RevokeGateway(g) ==
   /\ g \in registered
@@ -347,7 +362,8 @@ Next ==
   \/ \E g \in Gateways : FailGatewayConnection(g)
   \/ \E g \in Gateways : AuthenticateGateway(g)
   \/ \E g \in Gateways, c \in Capabilities : AdvertiseCapability(g, c)
-  \/ \E g \in Gateways, c \in Capabilities : GrantCapability(g, c)
+  \/ \E g \in Gateways, c \in Capabilities, v \in Versions : GrantCapability(g, c, v)
+  \/ \E g \in Gateways, c \in Capabilities, v \in Versions : UpdateCapabilityContract(g, c, v)
   \/ \E g \in Gateways, c \in Capabilities, ms \in SUBSET Models : PublishCatalog(g, c, ms)
   \/ \E g \in Gateways, c \in Capabilities : MarkCatalogStale(g, c)
   \/ \E c \in ModelCapabilities, m \in Models : SelectModel(c, m)
