@@ -1,0 +1,108 @@
+# Protocole d'échange avec une gateway pAIllasse
+
+## 1. Principes
+
+Le protocole est indépendant des capacités métier. Une gateway expose un manifeste signé et des opérations versionnées. L'identité de la gateway est son `gatewayId`, rattaché à un `machineId` ; les URL ne sont que des points d'accès. Plusieurs URL peuvent être associées à la même identité uniquement après vérification de la preuve machine.
+
+Le client distingue strictement :
+- découverte d'une adresse ;
+- vérification de l'identité machine ;
+- confiance accordée par l'utilisateur ou la politique ;
+- connexion de transport ;
+- authentification de session ;
+- manifeste de capacités vérifié ;
+- grant par capacité ;
+- route sélectionnée.
+
+Aucune de ces étapes ne peut être déduite d'une autre.
+
+## 2. Découverte
+
+Un mécanisme de découverte peut annoncer une URL et une identité candidate. Cette annonce est non fiable jusqu'à vérification cryptographique.
+
+Le document de découverte recommandé est servi à `/.well-known/paillasse-gateway` et contient :
+- `protocol: "paillasse-gateway"`, `protocolVersion: 1` ;
+- `gatewayId`, `machineId`, `localId`, `ownerIdentityId` ;
+- clé publique machine et preuve signée liant l'URL à cette identité ;
+- endpoint de manifeste et version minimale du protocole.
+
+La réponse doit être authentifiée par une preuve vérifiable avec les mécanismes d'identité machine de pAIllasse. La découverte seule n'accorde aucun droit.
+
+## 3. Session et manifeste
+
+Après vérification de l'identité et décision de confiance, le client ouvre un transport HTTPS/WebSocket/WebRTC adapté et établit une session authentifiée. Les jetons sont éphémères, gardés en mémoire et ne sont jamais enregistrés dans le registre, le harnais ou les traces.
+
+Le manifeste est obtenu sur `GET /v1/manifest` et contient :
+- protocole et version ;
+- révision immuable du manifeste ;
+- capacités exposées et version de leur contrat ;
+- opérations ;
+- catalogue exact de modèles lorsque la capacité en expose ;
+- limites et contraintes propres à la capacité ;
+- horodatage et preuve d'authenticité.
+
+Un manifeste incomplet, invalide, non authentifié ou périmé n'est pas utilisable pour un dispatch. Un catalogue de modèles est propre à une capacité et à une gateway. Un identifiant de modèle n'est jamais interprété globalement sans son contexte fournisseur/gateway.
+
+## 4. Invocation générique
+
+Le transport générique utilise :
+
+`POST /v1/capabilities/{capabilityId}/invoke`
+
+Corps :
+
+```json
+{
+  "protocolVersion": 1,
+  "requestId": "uuid",
+  "operation": "generate",
+  "contractVersion": "1.0.0",
+  "manifestRevision": "42",
+  "modelId": "provider-model-exact-id",
+  "input": {}
+}
+```
+
+La réponse est une enveloppe JSON versionnée :
+
+```json
+{
+  "protocolVersion": 1,
+  "requestId": "uuid",
+  "status": "succeeded",
+  "result": {}
+}
+```
+
+En cas d'erreur, `status` vaut `failed` et `error` contient un code stable, un message non sensible et éventuellement un indicateur de réessayabilité. Les erreurs ne doivent jamais inclure de secret fournisseur.
+
+Les capacités définissent leurs propres schémas `input` et `result`. Le protocole commun ne tente pas de normaliser les données de scoring, de preuve, de vérification ou de stockage dans un format unique.
+
+## 5. Idempotence, concurrence et traces
+
+- `requestId` est une clé d'idempotence stable pour une tentative ; une nouvelle tentative explicite reçoit un nouvel identifiant et référence le précédent.
+- Le serveur ne doit pas exécuter deux fois une requête acceptée avec le même `requestId`.
+- Une requête en cours épingle `gatewayId`, `machineId`, `capabilityId`, version du contrat, révision du manifeste, modèle exact et grant.
+- Aucun changement de route ne redirige une requête en cours.
+- Une déconnexion ou révocation clôture explicitement la tentative : résultat reçu, échec, annulation ou résultat inconnu. Le client ne fabrique pas un succès et ne rejoue pas implicitement sur une autre gateway.
+- La trace enregistre le fournisseur réel, l'identité machine, l'opération, les versions, les dates, les statuts, la causalité et les références/hash des données, jamais les jetons ou clés API.
+
+## 6. Révocation
+
+La révocation d'un grant de capacité interdit les nouvelles invocations de cette capacité ; elle n'affecte pas les autres capacités fournies par la même gateway.
+
+La révocation globale interdit toute nouvelle utilisation de la gateway et invalide ses sessions. Les versions et documents déjà acquis restent accessibles localement, sous réserve de leurs droits historiques. Une révocation ne peut pas effacer à distance une copie déjà téléchargée.
+
+## 7. Transport et sécurité
+
+- HTTPS obligatoire hors boucle locale.
+- Les URL ne contiennent jamais de credentials, de query secrets ou de fragments.
+- Les jetons de session sont transmis dans les en-têtes ou le mécanisme de session du transport, jamais dans l'URL.
+- Le serveur doit appliquer authentification, autorisation par capacité, quotas, limites de taille, timeouts et protection contre les replays.
+- TURN est une capacité de relais de transport, pas un proxy applicatif général. Les credentials TURN sont temporaires et limités par durée et usage.
+- Les capacités de découverte, TURN, stockage et inférence restent indépendantes.
+- Une gateway peut fournir plusieurs capacités et un client peut utiliser plusieurs gateways simultanément.
+
+## 8. État de réalisation
+
+Le registre navigateur et ses contrats de capacité sont implémentés. Le client de transport générique définit le contrat d'invocation côté navigateur. Le serveur gateway, les adaptateurs de capacités, la preuve de découverte et le protocole de session interopérable restent à implémenter et à tester de bout en bout ; les callbacks de vérification et d'authentification ne sont pas des mécanismes cryptographiques fictifs.
