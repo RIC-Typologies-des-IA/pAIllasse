@@ -1,10 +1,10 @@
 import { addSetting, getSetting, putSetting } from "../storage/indexeddb.js";
 import { canonicalJson, signCanonicalPayload, verifyCanonicalPayload, isValidPublicKeyJwk, participantIdentityId } from "./identity-vault.js";
+export { machineResourceId, inferenceEngineId } from "../identity/resource-ids.js";
 
 const MACHINE_KEY = "identity:machine:v1";
 const LINK_REQUEST_KEY = "identity:machine-link:pending:v1";
 const LINKED_IDENTITY_KEY = "identity:participant:linked:v1";
-const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,255}$/;
 const encoder = new TextEncoder();
 
 function cryptoApi() {
@@ -73,19 +73,6 @@ export async function renameMachine(db, productId, machineId, displayName, { aut
   const updated = { ...machine, displayName: displayName.trim(), renamedAt: Date.now() };
   await putSetting(db, productId, MACHINE_KEY, updated);
   return Object.freeze(updated);
-}
-
-export function machineResourceId(machineId, resourceKind, localId) {
-  if (typeof machineId !== "string" || !/^machine:[a-f0-9]{64}$/.test(machineId) ||
-      !["engine", "profile", "gateway", "tool", "runtime", "device-resource"].includes(resourceKind) ||
-      typeof localId !== "string" || !ID_PATTERN.test(localId)) {
-    throw new TypeError("Identité de ressource machine invalide.");
-  }
-  return resourceKind + ":" + machineId + ":" + localId;
-}
-
-export function inferenceEngineId(machineId, localProfileId) {
-  return machineResourceId(machineId, "engine", localProfileId);
 }
 
 export async function createMachineLinkRequest(db, productId, machine, { now = Date.now(), ttlMs = 5 * 60 * 1000 } = {}) {

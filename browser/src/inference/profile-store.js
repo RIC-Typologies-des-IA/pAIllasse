@@ -1,7 +1,7 @@
 import { getSetting, putSetting } from "../storage/indexeddb.js";
 import { normalizeApiBase } from "./http.js";
 import { saveCredential, loadCredential, deleteCredential } from "../security/credential-vault.js";
-import { inferenceEngineId } from "../collaboration/machine-identity.js";
+import { inferenceEngineId } from "../identity/resource-ids.js";
 
 export const INFERENCE_PROFILES_KEY = "inference:profiles:v1";
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;

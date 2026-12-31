@@ -243,21 +243,27 @@ export async function executeHarnessRelease(release, { context = {}, executors =
   const result = await executeWorkflow(release.definition.graph, { context, executors, maxSteps });
   const algorithmBundle = release.definition.components.filter(component => component.kind === "algorithm")
     .map(({ id, version, digest }) => ({ id, version, digest }));
-  const trace = result.trace.map((event, index) => ({
-    ...event, eventId: (traceContext.runId || release.releaseId) + ":" + index,
-    runId: traceContext.runId || null, branchId: traceContext.branchId || null,
-    harnessReleaseId: release.releaseId, harnessDigest: release.digest, algorithmBundle,
-    declaredEngineRef: release.definition.graph.steps.find(step => step.id === event.stepId)?.engineRef || null,
-    declaredEngineId: release.definition.components.find(component =>
-      component.id === release.definition.graph.steps.find(step => step.id === event.stepId)?.engineRef)?.engineId || null,
-    declaredMachineId: release.definition.components.find(component =>
-      component.id === release.definition.graph.steps.find(step => step.id === event.stepId)?.engineRef)?.machineId || null,
-    engineId: traceContext.engineIdByStep?.[event.stepId] || null,
-    machineId: traceContext.machineIdByStep?.[event.stepId] || null,
-    provider: traceContext.providerByStep?.[event.stepId] || null,
-    model: traceContext.modelByStep?.[event.stepId] || null,
-    peerId: traceContext.peerByStep?.[event.stepId] || null,
-    ownerId: traceContext.ownerByStep?.[event.stepId] || null
-  }));
-  return { values: result.values, trace };
+  const trace = result.trace.map((event, index) => {
+    const step = release.definition.graph.steps.find(candidate => candidate.id === event.stepId);
+    const declaredEngine = release.definition.components.find(component => component.id === step?.engineRef);
+    const engineId = traceContext.engineIdByStep?.[event.stepId] || null;
+    const machineId = traceContext.machineIdByStep?.[event.stepId] || null;
+    if ((engineId || machineId) && (!engineId || !machineId || !/^machine:[a-f0-9]{64}$/.test(machineId) ||
+        !engineId.startsWith("engine:" + machineId + ":") || engineId.length <= ("engine:" + machineId + ":").length)) {
+      throw new Error("La résolution effective du moteur n'est pas rattachée à une identité de machine valide.");
+    }
+    return {
+      ...event, eventId: (traceContext.runId || release.releaseId) + ":" + index,
+      runId: traceContext.runId || null, branchId: traceContext.branchId || null,
+      harnessReleaseId: release.releaseId, harnessDigest: release.digest, algorithmBundle,
+      declaredEngineRef: step?.engineRef || null,
+      declaredEngineId: declaredEngine?.engineId || null,
+      declaredMachineId: declaredEngine?.machineId || null,
+      engineId, machineId,
+      provider: traceContext.providerByStep?.[event.stepId] || null,
+      model: traceContext.modelByStep?.[event.stepId] || null,
+      peerId: traceContext.peerByStep?.[event.stepId] || null,
+      ownerId: traceContext.ownerByStep?.[event.stepId] || null
+    };
+  });
 }

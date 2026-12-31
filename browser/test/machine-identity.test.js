@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import { createLocalParticipantIdentity, participantIdentityId, renameParticipantIdentity } from "../src/collaboration/identity-vault.js";
+import { normalizeInferenceRouting, resolveInferenceRoute } from "../src/inference/routing.js";
 import {
   acceptMachineLinkCertificate, approveMachineLinkRequest, createMachineIdentityProof,
   createMachineLinkRequest, ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity,
@@ -111,3 +112,19 @@ test("assigns a stable participant identity id and gates the human-readable name
   });
 });
 
+
+test("qualifies machine-dependent gateways with the owning machine identity", () => {
+  const localMachine = "machine:" + "e".repeat(64);
+  const remoteMachine = "machine:" + "f".repeat(64);
+  const routing = {
+    routes: { llm: { mode: "gateway", gatewayId: "gateway-local" } },
+    gateways: [{ id: "gateway-local", baseUrl: "https://gateway.example/v1", capabilities: ["llm"] }]
+  };
+  const local = resolveInferenceRoute({ task: "llm", routing, machineId: localMachine });
+  assert.equal(local.machineId, localMachine);
+  assert.equal(local.resourceId, "gateway:" + localMachine + ":gateway-local");
+  const remote = normalizeInferenceRouting({
+    ...routing, gateways: [{ ...routing.gateways[0], machineId: remoteMachine }]
+  });
+  assert.equal(remote.gateways[0].resourceId, "gateway:" + remoteMachine + ":gateway-local");
+});

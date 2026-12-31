@@ -23,3 +23,9 @@ Toute ressource dépendante d'une machine est qualifiée par l'identifiant de ma
 ## Sécurité et limites
 
 La clé privée machine est non exportable et reste dans le stockage local. Le certificat de rattachement ne contient aucune clé privée. La demande est à usage unique et expire après cinq minutes. La révocation des machines, la rotation de clés, la récupération après perte de tous les appareils et l'interface de scan/affichage QR restent des étapes suivantes. Un QR code ne doit jamais être considéré comme une authentification sans vérification de signature.
+
+## Portée de l'identité machine dans le navigateur
+
+Dans cette implémentation web, une « machine » désigne une installation pAIllasse sur une origine et un profil de stockage navigateur donnés. Le navigateur ne fournit pas d'identifiant matériel stable et l'application n'essaie pas de fingerprint le matériel. Deux profils de navigateur sur le même ordinateur peuvent donc avoir deux identités de machine distinctes, puis être rattachés à la même identité participante par le protocole de certificat.
+
+Les noms d'identité participante et de machine sont des métadonnées lisibles, jamais des identifiants. Le callback `authorize` des opérations de renommage doit être fourni par le futur adaptateur d'authentification ; cette tranche ne prétend pas implémenter un fournisseur de login.
