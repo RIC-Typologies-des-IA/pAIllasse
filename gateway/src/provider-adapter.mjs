@@ -4,9 +4,8 @@ const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/;
 const SECRET_REF = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,159}$/;
 const CAPABILITY_ID = /^[a-z][a-z0-9-]{0,79}$/;
 const FORBIDDEN_INPUT_KEYS = new Set([
-  "apiKey", "api_key", "authorization", "credential", "credentials",
-  "baseUrl", "base_url", "endpoint", "url", "secret", "secretRef",
-  "secret_ref", "providerKey", "provider_key"
+  "apikey", "authorization", "credential", "credentials",
+  "baseurl", "endpoint", "url", "secret", "secretref", "providerkey"
 ]);
 
 function requireText(value, label, max = 2048) {
@@ -41,7 +40,8 @@ function rejectCredentialFields(value, depth = 0) {
     return;
   }
   for (const [key, nested] of Object.entries(value)) {
-    if (FORBIDDEN_INPUT_KEYS.has(key)) {
+    const normalizedKey = key.toLowerCase().replace(/[_-]/g, "");
+    if (FORBIDDEN_INPUT_KEYS.has(normalizedKey)) {
       throw new Error("Le client ne peut pas fournir de credentials ni de destination amont.");
     }
     rejectCredentialFields(nested, depth + 1);
