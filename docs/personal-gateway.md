@@ -117,3 +117,12 @@ Le modèle spec/GatewayCredentialExposure.tla distingue gateway, direct sans sec
 Le client appelle le point well-known, vérifie les métadonnées publiques, demande une preuve cryptographique fraîche et vérifie que celle-ci lie le nonce, l'endpoint, le gatewayId, le machineId et l'identité propriétaire. Ce n'est qu'après cette vérification qu'il consomme le code d'appairage. Il vérifie ensuite le manifeste signé avant de rendre les capacités éligibles.
 
 Aucun grant n'est créé automatiquement. L'utilisateur doit autoriser chaque capacité annoncée, puis la route correspondante est enregistrée. Un nouvel appairage pour la même origine invalide les anciennes sessions de cette origine. La déconnexion révoque le jeton courant et marque la gateway déconnectée ; les grants historiques restent conservés mais ne permettent plus de dispatch tant que la connexion et le manifeste ne sont pas de nouveau valides.
+
+
+## Déploiements à capacité unique
+
+Une gateway n'est pas tenue de fournir l'inférence. Le runtime accepte désormais un catalogue de fournisseurs vide dès lors qu'au moins une autre capacité est configurée. Les capacités `peer-discovery` et `turn-relay` sont indépendantes : une gateway peut n'exposer que la découverte, une autre uniquement TURN, une autre les deux. Il n'existe pas de dépendance protocolaire entre ces deux capacités.
+
+Le client ne transmet aucun paramètre de serveur de relais ni credential TURN choisi arbitrairement : les capacités réseau reçoivent une requête vide et dérivent leur résultat de l'identité authentifiée et du contexte de politique côté gateway. Les credentials TURN sont temporaires et bornés en durée. La découverte retourne des relais WSS validés.
+
+Un test runtime couvre maintenant une gateway personnelle « découverte seule », sans modèle d'inférence et sans TURN, depuis le pairing jusqu'à l'appel authentifié de la capacité.
