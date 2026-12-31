@@ -17,10 +17,41 @@ function normalizeEndpoint(value) {
 
 async function readJson(response, label, maxBytes = 32_768) {
   if (!response?.ok) throw new Error(label + " : réponse HTTP invalide (" + response?.status + ").");
-  const contentLength = Number(response.headers?.get?.("content-length"));
-  if (Number.isFinite(contentLength) && contentLength > maxBytes) throw new RangeError(label + " trop volumineux.");
-  const text = await response.text();
-  if (new TextEncoder().encode(text).byteLength > maxBytes) throw new RangeError(label + " trop volumineux.");
+  const declaredLength = response.headers?.get?.("content-length");
+  if (declaredLength !== null && declaredLength !== undefined &&
+      /^\\d+$/.test(declaredLength) && Number(declaredLength) > maxBytes) {
+    throw new RangeError(label + " trop volumineux.");
+  }
+  let text;
+  if (response.body?.getReader) {
+    const reader = response.body.getReader();
+    const chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel();
+          throw new RangeError(label + " trop volumineux.");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const bytes = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } else {
+    text = await response.text();
+    if (new TextEncoder().encode(text).byteLength > maxBytes) throw new RangeError(label + " trop volumineux.");
+  }
   try { return JSON.parse(text); }
   catch { throw new TypeError(label + " n'est pas un JSON valide."); }
 }
