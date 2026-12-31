@@ -33,3 +33,7 @@ Les noms d'identité participante et de machine sont des métadonnées lisibles,
 ## Invariant formelle
 
 Le modèle `spec/InferenceBroker.tla` relie désormais chaque moteur abstrait à une machine et à un identifiant moteur global. `EngineIdentityIsMachineScoped` interdit qu'un même identifiant moteur global désigne deux machines distinctes ; les traces de runs et de branches conservent les deux identifiants. Le modèle est fini et sert à vérifier l'invariant de liaison, pas à prouver la sécurité cryptographique du protocole.
+
+## Catalogue des moteurs
+
+`browser/src/inference/engine-catalog.js` normalise les annonces de moteurs, vérifie que chaque `engineId` correspond exactement au `machineId` annoncé, fusionne les doublons sans accepter de substitution silencieuse et filtre les moteurs réellement disponibles par famille de tâches. Les profils locaux produisent des entrées `configured`, pas `available` : une disponibilité effective doit être confirmée par le runtime/broker. Les annonces distantes devront être authentifiées par une preuve machine et un grant avant d'être intégrées au catalogue ; la normalisation structurelle seule ne constitue pas une preuve de confiance.

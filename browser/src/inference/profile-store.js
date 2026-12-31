@@ -2,6 +2,7 @@ import { getSetting, putSetting } from "../storage/indexeddb.js";
 import { normalizeApiBase } from "./http.js";
 import { saveCredential, loadCredential, deleteCredential } from "../security/credential-vault.js";
 import { inferenceEngineId } from "../identity/resource-ids.js";
+import { localProfilesToEngineCatalog } from "./engine-catalog.js";
 
 export const INFERENCE_PROFILES_KEY = "inference:profiles:v1";
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
@@ -72,4 +73,12 @@ export async function removeInferenceProfile(db, productId, profileId, { default
 export async function credentialForProfile(db, productId, profile) {
   if (!profile?.credentialRef) return "";
   return loadCredential(db, productId, profile.credentialRef);
+}
+
+export async function loadLocalInferenceEngineCatalog(db, product, { machineId, observedAt = Date.now() } = {}) {
+  if (typeof machineId !== "string" || !/^machine:[a-f0-9]{64}$/.test(machineId)) {
+    throw new TypeError("Une identité de machine est requise pour construire le catalogue local des moteurs.");
+  }
+  const profiles = await loadInferenceProfiles(db, product, { machineId });
+  return localProfilesToEngineCatalog(profiles, machineId, { observedAt });
 }
