@@ -1,0 +1,95 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { createPersonalGateway } from "../src/runtime.mjs";
+
+const ORIGIN = "https://ric-typologies-des-ia.github.io";
+const MACHINE = "machine:" + "a".repeat(64);
+
+test("personal runtime keeps provider credentials server-side across pairing and inference", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "paillasse-personal-gateway-"));
+  const runtime = await createPersonalGateway({
+    identity: {
+      machineId: MACHINE,
+      localId: "personal",
+      gatewayId: "gateway:" + MACHINE + ":personal",
+      ownerIdentityId: "participant:test",
+      name: "Personal gateway"
+    },
+    vaultPath: join(directory, "vault", "credentials.vault"),
+    vaultPassphrase: "a-very-long-test-passphrase",
+    initializeVault: true,
+    providerModels: [{
+      id: "llm:default",
+      label: "Default model",
+      capabilityId: "llm-inference",
+      endpoint: "https://provider.example/v1/chat/completions",
+      upstreamModel: "provider-model",
+      credentialRef: "provider:primary"
+    }],
+    createIdentityProof: async challenge => ({ testOnly: true, nonce: challenge.nonce || null }),
+    allowedOrigins: [ORIGIN],
+    host: "127.0.0.1",
+    port: 0,
+    fetchImpl: async (url, options) => {
+      assert.equal(options.headers.authorization, "Bearer provider-secret");
+      return new Response(JSON.stringify({ choices: [{ message: { content: "private gateway response" } }] }), {
+        status: 200, headers: { "content-type": "application/json" }
+      });
+    }
+  });
+  t.after(async () => {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  await runtime.vault.setSecret("provider:primary", "provider-secret");
+  const address = await runtime.start();
+  const base = "http://127.0.0.1:" + address.port;
+  const pairing = runtime.issuePairingCode({ origin: ORIGIN, scopes: ["llm-inference"] });
+  const paired = await fetch(base + "/v1/local/pair", {
+    method: "POST",
+    headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+    body: JSON.stringify({ code: pairing.code })
+  });
+  assert.equal(paired.status, 200);
+  const session = await paired.json();
+
+  const manifestResponse = await fetch(base + "/v1/manifest", {
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + session.sessionToken,
+      "X-Paillasse-Challenge": "challenge-123456789"
+    }
+  });
+  assert.equal(manifestResponse.status, 200);
+  const manifestEnvelope = await manifestResponse.json();
+  assert.equal(manifestEnvelope.manifest.capabilities[0].models[0].id, "llm:default");
+  assert.equal(JSON.stringify(manifestEnvelope).includes("provider-secret"), false);
+
+  const requestId = "personal-runtime-request-1";
+  const inference = await fetch(base + "/v1/capabilities/llm-inference/invoke", {
+    method: "POST",
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + session.sessionToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": requestId
+    },
+    body: JSON.stringify({
+      protocolVersion: 1,
+      requestId,
+      operation: "chat-completions",
+      contractVersion: "1.0.0",
+      manifestRevision: "1",
+      modelId: "llm:default",
+      input: { messages: [{ role: "user", content: "hello" }] }
+    })
+  });
+  assert.equal(inference.status, 200);
+  const result = await inference.json();
+  assert.equal(result.status, "succeeded");
+  assert.equal(result.result.choices[0].message.content, "private gateway response");
+  assert.equal(JSON.stringify(result).includes("provider-secret"), false);
+});
