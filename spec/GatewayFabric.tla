@@ -221,11 +221,12 @@ ConfigureGatewayRoute(c, g) ==
                  acquiredVersions, trace>>
 
 DisconnectGateway(g) ==
-  /\ g \in connected
+  /\ g \in (connecting \cup connected)
+  /\ connecting' = connecting \ {g}
   /\ connected' = connected \ {g}
   /\ authenticated' = authenticated \ {g}
   /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
-  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, revoked, advertised, grants,
+  /\ UNCHANGED <<registered, identityVerified, trusted, revoked, advertised, grants,
                  catalogModels, directConfigured, routes, selectedModels,
                  requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
