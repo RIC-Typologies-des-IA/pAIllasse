@@ -55,6 +55,9 @@ function normalizeModel(entry) {
   const id = requireText(entry.id, "modelId", 160);
   const capabilityId = requireText(entry.capabilityId, "capabilityId", 80);
   const upstreamModel = requireText(entry.upstreamModel, "upstreamModel", 256);
+  if (!["llm-inference", "scoring"].includes(capabilityId)) {
+    throw new Error("Cette première version du proxy ne prend en charge que llm-inference et scoring.");
+  }
   const credentialRef = requireText(entry.credentialRef, "credentialRef", 160);
   if (!MODEL_ID.test(id) || !CAPABILITY_ID.test(capabilityId) || !SECRET_REF.test(credentialRef)) {
     throw new TypeError("Identifiant de modèle, capacité ou credentialRef invalide.");
