@@ -206,6 +206,42 @@ test("forwards durable identity proof and signed grant to the product access pol
   }
 });
 
+
+test("fetches ephemeral TURN credentials before constructing a new peer connection", async () => {
+  FakePeerConnection.instances = [];
+  const [leftSignal, rightSignal] = createPair();
+  const turnRequests = [];
+  const left = createWebRtcMesh({
+    signaling: leftSignal, authorizePeer: allowPeer,
+    iceServersProvider: async context => {
+      turnRequests.push(context);
+      return [{
+        urls: ["turns:turn.example.test:5349?transport=tcp"],
+        username: "ephemeral-user",
+        credential: "ephemeral-secret"
+      }];
+    },
+    RTCPeerConnectionImpl: FakePeerConnection
+  });
+  const right = createWebRtcMesh({
+    signaling: rightSignal, authorizePeer: allowPeer,
+    RTCPeerConnectionImpl: FakePeerConnection
+  });
+  try {
+    await Promise.all([left.start(), right.start()]);
+    await waitFor(() => FakePeerConnection.instances.length === 2);
+    assert.equal(turnRequests.length, 1);
+    assert.equal(turnRequests[0].role, "offerer");
+    const configured = FakePeerConnection.instances.find(pc =>
+      pc.configuration.iceServers.some(server => server.username === "ephemeral-user"));
+    assert.ok(configured);
+    assert.equal(configured.configuration.iceServers[0].credential, "ephemeral-secret");
+  } finally {
+    left.close();
+    right.close();
+  }
+});
+
 test("sends the SDP answer without waiting for the remote DataChannel event", async () => {
   FakePeerConnection.instances = [];
   FakePeerConnection.emitDataChannel = false;
