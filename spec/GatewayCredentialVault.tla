@@ -160,23 +160,35 @@ ExpireSession ==
   /\ sessionActive' = FALSE
   /\ sessionOrigin' = NoOrigin
   /\ sessionScopes' = {}
+  /\ requestStatus' = IF requestStatus = "running" THEN "cancelled" ELSE requestStatus
+  /\ auditTrace' = IF requestStatus = "running"
+       THEN Append(auditTrace, [kind |-> "cancelled", capability |-> requestCapability,
+                                provider |-> requestProvider, model |-> requestModel,
+                                secretVersion |-> requestSecretVersion])
+       ELSE auditTrace
   /\ UNCHANGED <<gatewayState, bindMode, tlsEnabled, allowedOrigins, pairedOrigins,
                  pairingChallenges, secretState, secretVersion, vaultSecretRefs,
-                 browserSecretRefs, modelCatalog, requestStatus, requestCapability,
-                 requestProvider, requestModel, requestSecretVersion, auditTrace>>
+                 browserSecretRefs, modelCatalog, requestCapability, requestProvider,
+                 requestModel, requestSecretVersion>>
 
 RevokeSession ==
   /\ sessionActive
   /\ sessionActive' = FALSE
   /\ sessionOrigin' = NoOrigin
   /\ sessionScopes' = {}
+  /\ requestStatus' = IF requestStatus = "running" THEN "cancelled" ELSE requestStatus
+  /\ auditTrace' = IF requestStatus = "running"
+       THEN Append(auditTrace, [kind |-> "cancelled", capability |-> requestCapability,
+                                provider |-> requestProvider, model |-> requestModel,
+                                secretVersion |-> requestSecretVersion])
+       ELSE auditTrace
   /\ UNCHANGED <<gatewayState, bindMode, tlsEnabled, allowedOrigins, pairedOrigins,
                  pairingChallenges, sessionExpires, secretState, secretVersion,
-                 vaultSecretRefs, browserSecretRefs, modelCatalog, requestStatus,
-                 requestCapability, requestProvider, requestModel, requestSecretVersion,
-                 auditTrace>>
+                 vaultSecretRefs, browserSecretRefs, modelCatalog, requestCapability,
+                 requestProvider, requestModel, requestSecretVersion>>
 
 ProvisionSecret(p) ==
+  /\ gatewayState = "unlocked"
   /\ p \in Providers
   /\ secretState[p] = "absent"
   /\ secretVersion[p] = 0
@@ -190,6 +202,7 @@ ProvisionSecret(p) ==
                  auditTrace>>
 
 RotateSecret(p) ==
+  /\ gatewayState = "unlocked"
   /\ p \in Providers
   /\ secretState[p] = "active"
   /\ secretVersion[p] < MaxSecretVersion
@@ -202,6 +215,7 @@ RotateSecret(p) ==
                  requestSecretVersion, auditTrace>>
 
 RevokeSecret(p) ==
+  /\ gatewayState = "unlocked"
   /\ p \in Providers
   /\ secretState[p] = "active"
   /\ secretState' = [secretState EXCEPT ![p] = "revoked"]
@@ -219,6 +233,7 @@ RevokeSecret(p) ==
                  requestCapability, requestProvider, requestModel, requestSecretVersion>>
 
 ReprovisionSecret(p) ==
+  /\ gatewayState = "unlocked"
   /\ p \in Providers
   /\ secretState[p] = "revoked"
   /\ secretVersion[p] < MaxSecretVersion
@@ -233,6 +248,7 @@ ReprovisionSecret(p) ==
 
 StartProviderCall(c) ==
   /\ requestStatus = "idle"
+  /\ Len(auditTrace) <= 2
   /\ gatewayState = "unlocked"
   /\ sessionActive
   /\ ~sessionExpires
@@ -356,7 +372,13 @@ TypeOK ==
   /\ auditTrace \in Seq([kind : {"started", "completed", "failed", "cancelled"},
                          capability : Capabilities, provider : Providers,
                          model : Models, secretVersion : 1..MaxSecretVersion])
-  /\ Len(auditTrace) <= 2
+  /\ Len(auditTrace) <= 4
+
+StateConstraint ==
+  /\ Cardinality(pairedOrigins) <= 1
+  /\ Cardinality(pairingChallenges) <= 1
+  /\ Cardinality(vaultSecretRefs) <= 4
+  /\ Len(auditTrace) <= 4
 
 ProviderSecretsNeverReachBrowser == browserSecretRefs = {}
 
