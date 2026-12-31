@@ -152,3 +152,14 @@ test("bounds gateway manifest streams before parsing or signature verification",
     fetchImpl: async () => new Response("x".repeat(300_000), { status: 200 })
   }), /supérieur à la limite/);
 });
+
+test("does not allow a configured endpoint when the gateway has no verified endpoints", async () => {
+  const client = createGatewayClient({
+    endpoint: "https://attacker.example.test",
+    getSessionToken: async () => "token",
+    fetchImpl: async () => { throw new Error("must not dispatch"); }
+  });
+  await assert.rejects(client.invoke({
+    ...route, endpoints: []
+  }, { operation: "generate", input: {}, requestId }), /n'appartient pas aux endpoints vérifiés/);
+});
