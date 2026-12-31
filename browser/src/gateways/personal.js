@@ -92,7 +92,7 @@ export async function discoverPersonalGateway(endpoint, {
       typeof metadata.name !== "string" || !metadata.name.trim() ||
       typeof metadata.basePath !== "string" ||
       (metadata.basePath && (!metadata.basePath.startsWith("/") ||
-        metadata.basePath.includes("..") || metadata.basePath.includes("?") || metadata.basePath.includes("#"))) {
+        metadata.basePath.includes("..") || metadata.basePath.includes("?") || metadata.basePath.includes("#")))) {
     throw new Error("Métadonnées publiques de gateway invalides.");
   }
   if (baseUrl !== origin + metadata.basePath.replace(/\/$/, "")) {
