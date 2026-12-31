@@ -1,4 +1,4 @@
-import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";
+import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";\nimport { createGatewayBackedWebRtcMesh } from "../collaboration/gateway-network.js";
 import { openCollaborativeBlockDocumentSession } from "./collaborative-session.js";
 
 const MESH_AUTHORIZATION_CONTEXT = "paillasse/authorized-webrtc-mesh";
@@ -49,7 +49,11 @@ export async function openCollaborativeBlockDocumentRoom({
 
   let mesh;
   try {
-    mesh = createWebRtcMesh({
+    const createMesh = gatewayRouter && useTurnRelay
+      ? createGatewayBackedWebRtcMesh
+      : createWebRtcMesh;
+    mesh = createMesh({
+      ...(gatewayRouter && useTurnRelay ? { router: gatewayRouter, useTurnRelay: true } : {}),
       signaling,
       projectId,
       identityProofProvider,
