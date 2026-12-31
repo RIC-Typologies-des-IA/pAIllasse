@@ -86,7 +86,7 @@ Init ==
 RegisterGateway(g) ==
   /\ g \in Gateways \ registered
   /\ registered' = registered \cup {g}
-  /\ UNCHANGED <<identityVerified, trusted, connecting, connected, authenticated, revoked, advertised,
+  /\ UNCHANGED <<identityVerified, trusted, connecting, connected, authenticated, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
@@ -96,7 +96,7 @@ VerifyGatewayIdentity(g) ==
   /\ g \notin revoked
   /\ g \notin identityVerified
   /\ identityVerified' = identityVerified \cup {g}
-  /\ UNCHANGED <<registered, trusted, connecting, connected, authenticated, revoked, advertised,
+  /\ UNCHANGED <<registered, trusted, connecting, connected, authenticated, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
@@ -105,7 +105,7 @@ TrustGateway(g) ==
   /\ g \in identityVerified
   /\ g \notin revoked
   /\ trusted' = trusted \cup {g}
-  /\ UNCHANGED <<registered, identityVerified, connecting, connected, authenticated, revoked, advertised,
+  /\ UNCHANGED <<registered, identityVerified, connecting, connected, authenticated, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured, routes,
                  selectedModels, requestStatus, requestCapability, requestGateway,
                  publishedVersions, acquiredVersions, trace>>
@@ -146,7 +146,7 @@ AuthenticateGateway(g) ==
   /\ g \in trusted
   /\ g \notin revoked
   /\ authenticated' = authenticated \cup {g}
-  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, revoked, advertised,
+  /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, revoked, advertised, advertisedContracts,
                  grants, grantedContracts, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
