@@ -123,6 +123,7 @@ export async function createPersonalGateway({
       },
       async close() {
         await server.close();
+        sessionAuthority.revokeAllSessions();
         vault.lock();
       }
     });
