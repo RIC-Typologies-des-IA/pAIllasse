@@ -6,7 +6,6 @@ import {
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
-import { loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
   listConversationMessages, updateConversationInference, updateConversationPrompt, PRODUCT_PROMPT_OVERRIDE
