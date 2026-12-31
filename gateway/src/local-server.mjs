@@ -255,6 +255,16 @@ export function createLocalGatewayServer({
         sendJson(outgoing, 200, result, cors);
         return;
       }
+      if (url.pathname === "/v1/local/revoke-session" && incoming.method === "POST") {
+        const match = BEARER.exec(String(incoming.headers.authorization || ""));
+        if (!match || !sessionAuthority.revokeSession(match[1])) {
+          sendJson(outgoing, 401, { error: { code: "SESSION_NOT_FOUND", message: "Session inconnue ou déjà révoquée." } }, cors);
+          return;
+        }
+        outgoing.writeHead(204, { ...cors, "content-length": "0", "cache-control": "no-store" });
+        outgoing.end();
+        return;
+      }
       const headers = new Headers();
       for (const [name, value] of Object.entries(incoming.headers)) {
         if (Array.isArray(value)) headers.set(name, value.join(", "));
