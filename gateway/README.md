@@ -1,4 +1,4 @@
-# pAIllasse Personal Gateway (prototype)
+# pAIllasse Personal Gateway
 
 This package contains a runnable personal gateway service and its enrollment tooling. It is not yet a signed desktop installer or an OS-keychain-integrated distribution.
 
