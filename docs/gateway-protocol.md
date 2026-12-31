@@ -91,7 +91,7 @@ Les capacités définissent leurs propres schémas `input` et `result`. Le proto
 
 Le cycle de transport est explicite : `disconnected → connecting → connected → authenticated`. Un échec ou une déconnexion peut ramener `connecting` ou `connected` à `disconnected`. Une nouvelle connexion doit refaire l'authentification et rafraîchir le manifeste ; un catalogue observé avant la reconnexion n'est pas considéré frais. La confiance et l'identité vérifiée sont conservées lors d'une simple déconnexion.
 
-La révocation d'un grant de capacité interdit les nouvelles invocations de cette capacité ; elle n'affecte pas les autres capacités fournies par la même gateway. Elle invalide aussi la fraîcheur du catalogue correspondant.
+Un grant est lié à l'identifiant de capacité et à sa version exacte de contrat. Lorsqu'une gateway retire une capacité ou change son contrat, le grant antérieur est invalidé et doit être accordé à nouveau explicitement ; une réapparition ultérieure de la capacité ne réactive jamais un ancien droit. Un changement de catalogue de modèles sous un contrat inchangé ne révoque pas à lui seul le grant de capacité. La révocation d'un grant interdit les nouvelles invocations de cette capacité ; elle n'affecte pas les autres capacités fournies par la même gateway et invalide la fraîcheur du catalogue correspondant.
 
 La révocation globale est terminale pour cette identité de gateway : elle interdit toute nouvelle utilisation, coupe les états de connexion, retire les grants et rend tous les catalogues non frais. Une annonce ultérieure ne peut pas réactiver cette gateway ; une nouvelle identité/clé doit être explicitement enregistrée et vérifiée.
 
