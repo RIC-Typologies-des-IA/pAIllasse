@@ -28,6 +28,7 @@ export function normalizeInferenceProfile(value, { machineId = value?.machineId 
     baseUrl: normalizeApiBase(value.baseUrl),
     model: value.model.trim(),
     credentialRef: value.credentialRef || null,
+    browserCredentialExposureAcknowledged: value.browserCredentialExposureAcknowledged === true,
     ...(machineId ? { machineId, engineId: inferenceEngineId(machineId, value.id) } : {})
   });
 }
@@ -50,6 +51,9 @@ export async function saveInferenceProfile(db, productId, input, { secret = "", 
   const current = Array.isArray(stored) ? stored : defaultProfiles;
   const profile = normalizeInferenceProfile(input, { machineId });
   let credentialRef = profile.credentialRef;
+  if (secret && input?.browserCredentialExposureAcknowledged !== true) {
+    throw new Error("Une confirmation explicite est requise avant de conserver une clé fournisseur dans le navigateur. Préférez une gateway personnelle.");
+  }
   if (secret) {
     credentialRef = "provider-key:" + (profile.engineId || profile.id);
     await saveCredential(db, productId, credentialRef, secret);
