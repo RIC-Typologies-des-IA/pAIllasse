@@ -61,6 +61,8 @@ Corps :
 }
 ```
 
+L'adaptateur d'authentification reçoit le contexte exact de l'invocation (identité de capacité, opération, révision de contrat/manifeste, modèle et entrée). Il doit appliquer les droits de la personne sur la ressource et le périmètre concernés, pas seulement vérifier qu'une session existe. Le serveur vérifie ensuite qu'un grant actif pour la capacité est présent. Les règles de portée métier restent dans l'adaptateur d'autorisation de l'hôte ; le protocole ne transforme pas un grant sur un projet en droit global.
+
 La réponse est une enveloppe JSON versionnée :
 
 ```json
