@@ -39,18 +39,18 @@ function readHidden(label) {
     };
     const onData = chunk => {
       for (const character of chunk) {
-        if (character === "\\u0003") {
+        if (character === "\u0003") {
           input.removeListener("data", onData);
           input.setRawMode(false);
           input.pause();
           reject(new Error("Saisie interrompue."));
           return;
         }
-        if (character === "\\r" || character === "\\n") {
+        if (character === "\r" || character === "\n") {
           finish(value);
           return;
         }
-        if (character === "\\u007f" || character === "\\b") value = value.slice(0, -1);
+        if (character === "\u007f" || character === "\b") value = value.slice(0, -1);
         else if (character >= " ") value += character;
       }
     };
