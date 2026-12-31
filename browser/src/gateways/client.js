@@ -1,5 +1,6 @@
 import { normalizeCapabilityId, normalizeGatewayManifest, digestJson } from "./gateway-capabilities.js";
 import { verifyMachineIdentityProof } from "../collaboration/machine-identity.js";
+import { listGateways, publishGatewayManifest } from "./registry.js";
 
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const VERSION = /^[A-Za-z0-9][A-Za-z0-9.+_-]{0,79}$/;
@@ -184,4 +185,24 @@ export async function readGatewayManifest(route, {
     throw new Error("Le manifeste signé ne correspond pas à la gateway, au défi ou à sa révision.");
   }
   return Object.freeze({ manifest, digest, verified: true, issuedAt: payload.issuedAt });
+}
+
+export async function refreshGatewayManifest(db, productId, gatewayId, {
+  getSessionToken,
+  fetchImpl = globalThis.fetch,
+  now = Date.now()
+} = {}) {
+  const gateway = (await listGateways(db, productId)).find(item => item.gatewayId === gatewayId);
+  if (!gateway) throw new Error("Gateway inconnue.");
+  if (gateway.trustStatus !== "trusted" || gateway.connectionStatus !== "authenticated") {
+    throw new Error("La gateway doit être de confiance et authentifiée avant l'actualisation du manifeste.");
+  }
+  const snapshot = await readGatewayManifest({
+    mode: "gateway", gatewayId: gateway.gatewayId, machineId: gateway.machineId,
+    ownerIdentityId: gateway.ownerIdentityId, endpoints: gateway.endpoints
+  }, { getSessionToken, fetchImpl, now });
+  const updated = await publishGatewayManifest(db, productId, gatewayId, snapshot.manifest, {
+    verifyManifest: async () => snapshot.verified === true
+  });
+  return Object.freeze({ gateway: updated, digest: snapshot.digest, issuedAt: snapshot.issuedAt });
 }
