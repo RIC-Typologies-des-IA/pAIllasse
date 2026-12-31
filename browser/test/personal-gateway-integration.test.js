@@ -1,6 +1,9 @@
 import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import {
   createLocalParticipantIdentity
@@ -42,10 +45,20 @@ test("PWA discovers, verifies, pairs, grants and invokes a personal gateway with
     const certificate = await approveMachineLinkRequest(participant, linkRequest);
     const linkedIdentity = await acceptMachineLinkCertificate(db, PRODUCT_ID, machine, certificate);
 
-    const directory = await import("node:fs/promises").then(module => module.mkdtemp(
-      (await import("node:path")).join((await import("node:os")).tmpdir(), "paillasse-e2e-vault-")
-    ));
-    const vaultPath = (await import("node:path")).join(directory, "vault", "credentials.vault");
+    const directory = await mkdtemp(join(tmpdir(), "paillasse-e2e-vault-"));
+    const vaultPath = join(directory, "vault", "credentials.vault");
+    const fetchImpl = async (url, options = {}) => {
+      if (String(url).startsWith("http://127.0.0.1:")) {
+        const headers = new Headers(options.headers || {});
+        headers.set("Origin", ORIGIN);
+        return fetch(url, { ...options, headers });
+      }
+      assert.equal(String(url), "https://provider.example/v1/chat/completions");
+      assert.equal(options.headers.authorization, "Bearer provider-secret-never-in-browser");
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: "response from personal gateway" } }]
+      }), { status: 200, headers: { "content-type": "application/json" } });
+    };
     const runtime = await createPersonalGateway({
       identity: {
         machineId: machine.machineId,
@@ -69,24 +82,13 @@ test("PWA discovers, verifies, pairs, grants and invokes a personal gateway with
       allowedOrigins: [ORIGIN],
       host: "127.0.0.1",
       port: 0,
-      fetchImpl: async (url, options = {}) => {
-        if (String(url).startsWith("http://127.0.0.1:")) {
-          const headers = new Headers(options.headers || {});
-          headers.set("Origin", ORIGIN);
-          return fetch(url, { ...options, headers });
-        }
-        assert.equal(String(url), "https://provider.example/v1/chat/completions");
-        assert.equal(options.headers.authorization, "Bearer provider-secret-never-in-browser");
-        return new Response(JSON.stringify({
-          choices: [{ message: { content: "response from personal gateway" } }]
-        }), { status: 200, headers: { "content-type": "application/json" } });
-      }
+      fetchImpl
     });
     let connection = null;
     t.after(async () => {
       if (connection) await connection.disconnect().catch(() => {});
       await runtime.close();
-      await (await import("node:fs/promises")).rm(directory, { recursive: true, force: true });
+      await rm(directory, { recursive: true, force: true });
     });
 
     await runtime.vault.setSecret("provider:primary", "provider-secret-never-in-browser");
@@ -98,24 +100,17 @@ test("PWA discovers, verifies, pairs, grants and invokes a personal gateway with
 
     connection = await connectPersonalGateway(db, PRODUCT_ID, {
       endpoint, pairingCode: pairing.code,
-      fetchImpl: runtimeFetch
+      fetchImpl
     });
 
-    async function runtimeFetch(url, options = {}) {
-      if (String(url).startsWith("http://127.0.0.1:")) {
-        const headers = new Headers(options.headers || {});
-        headers.set("Origin", ORIGIN);
-        return fetch(url, { ...options, headers });
-      }
-      return runtime.fetchImpl?.(url, options);
-    }
+
 
     assert.equal(connection.gateway.trustStatus, "trusted");
     assert.equal(connection.gateway.connectionStatus, "authenticated");
     assert.equal(connection.manifest.capabilities[0].id, "llm-inference");
     assert.equal(JSON.stringify(connection.manifest).includes("provider-secret-never-in-browser"), false);
 
-    const grant = await connection.authorizeCapability("llm-inference", { scope: "personal-chat" });
+    const grant = await connection.authorizeCapability("llm-inference");
     assert.equal(grant.capabilityId, "llm-inference");
 
     const router = createCapabilityRouter({
@@ -125,7 +120,7 @@ test("PWA discovers, verifies, pairs, grants and invokes a personal gateway with
         assert.equal(gatewayId, connection.gateway.gatewayId);
         return connection.session.getSessionToken();
       },
-      fetchImpl: runtimeFetch
+      fetchImpl
     });
     const result = await router.invoke("llm-inference", {
       operation: "chat-completions",
