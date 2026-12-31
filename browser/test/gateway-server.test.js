@@ -124,3 +124,25 @@ test("scopes idempotency keys to the authenticated participant", async () => {
   assert.equal(second.result.actor, "participant:b");
   assert.equal(calls, 2);
 });
+
+test("serves a fresh challenge-bound signed manifest only to an authenticated session", async () => {
+  const { handler } = server();
+  const response = await handler(new Request("https://gateway.example.test/v1/manifest", {
+    headers: {
+      "Authorization": "Bearer session-token",
+      "X-Paillasse-Challenge": "fresh-manifest-nonce-123456"
+    }
+  }));
+  assert.equal(response.status, 200);
+  const envelope = await response.json();
+  assert.equal(envelope.manifest.manifestRevision, "v9");
+  assert.equal(envelope.proof.challenge.purpose, "gateway-manifest");
+  assert.equal(envelope.proof.challenge.nonce, "fresh-manifest-nonce-123456");
+  assert.equal(typeof envelope.proof.challenge.manifestDigest, "string");
+});
+
+test("rejects a manifest request without a fresh challenge", async () => {
+  const { handler } = server();
+  const response = await handler(new Request("https://gateway.example.test/v1/manifest"));
+  assert.equal(response.status, 400);
+});
