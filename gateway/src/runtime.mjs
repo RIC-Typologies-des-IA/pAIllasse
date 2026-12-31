@@ -65,7 +65,9 @@ export async function createPersonalGateway({
       ...providerHandlers,
       ...additionalCapabilityHandlers
     });
-    const sessionAuthority = createLocalSessionAuthority({ allowedOrigins });
+    const sessionAuthority = createLocalSessionAuthority({
+      allowedOrigins, principalIdentityId: identity?.ownerIdentityId
+    });
     const handler = createGatewayRequestHandler({
       identity,
       getManifest: async () => manifest,
@@ -88,6 +90,10 @@ export async function createPersonalGateway({
       },
       issuePairingCode(options) {
         if (!vault.isUnlocked) throw new Error("Le coffre doit être déverrouillé pour appairer la PWA.");
+        if (!Array.isArray(options?.scopes) || options.scopes.some(scope =>
+          !manifest.capabilities.some(capability => capability.id === scope))) {
+          throw new Error("Les scopes d'appairage doivent appartenir au manifeste courant de la gateway.");
+        }
         return sessionAuthority.issuePairingCode(options);
       },
       async unlock(passphrase) {
