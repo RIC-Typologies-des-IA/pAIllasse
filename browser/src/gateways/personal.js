@@ -158,7 +158,11 @@ export async function connectPersonalGateway(db, productId, {
       verifyIdentityProof: async challenge => {
         const proof = challenge.identityProof;
         const payload = proof?.payload?.payload;
-        return await verifyMachineIdentityProof(proof) &&
+        return challenge.gatewayId === discovered.gatewayId &&
+          challenge.machineId === discovered.machineId &&
+          challenge.ownerIdentityId === discovered.ownerIdentityId &&
+          challenge.endpoints.includes(discovered.endpoint) &&
+          await verifyMachineIdentityProof(proof) &&
           proof.machineId === challenge.machineId &&
           proof.identityId === challenge.ownerIdentityId &&
           payload?.gatewayId === challenge.gatewayId &&
