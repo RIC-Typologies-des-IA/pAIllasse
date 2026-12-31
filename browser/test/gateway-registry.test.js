@@ -186,3 +186,24 @@ test("legacy inference routing accepts more than three gateways and rejects dupl
   assert.equal(normalizeInferenceRouting({ gateways }).gateways.length, 5);
   assert.throws(() => normalizeInferenceRouting({ gateways: [gateways[0], gateways[0]] }), /dupliqué/);
 });
+
+test("does not allow a discovery announcement to replace the owner of a trusted gateway", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("alpha"));
+    await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+    await assert.rejects(discoverGateway(db, productId, {
+      ...descriptor("alpha"), ownerIdentityId: "participant:attacker"
+    }), /propriétaire.*simple annonce/);
+  });
+});
+
+test("rejects a manifest timestamp implausibly in the future", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("alpha"), { now: 1_000 });
+    await setGatewayRoute(db, productId, "llm-inference", { mode: "gateway", gatewayId: gateway.gatewayId });
+    await activate(db, productId, gateway.gatewayId);
+    await assert.rejects(resolveGatewayRoute(db, productId, "llm-inference", {
+      now: 1_000, maxManifestAgeMs: 300_000
+    }), /confiance, connexion/);
+  });
+});
