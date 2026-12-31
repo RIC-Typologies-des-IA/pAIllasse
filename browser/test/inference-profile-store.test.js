@@ -89,7 +89,10 @@ test("revokes browser credential exposure consent without deleting the credentia
     }, { secret: "provider-secret" });
     const revoked = await revokeInferenceProfileBrowserCredentialConsent(db, productId, profile.id);
     assert.equal(revoked.browserCredentialExposureAcknowledged, false);
-    assert.equal(await credentialForProfile(db, productId, profile), "provider-secret");
+    await assert.rejects(credentialForProfile(db, productId, revoked), /confirmation explicite/);
+    assert.equal(await credentialForProfile(db, productId, {
+      ...revoked, browserCredentialExposureAcknowledged: true
+    }), "provider-secret");
   });
 });
 
