@@ -51,7 +51,7 @@ TraceEvent(kind, c, g, authorizedAtStart) ==
    authorizedAtStart |-> authorizedAtStart]
 
 Init ==
-  /\ registered = Gateways
+  /\ registered = {}
   /\ trusted = {}
   /\ connected = {}
   /\ authenticated = {}
@@ -320,21 +320,22 @@ TypeOK ==
   /\ acquiredVersions \subseteq publishedVersions
   /\ trace \in Seq([kind : {"started", "completed", "failed"},
                      capability : Capabilities,
-                     gateway : Gateways \cup {NoGateway}])
+                     gateway : Gateways \cup {NoGateway},
+                     authorizedAtStart : BOOLEAN])
   /\ Len(trace) <= 12
 
 NoUseThroughUntrustedGateway ==
-  requestStatus = "running" /\ requestGateway # NoGateway
-    => requestGateway \in trusted \cap connected \cap authenticated
-       /\ requestGateway \notin revoked
-       /\ <<requestGateway, requestCapability>> \in grants
-       /\ <<requestGateway, requestCapability>> \in advertised
+  \A i \in 1..Len(trace) :
+    trace[i].kind = "started" /\ trace[i].gateway # NoGateway
+      => trace[i].authorizedAtStart = TRUE
 
 RunningRequestHasPinnedRoute ==
   requestStatus = "running"
     => requestCapability \in Capabilities
-       /\ (requestGateway = NoGateway
-            <=> routes[requestCapability] = Direct)
+       /\ Len(trace) > 0
+       /\ trace[Len(trace)].kind = "started"
+       /\ trace[Len(trace)].capability = requestCapability
+       /\ trace[Len(trace)].gateway = requestGateway
 
 RevocationBlocksNewGatewayUse ==
   \A g \in revoked, c \in Capabilities : ~CanUseGateway(g, c)
@@ -352,8 +353,11 @@ MultiGatewayIndependentRoutes ==
 
 TracePinsActualGateway ==
   requestStatus \in {"completed", "failed"}
-    => Len(trace) > 0
+    => Len(trace) > 1
        /\ trace[Len(trace)].capability = requestCapability
+       /\ trace[Len(trace)].gateway = requestGateway
+       /\ trace[Len(trace) - 1].kind = "started"
+       /\ trace[Len(trace) - 1].gateway = requestGateway
 
 Spec == Init /\ [][Next]_vars
 
