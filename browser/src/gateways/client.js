@@ -38,7 +38,7 @@ export function createGatewayClient({
   onTrace = () => {},
   maxResponseBytes = 8 * 1024 * 1024
 } = {}) {
-  const baseUrl = normalizeBaseUrl(endpoint);
+  const configuredBaseUrl = endpoint == null ? null : normalizeBaseUrl(endpoint);
   if (typeof fetchImpl !== "function") throw new TypeError("fetch est indisponible.");
   if (typeof getSessionToken !== "function") throw new TypeError("getSessionToken est obligatoire.");
   if (typeof onTrace !== "function") throw new TypeError("onTrace doit être une fonction.");
@@ -54,6 +54,13 @@ export function createGatewayClient({
           typeof route.machineId !== "string" || !/^machine:[a-f0-9]{64}$/.test(route.machineId)) {
         throw new Error("Une route gateway authentifiée et prête est requise.");
       }
+      const advertisedEndpoints = Array.isArray(route.endpoints)
+        ? route.endpoints.map(normalizeBaseUrl) : [];
+      if (configuredBaseUrl && advertisedEndpoints.length && !advertisedEndpoints.includes(configuredBaseUrl)) {
+        throw new Error("L'endpoint configuré n'appartient pas aux endpoints vérifiés de cette gateway.");
+      }
+      const baseUrl = configuredBaseUrl || advertisedEndpoints[0];
+      if (!baseUrl) throw new Error("Aucun endpoint vérifié n'est disponible pour cette gateway.");
       const normalizedRequestId = requireText(requestId, "requestId", 128);
       if (!REQUEST_ID.test(normalizedRequestId)) throw new TypeError("requestId doit être un identifiant stable.");
       const normalizedOperation = requireText(operation, "operation", 80);
