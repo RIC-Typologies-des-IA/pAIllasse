@@ -112,6 +112,6 @@ test("refuses to overwrite an existing machine identity and cannot sign after va
     const signer = await createGatewayMachineIdentitySigner(vault);
     vault.lock();
     await assert.rejects(createGatewayMachineIdentitySigner(vault), /coffre pAIllasse déverrouillé/);
-    assert.equal(typeof signer.createIdentityProof, "function");
+    await assert.rejects(signer.createIdentityProof({ purpose: "locked-vault" }), /verrouillé/);
   });
 });
