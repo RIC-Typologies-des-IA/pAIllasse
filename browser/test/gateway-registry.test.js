@@ -308,3 +308,14 @@ test("does not revive a grant when a removed capability is later re-advertised",
     assert.equal(updated.grants.some(grant => grant.capabilityId === "scoring"), false);
   });
 });
+
+test("requires a fresh authenticated manifest before granting a capability", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("stale-grant"));
+    await activate(db, productId, gateway.gatewayId);
+    await revokeGatewayCapability(db, productId, gateway.gatewayId, "scoring");
+    await assert.rejects(grantGatewayCapability(db, productId, gateway.gatewayId, "scoring", {
+      grantId: "grant-stale", now: Date.now() + 10 * 60 * 1000
+    }), /manifeste frais requis/);
+  });
+});
