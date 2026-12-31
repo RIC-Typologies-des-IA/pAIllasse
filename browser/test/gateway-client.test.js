@@ -100,3 +100,29 @@ test("requires HTTPS outside loopback and excludes secrets from endpoint URLs", 
     endpoint: "https://user:pass@gateway.example.test", getSessionToken: async () => "token"
   }), /informations interdites/);
 });
+
+test("selects the endpoint from the exact trusted gateway route when no fixed endpoint is configured", async () => {
+  let requestedUrl;
+  const client = createGatewayClient({
+    getSessionToken: async () => "token",
+    fetchImpl: async url => {
+      requestedUrl = url;
+      return response(200, { protocolVersion: 1, requestId, status: "succeeded", result: {} });
+    }
+  });
+  await client.invoke({ ...route, endpoints: ["https://alpha.example.test/gateway"] }, {
+    operation: "generate", input: {}, requestId
+  });
+  assert.equal(requestedUrl, "https://alpha.example.test/gateway/v1/capabilities/llm-inference/invoke");
+});
+
+test("refuses a fixed endpoint that is not part of the verified gateway identity", async () => {
+  const client = createGatewayClient({
+    endpoint: "https://attacker.example.test",
+    getSessionToken: async () => "token",
+    fetchImpl: async () => { throw new Error("must not dispatch"); }
+  });
+  await assert.rejects(client.invoke({
+    ...route, endpoints: ["https://gateway.example.test"]
+  }, { operation: "generate", input: {}, requestId }), /n'appartient pas aux endpoints vérifiés/);
+});
