@@ -266,4 +266,5 @@ export async function executeHarnessRelease(release, { context = {}, executors =
       ownerId: traceContext.ownerByStep?.[event.stepId] || null
     };
   });
+  return { values: result.values, trace };
 }
