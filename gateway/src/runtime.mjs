@@ -35,9 +35,12 @@ function buildManifest(providerModels, additionalCapabilities = []) {
     models,
     manifestRevision
   }));
+  const versionedAdditional = additionalCapabilities.map(capability => ({
+    ...capability, manifestRevision
+  }));
   return normalizeGatewayManifest({
     manifestRevision,
-    capabilities: [...descriptors, ...additionalCapabilities]
+    capabilities: [...descriptors, ...versionedAdditional]
   });
 }
 
@@ -101,6 +104,7 @@ export async function createPersonalGateway({
         capabilityHandlers[capabilityId] = handler;
       }
     }
+    const frozenCapabilityHandlers = Object.freeze(capabilityHandlers);
     const sessionAuthority = createLocalSessionAuthority({
       allowedOrigins, principalIdentityId: identity?.ownerIdentityId
     });
@@ -109,7 +113,7 @@ export async function createPersonalGateway({
       getManifest: async () => manifest,
       createIdentityProof,
       authenticateRequest: request => sessionAuthority.authenticateRequest(request),
-      capabilityHandlers
+      capabilityHandlers: frozenCapabilityHandlers
     });
     const server = createLocalGatewayServer({
       handler, sessionAuthority, host, port, allowedOrigins, allowedHosts, basePath: identity.basePath || "", tls
