@@ -71,10 +71,11 @@ export function createGatewayRequestHandler({
     return normalizeGatewayManifest(await getManifest());
   }
 
-  async function requirePrincipal(request) {
-    const principal = await authenticateRequest(request);
+  async function requirePrincipal(request, context = null) {
+    const principal = await authenticateRequest(request, context);
     if (!principal || principal.authenticated !== true ||
-        typeof principal.identityId !== "string" || !Array.isArray(principal.grants)) {
+        typeof principal.identityId !== "string" || !principal.identityId.trim() ||
+        principal.identityId.length > 256 || !Array.isArray(principal.grants)) {
       throw Object.assign(new Error("Session non authentifiée."), { status: 401 });
     }
     return principal;
@@ -163,8 +164,12 @@ export function createGatewayRequestHandler({
           return jsonResponse(400, { protocolVersion: 1, requestId, status: "failed",
             error: { code: "IDEMPOTENCY_KEY_MISMATCH", message: "Clé d'idempotence incohérente.", retryable: false } });
         }
-        const principal = await requirePrincipal(request);
-        const cacheKey = principal.identityId + ":" + requestId;
+        const principal = await requirePrincipal(request, Object.freeze({
+          capabilityId, requestId, operation: value.operation,
+          contractVersion: value.contractVersion, manifestRevision: value.manifestRevision,
+          modelId: value.modelId || null, input: value.input
+        }));
+        const cacheKey = JSON.stringify([principal.identityId, requestId]);
         const rawIdempotencyBody = capabilityId + "\\n" + raw;
         return jsonResponse(200, await cacheResponse(cacheKey, rawIdempotencyBody, async () => {
           try {
@@ -184,7 +189,7 @@ export function createGatewayRequestHandler({
               protocolVersion: 1, requestId, status: "failed",
               error: { code: "CAPABILITY_UNAVAILABLE", message: "Adaptateur de capacité indisponible.", retryable: true }
             };
-            const grant = principal.grants.find(item => item.capabilityId === capabilityId &&
+            const grant = principal.grants.find(item => item && item.capabilityId === capabilityId &&
               (item.active === undefined || item.active === true));
             if (!grant) return { protocolVersion: 1, requestId, status: "failed",
               error: { code: "CAPABILITY_FORBIDDEN", message: "Grant de capacité absent ou révoqué.", retryable: false } };
