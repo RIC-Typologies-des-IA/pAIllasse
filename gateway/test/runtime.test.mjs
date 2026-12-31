@@ -93,3 +93,64 @@ test("personal runtime keeps provider credentials server-side across pairing and
   assert.equal(result.result.choices[0].message.content, "private gateway response");
   assert.equal(JSON.stringify(result).includes("provider-secret"), false);
 });
+
+test("personal gateway can expose peer discovery alone without configuring an inference provider or TURN", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "paillasse-discovery-gateway-"));
+  const runtime = await createPersonalGateway({
+    identity: {
+      machineId: MACHINE,
+      localId: "discovery",
+      gatewayId: "gateway:" + MACHINE + ":discovery",
+      ownerIdentityId: "participant:test",
+      name: "Discovery gateway"
+    },
+    vaultPath: join(directory, "vault", "credentials.vault"),
+    vaultPassphrase: "a-very-long-test-passphrase",
+    initializeVault: true,
+    createIdentityProof: async challenge => ({ testOnly: true, nonce: challenge.nonce || null }),
+    allowedOrigins: [ORIGIN],
+    host: "127.0.0.1",
+    port: 0,
+    getPeerDiscoveryRelays: async ({ principal }) => {
+      assert.equal(principal.identityId, "participant:test");
+      return { relays: ["wss://relay.example"], expiresAt: Date.now() + 60_000 };
+    }
+  });
+  t.after(async () => {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  assert.deepEqual(runtime.manifest.capabilities.map(item => item.id), ["peer-discovery"]);
+  const address = await runtime.start();
+  const base = "http://127.0.0.1:" + address.port;
+  const pairing = runtime.issuePairingCode({ origin: ORIGIN, scopes: ["peer-discovery"] });
+  const paired = await fetch(base + "/v1/local/pair", {
+    method: "POST",
+    headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+    body: JSON.stringify({ code: pairing.code })
+  });
+  assert.equal(paired.status, 200);
+  const session = await paired.json();
+  const result = await fetch(base + "/v1/capabilities/peer-discovery/invoke", {
+    method: "POST",
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + session.sessionToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": "discovery-only-request-001"
+    },
+    body: JSON.stringify({
+      protocolVersion: 1,
+      requestId: "discovery-only-request-001",
+      operation: "get-relays",
+      contractVersion: "1.0.0",
+      manifestRevision: runtime.manifest.manifestRevision,
+      input: {}
+    })
+  });
+  assert.equal(result.status, 200);
+  const payload = await result.json();
+  assert.equal(payload.status, "succeeded");
+  assert.deepEqual(payload.result.relays, ["wss://relay.example"]);
+  assert.equal(payload.result.protocol, "nostr");
+});
