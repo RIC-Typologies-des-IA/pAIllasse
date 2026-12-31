@@ -85,3 +85,24 @@ export function normalizeGatewayManifest(input) {
     capabilities: Object.freeze(capabilities.sort((a, b) => a.id.localeCompare(b.id)))
   });
 }
+
+export function canonicalJson(value) {
+  if (value === null || typeof value === "string" || typeof value === "boolean") return JSON.stringify(value);
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) throw new TypeError("Nombre non fini dans les données canoniques.");
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) return "[" + value.map(canonicalJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    const keys = Object.keys(value).sort();
+    return "{" + keys.map(key => JSON.stringify(key) + ":" + canonicalJson(value[key])).join(",") + "}";
+  }
+  throw new TypeError("Valeur non sérialisable dans les données canoniques.");
+}
+
+export async function digestJson(value) {
+  if (!globalThis.crypto?.subtle?.digest) throw new Error("Web Crypto SHA-256 est requis.");
+  const bytes = new TextEncoder().encode(canonicalJson(value));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+}
