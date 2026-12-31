@@ -57,7 +57,7 @@ function statusLabel(status) {
   return ({ streaming: "Génération…", complete: "", error: "Échec", stopped: "Interrompu" })[status] || "";
 }
 
-export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, onOpenProjects, presentationControls, initialDocumentContext = null }) {
+export async function renderChatWorkspace({ root, product, storageState, onOpenDocuments, onOpenProjects, presentationControls, gatewayContext = null, initialDocumentContext = null }) {
   const database = storageState.db;
   const productId = product.id;
   const machine = await ensureMachineIdentity(database, productId);
@@ -65,13 +65,13 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   const linkedIdentity = await loadLinkedParticipantIdentity(database, productId);
   const actorId = linkedIdentity?.identityId || identity.identityId || identity.id;
   const registry = createDefaultInferenceRegistry();
-  const gatewaySessions = new Map();
-  const gatewayConnections = new Map();
-  const capabilityRouter = createCapabilityRouter({
+  const gatewaySessions = gatewayContext?.sessions || new Map();
+  const gatewayConnections = gatewayContext?.connections || new Map();
+  const capabilityRouter = gatewayContext?.router || createCapabilityRouter({
     db: database, productId,
     getSessionToken: gatewayId => {
       const session = gatewaySessions.get(gatewayId);
-      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways : aucune session n’est conservée après rechargement.");
+      if (!session) throw new Error("Reconnectez la gateway depuis le panneau Gateways.");
       return session.getSessionToken();
     }
   });
