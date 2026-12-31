@@ -22,6 +22,7 @@ ModelCapabilities == {LLM}
 Models == {ModelA, ModelB}
 Versions == {Version1, Version2}
 GatewayCapabilityPairs == Gateways \X Capabilities
+GatewayCapabilityContracts == Gateways \X Capabilities \X Versions
 RouteTargets == Gateways \cup {Direct}
 
 VARIABLES registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
@@ -31,7 +32,7 @@ VARIABLES registered, identityVerified, trusted, connecting, connected, authenti
           publishedVersions, acquiredVersions, trace
 
 vars == <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
-          advertised, grants, catalogFresh, catalogModels,
+          advertised, advertisedContracts, grants, grantedContracts, catalogFresh, catalogModels,
           directConfigured, routes, selectedModels,
           requestStatus, requestCapability, requestGateway,
           publishedVersions, acquiredVersions, trace>>
@@ -44,6 +45,7 @@ CanUseGateway(g, c) ==
   /\ g \notin revoked
   /\ <<g, c>> \in advertised
   /\ <<g, c>> \in grants
+  /\ \E v \in Versions : <<g, c, v>> \in grantedContracts /\ <<g, c, v>> \in advertisedContracts
   /\ <<g, c>> \in catalogFresh
   /\ (c \notin ModelCapabilities \/
        \E m \in Models : selectedModels[c] = m /\ <<g, c, m>> \in catalogModels)
@@ -66,7 +68,9 @@ Init ==
   /\ authenticated = {}
   /\ revoked = {}
   /\ advertised = {}
+  /\ advertisedContracts = {}
   /\ grants = {}
+  /\ grantedContracts = {}
   /\ catalogFresh = {}
   /\ catalogModels = {}
   /\ directConfigured = Capabilities
@@ -152,6 +156,7 @@ AdvertiseCapability(g, c) ==
   /\ g \notin revoked
   /\ <<g, c>> \notin advertised
   /\ advertised' = advertised \cup {<<g, c>>}
+  /\ advertisedContracts' = advertisedContracts \cup {<<g, c, Version1>>}
   /\ UNCHANGED <<registered, identityVerified, trusted, connecting, connected, authenticated, revoked,
                  grants, catalogFresh, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
@@ -265,8 +270,9 @@ RevokeGateway(g) ==
   /\ connected' = connected \ {g}
   /\ authenticated' = authenticated \ {g}
   /\ grants' = {p \in grants : p[1] # g}
+  /\ grantedContracts' = {p \in grantedContracts : p[1] # g}
   /\ catalogFresh' = {p \in catalogFresh : p[1] # g}
-  /\ UNCHANGED <<registered, identityVerified, advertised, catalogModels, directConfigured,
+  /\ UNCHANGED <<registered, identityVerified, advertised, advertisedContracts, catalogModels, directConfigured,
                  routes, selectedModels, requestStatus, requestCapability,
                  requestGateway, publishedVersions, acquiredVersions, trace>>
 
@@ -394,7 +400,11 @@ TypeOK ==
   /\ revoked \subseteq Gateways
   /\ trusted \cap revoked = {}
   /\ advertised \subseteq GatewayCapabilityPairs
+  /\ advertisedContracts \subseteq GatewayCapabilityContracts
+  /\ advertised = {<<g, c>> : \E v \in Versions : <<g, c, v>> \in advertisedContracts}
   /\ grants \subseteq advertised
+  /\ grantedContracts \subseteq advertisedContracts
+  /\ grants = {<<g, c>> : \E v \in Versions : <<g, c, v>> \in grantedContracts}
   /\ catalogFresh \subseteq advertised
   /\ catalogFresh \subseteq {p \in advertised : p[1] \in authenticated}
   /\ catalogModels \subseteq Gateways \X Capabilities \X Models
@@ -453,6 +463,8 @@ StateConstraint ==
   Cardinality(registered) <= 2
   /\ Cardinality(advertised) <= 2
   /\ Cardinality(grants) <= 2
+  /\ Cardinality(advertisedContracts) <= 2
+  /\ Cardinality(grantedContracts) <= 2
   /\ Cardinality(catalogFresh) <= 2
   /\ Cardinality(catalogModels) <= 1
   /\ Cardinality({c \in Capabilities : routes[c] # Direct}) <= 2
