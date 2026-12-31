@@ -187,10 +187,19 @@ export async function publishGatewayManifest(db, productId, gatewayId, input, { 
   });
 }
 
-export async function grantGatewayCapability(db, productId, gatewayId, capabilityId, { grantId, scope = "client" } = {}) {
+export async function grantGatewayCapability(db, productId, gatewayId, capabilityId, {
+  grantId, scope = "client", now = Date.now(), maxManifestAgeMs = 5 * 60 * 1000
+} = {}) {
+  if (!Number.isSafeInteger(now) || !Number.isSafeInteger(maxManifestAgeMs) || maxManifestAgeMs < 1) {
+    throw new TypeError("Paramètres de fraîcheur du manifeste invalides.");
+  }
   return updateGateway(db, productId, gatewayId, gateway => {
-    if (gateway.trustStatus !== "trusted" || !gateway.manifest?.capabilities.some(item => item.id === capabilityId)) {
-      throw new Error("Impossible d'autoriser une capacité non annoncée par une gateway de confiance.");
+    const manifestAge = now - gateway.manifestObservedAt;
+    if (gateway.trustStatus !== "trusted" || gateway.connectionStatus !== "authenticated" ||
+        !Number.isSafeInteger(gateway.manifestObservedAt) ||
+        manifestAge < -30_000 || manifestAge > maxManifestAgeMs ||
+        !gateway.manifest?.capabilities.some(item => item.id === capabilityId)) {
+      throw new Error("Impossible d'autoriser une capacité : session authentifiée et manifeste frais requis.");
     }
     const descriptor = gateway.manifest.capabilities.find(item => item.id === capabilityId);
     const grant = {
