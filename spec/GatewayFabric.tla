@@ -430,10 +430,10 @@ TypeOK ==
   /\ trusted \cap revoked = {}
   /\ advertised \subseteq GatewayCapabilityPairs
   /\ advertisedContracts \subseteq GatewayCapabilityContracts
-  /\ advertised = {<<g, c>> : \E v \in Versions : <<g, c, v>> \in advertisedContracts}
+  /\ advertised = {<<p[1], p[2]>> : p \in advertisedContracts}
   /\ grants \subseteq advertised
   /\ grantedContracts \subseteq advertisedContracts
-  /\ grants = {<<g, c>> : \E v \in Versions : <<g, c, v>> \in grantedContracts}
+  /\ grants = {<<p[1], p[2]>> : p \in grantedContracts}
   /\ catalogFresh \subseteq advertised
   /\ catalogFresh \subseteq {p \in advertised : p[1] \in authenticated}
   /\ catalogModels \subseteq Gateways \X Capabilities \X Models
