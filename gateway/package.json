@@ -3,9 +3,11 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=22" },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "test": "node --test test/*.test.mjs",
-    "check": "node --check src/secret-vault.mjs"
+    "check": "node --check src/secret-vault.mjs && node --check src/local-server.mjs && node --check src/provider-adapter.mjs"
   }
 }
