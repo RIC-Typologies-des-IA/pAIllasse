@@ -53,14 +53,15 @@ export function createCapabilityRouter({
           result = await adapter.invoke({ operation, input, requestId: idempotencyKey, signal, modelId });
         } else {
           if (typeof getSessionToken !== "function") throw new Error("Aucun fournisseur de jeton de session gateway n'est configuré.");
-          if (modelId !== null && !route.models.some(model => model.id === modelId)) {
+          const selectedModelId = modelId ?? route.selectedModelId ?? null;
+          if (selectedModelId !== null && !route.models.some(model => model.id === selectedModelId)) {
             throw new Error("Le modèle sélectionné n'appartient pas au catalogue exact de la gateway.");
           }
           const client = createGatewayClient({
             endpoint: route.endpoints[0], fetchImpl, getSessionToken,
             onTrace: event => emit({ ...event, at: event.at })
           });
-          result = await client.invoke({ ...route, selectedModelId: modelId }, {
+          result = await client.invoke({ ...route, selectedModelId }, {
             operation, input, requestId: idempotencyKey, signal
           });
         }
