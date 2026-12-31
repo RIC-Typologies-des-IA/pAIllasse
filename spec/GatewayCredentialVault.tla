@@ -420,9 +420,7 @@ CallsRequireActiveSession ==
   requestStatus = "running" => sessionActive /\ ~sessionExpires
 
 CallsRequireActiveSecretAtDispatch ==
-  requestStatus = "running" =>
-    secretState[requestProvider] = "active" \/
-    requestStatus = "cancelled"
+  requestStatus = "running" => secretState[requestProvider] = "active"
 
 CallUsesPinnedSecretVersion ==
   requestStatus \in {"running", "completed", "failed", "cancelled"} /\
