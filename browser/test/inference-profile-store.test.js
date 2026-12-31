@@ -27,7 +27,8 @@ test("stores provider profiles without embedding API secrets", async () => {
     const saved = await saveInferenceProfile(db, productId, {
       id: "openai-main", label: "OpenAI principal", task: "llm",
       provider: "openai-compatible", presetId: "openai",
-      baseUrl: "https://api.openai.com/v1", model: "gpt-test", credentialRef: null
+      baseUrl: "https://api.openai.com/v1", model: "gpt-test", credentialRef: null,
+      browserCredentialExposureAcknowledged: true
     }, { secret: "sk-test-secret" });
     assert.equal(saved.credentialRef, "provider-key:openai-main");
     assert.equal(await credentialForProfile(db, productId, saved), "sk-test-secret");
@@ -43,7 +44,8 @@ test("binds profiles and credential references to the owning machine", async () 
     const machineB = "machine:" + "b".repeat(64);
     const profile = await saveInferenceProfile(db, productId, {
       id: "local-engine", task: "llm", provider: "openai-compatible",
-      baseUrl: "http://127.0.0.1:1234/v1", model: "local-model", credentialRef: null
+      baseUrl: "http://127.0.0.1:1234/v1", model: "local-model", credentialRef: null,
+      browserCredentialExposureAcknowledged: true
     }, { machineId: machineA, secret: "machine-secret" });
     assert.equal(profile.machineId, machineA);
     assert.equal(profile.engineId, "engine:" + machineA + ":local-engine");
@@ -73,7 +75,8 @@ test("removes a profile and its encrypted credential together", async () => {
   await withDatabase(async (db, productId) => {
     const profile = await saveInferenceProfile(db, productId, {
       id: "remove-me", task: "llm", provider: "anthropic",
-      baseUrl: "https://api.anthropic.com/v1", model: "claude-test", credentialRef: null
+      baseUrl: "https://api.anthropic.com/v1", model: "claude-test", credentialRef: null,
+      browserCredentialExposureAcknowledged: true
     }, { secret: "secret-to-remove" });
     assert.equal(await removeInferenceProfile(db, productId, profile.id), true);
     assert.equal(await credentialForProfile(db, productId, profile), "");
