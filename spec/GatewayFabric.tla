@@ -365,11 +365,13 @@ MultiGatewayIndependentRoutes ==
   routes \in [Capabilities -> RouteTargets]
 
 StateConstraint ==
-  Cardinality(registered) <= 3
-  /\ Cardinality(advertised) <= 6
-  /\ Cardinality(grants) <= 6
-  /\ Cardinality(catalogFresh) <= 6
-  /\ Cardinality(catalogModels) <= 6
+  Cardinality(registered) <= 2
+  /\ Cardinality(advertised) <= 4
+  /\ Cardinality(grants) <= 4
+  /\ Cardinality(catalogFresh) <= 4
+  /\ Cardinality(catalogModels) <= 4
+  /\ Cardinality({c \in Capabilities : routes[c] # Direct}) <= 2
+  /\ Cardinality({c \in ModelCapabilities : selectedModels[c] # NoModel}) <= 1
   /\ Len(trace) <= 2
 
 TracePinsActualGateway ==
