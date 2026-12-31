@@ -262,3 +262,24 @@ test("preserves concurrent independent capability route updates", async () => {
     assert.equal(routes["turn-relay"].providerId, "provider-c");
   });
 });
+
+test("does not reactivate an old capability grant after a contract version change", async () => {
+  await withDatabase(async (db, productId) => {
+    const gateway = await discoverGateway(db, productId, descriptor("contract"));
+    await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+    await activate(db, productId, gateway.gatewayId);
+    await publishGatewayManifest(db, productId, gateway.gatewayId, {
+      manifestRevision: "1",
+      capabilities: [{ id: "llm-inference", contractVersion: "1.0.0" }]
+    }, { verifyManifest: async () => true });
+    await grantGatewayCapability(db, productId, gateway.gatewayId, "llm-inference", { grantId: "grant-v1" });
+    await setGatewayRoute(db, productId, "llm-inference", { mode: "gateway", gatewayId: gateway.gatewayId });
+    await publishGatewayManifest(db, productId, gateway.gatewayId, {
+      manifestRevision: "2",
+      capabilities: [{ id: "llm-inference", contractVersion: "2.0.0" }]
+    }, { verifyManifest: async () => true });
+    await assert.rejects(resolveGatewayRoute(db, productId, "llm-inference"), /confiance, connexion, catalogue ou autorisation/);
+    const updated = (await listGateways(db, productId)).find(item => item.gatewayId === gateway.gatewayId);
+    assert.equal(updated.grants.length, 0);
+  });
+});
