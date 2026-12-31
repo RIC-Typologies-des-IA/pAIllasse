@@ -103,6 +103,20 @@ test("loopback server enforces exact Origin and Host, and never enables wildcard
   });
   assert.equal(protectedResponse.status, 200);
   assert.match((await protectedResponse.json()).identityId, /^local-gateway-session:/);
+
+  const revoked = await fetch(base + "/v1/local/revoke-session", {
+    method: "POST",
+    headers: { Origin: ORIGIN, Authorization: "Bearer " + session.sessionToken }
+  });
+  assert.equal(revoked.status, 204);
+  const afterRevocation = await fetch(base + "/v1/manifest", {
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + session.sessionToken,
+      "X-Paillasse-Challenge": "fresh-challenge-value"
+    }
+  });
+  assert.equal(afterRevocation.status, 401);
 });
 
 test("local network binding requires TLS and explicit non-wildcard interface", () => {
