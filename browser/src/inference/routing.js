@@ -29,8 +29,15 @@ export function createDefaultInferenceRouting() {
 export function normalizeInferenceRouting(value, { machineId = null } = {}) {
   const defaults = createDefaultInferenceRouting();
   if (!value || typeof value !== "object" || Array.isArray(value)) return defaults;
-  const gateways = Array.isArray(value.gateways) ? value.gateways.slice(0, 3).map((gateway, index) => {
+  const sourceGateways = Array.isArray(value.gateways) ? value.gateways : [];
+  if (sourceGateways.length > 256) throw new RangeError("Le nombre de gateways configurées dépasse la limite de sécurité.");
+  const seenGatewayIds = new Set();
+  const gateways = sourceGateways.map((gateway, index) => {
     const id = String(gateway?.id ?? index + 1);
+    if (!/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(id) || seenGatewayIds.has(id)) {
+      throw new TypeError("Identifiant de gateway invalide ou dupliqué.");
+    }
+    seenGatewayIds.add(id);
     const ownerMachineId = gateway?.machineId || machineId;
     return {
       id,
