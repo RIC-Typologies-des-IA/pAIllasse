@@ -27,6 +27,8 @@ on:
       - "spec/GatewayCredentialVault.cfg"
       - "spec/GatewayCredentialExposure.tla"
       - "spec/GatewayCredentialExposure.cfg"
+      - "spec/KnowledgeVaultSync.tla"
+      - "spec/KnowledgeVaultSync.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -51,6 +53,8 @@ on:
       - "spec/GatewayCredentialVault.cfg"
       - "spec/GatewayCredentialExposure.tla"
       - "spec/GatewayCredentialExposure.cfg"
+      - "spec/KnowledgeVaultSync.tla"
+      - "spec/KnowledgeVaultSync.cfg"
       - ".github/workflows/formal-documentary-model.yml"
 
 permissions:
@@ -126,3 +130,6 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/GatewayCredentialExposure.cfg \
             spec/GatewayCredentialExposure.tla
+
+      - name: Model-check OKF and Obsidian vault synchronization
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/KnowledgeVaultSync.cfg spec/KnowledgeVaultSync.tla
