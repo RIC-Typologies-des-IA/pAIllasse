@@ -39,6 +39,12 @@ on:
       - "spec/GatewayFabric.cfg"
       - "spec/GatewayNetwork.tla"
       - "spec/GatewayNetwork.cfg"
+      - "spec/GatewayStorage.tla"
+      - "spec/GatewayStorage.cfg"
+      - "spec/GatewayCredentialVault.tla"
+      - "spec/GatewayCredentialVault.cfg"
+      - "spec/GatewayCredentialExposure.tla"
+      - "spec/GatewayCredentialExposure.cfg"
       - ".github/workflows/formal-documentary-model.yml"
 
 permissions:
