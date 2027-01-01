@@ -215,3 +215,8 @@ Le panneau Gateways permet maintenant de choisir explicitement, pour chaque capa
 ### Autorisation fine du stockage
 
 Le modèle `spec/GatewayStorageAuthorization.tla` complète le cycle de vie par une ACL finement typée : identité participante × projet × ressource × permission (`read` ou `write`), attachée à une gateway qui doit elle-même disposer de la capacité de stockage. Il vérifie qu'une acquisition correspond exactement au projet et à la ressource de l'objet, que la révocation de la capacité retire les grants de stockage associés et que les objets déjà acquis restent consultables historiquement.
+
+
+### Persistance distante sans IndexedDB
+
+`openSharedDocument` accepte maintenant `persistLocally: false` : il ne relit pas le journal IndexedDB, n'y ajoute aucune mise à jour et n'exige pas de base locale. `openCollaborativeBlockDocumentRoom` propage ce mode et accepte `gatewayStorage` ainsi qu'une référence de snapshot distante. Le snapshot initial est chargé avant le démarrage du maillage ; `room.publishRemoteSnapshot({ revisionId, requestId })` publie ensuite un nouvel état immuable. Le mode par défaut reste `persistLocally: true`, afin de préserver le comportement et les données existants. La publication distante est explicite : l'application appelante doit conserver la référence retournée dans le manifeste ou le registre de projet pour pouvoir la recharger.
