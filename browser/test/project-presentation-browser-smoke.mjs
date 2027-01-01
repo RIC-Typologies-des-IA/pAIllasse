@@ -174,14 +174,19 @@ try {
     throw new Error("Le second navigateur n'a pas ouvert la salle : " + status + "\\n" + visible + "\\n" + error.message);
   }
 
-  async function openMainDocument(page) {
-    const entry = page.locator(".project-library-item").filter({ hasText: "Présentation multi-contexte" });
-    const openButton = entry.getByRole("button", { name: "Ouvrir", exact: true });
-    await openButton.waitFor({ state: "visible" });
-    await openButton.click();
-    await page.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor();
-  }
-  await Promise.all([openMainDocument(ownerPage), openMainDocument(presenterPage)]);
+  const ownerOpenMain = ownerPage.locator(".project-library-item").filter({ hasText: "Présentation multi-contexte" })
+    .getByRole("button", { name: "Ouvrir", exact: true });
+  const presenterOpenMain = presenterPage.locator(".project-library-item").filter({ hasText: "Présentation multi-contexte" })
+    .getByRole("button", { name: "Ouvrir", exact: true });
+  await Promise.all([
+    ownerOpenMain.waitFor({ state: "visible" }),
+    presenterOpenMain.waitFor({ state: "visible" })
+  ]);
+  await Promise.all([ownerOpenMain.click(), presenterOpenMain.click()]);
+  await Promise.all([
+    ownerPage.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor(),
+    presenterPage.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor()
+  ]);
 
   await waitFor(async () => {
     const ownerStatus = await ownerPage.locator(".project-peer-status").textContent();
