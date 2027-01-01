@@ -302,6 +302,12 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
     const vaultPanel = el("section", "project-invite-panel");
     vaultPanel.append(el("h3", "", "Coffre de connaissances OKF"));
     vaultPanel.append(el("p", "", "Exporter les documents, conversations de groupe, harnais et opérations autorisés dans un dossier lisible par Obsidian."));
+    const includePersonalChats = el("input");
+    includePersonalChats.type = "checkbox";
+    const personalChatsLabel = el("label", "project-inline-option",
+      "Inclure toutes mes conversations personnelles, y compris celles hors projet (export privé explicite)");
+    personalChatsLabel.prepend(includePersonalChats);
+    vaultPanel.append(personalChatsLabel);
     const exportVault = button("Exporter le projet vers un coffre Obsidian", "button button-secondary", async () => {
       try {
         const vault = await pickOkfVault();
@@ -336,12 +342,15 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
           });
         }
 
-        const conversations = (await listConversations(database, productId, {
+        const readableConversations = await listConversations(database, productId, {
           actorId: identity.id,
           projectPermissionsById: { [activeProject.id]: room.permissions }
-        })).filter(item => item.scope === "project" && item.projectId === activeProject.id &&
-          item.visibility === "project");
+        });
+        const conversations = readableConversations.filter(item =>
+          (item.scope === "project" && item.projectId === activeProject.id && item.visibility === "project") ||
+          (includePersonalChats.checked && item.scope === "personal" && item.ownerId === identity.id));
         for (const conversation of conversations) {
+          const isPersonal = conversation.scope === "personal";
           const messages = await listConversationMessages(database, productId, conversation.id, {
             actorId: identity.id, projectPermissions: room.permissions
           });
@@ -350,10 +359,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
           ).join("\n\n");
           resources.push({
             id: conversation.id, kind: "conversation", title: conversation.title || conversation.id,
-            description: "Conversation de groupe du projet.",
+            description: isPersonal ? "Conversation personnelle exportée explicitement." : "Conversation de groupe du projet.",
             markdown, revisionId: conversation.updatedAt,
             nativeContent: JSON.stringify({ conversation, messages }, null, 2),
-            nativeExtension: "json", scope: "project", visibility: "project"
+            nativeExtension: "json", scope: conversation.scope, visibility: conversation.visibility,
+            ...(isPersonal ? { exportAuthorized: true } : {})
           });
         }
 
@@ -380,12 +390,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
           });
         }
 
-        const exported = await createProjectOkfBundle({ project: activeProject, resources });
+        const exported = await createProjectOkfBundle({
+          project: activeProject, resources,
+          authorizePersonalResource: resource => includePersonalChats.checked && resource.exportAuthorized === true
+        });
         const prefix = activeProject.id + "-okf-" + new Date().toISOString().replace(/[:.]/g, "-");
         await writeOkfBundle(vault, exported.files, { prefix });
         status.dataset.kind = "success";
         status.textContent = "Coffre OKF exporté : " + resources.length + " ressources dans " + prefix +
-          ". Les conversations personnelles et les secrets n'ont pas été inclus.";
+          (includePersonalChats.checked ? ". Conversations personnelles incluses sur demande." : ". Conversations personnelles exclues.") +
+          " Les credentials et clés privées n'ont pas été inclus.";
       } catch (error) {
         status.dataset.kind = "error";
         status.textContent = error?.message || "Export du coffre OKF impossible.";
