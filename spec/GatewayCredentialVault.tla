@@ -457,8 +457,8 @@ LockedGatewayHasNoSession ==
   gatewayState # "unlocked" => sessionActive = FALSE
 
 AuditTraceMonotonic ==
-  [] (Len(auditTrace') >= Len(auditTrace) /\
-      \A i \in 1..Len(auditTrace) : auditTrace'[i] = auditTrace[i])
+  [] [Len(auditTrace') >= Len(auditTrace) /\
+      \A i \in 1..Len(auditTrace) : auditTrace'[i] = auditTrace[i]]_vars
 
 HistoricalTraceIsAppendOnly ==
   Len(auditTrace) <= 4
