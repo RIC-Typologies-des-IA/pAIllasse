@@ -8,12 +8,12 @@ Revisions == {LocalV1, LocalV2, RemoteV1, RemoteV2}
 VARIABLES localPresent, remotePresent, localRevision, remoteRevision,
           baseLocalRevision, baseRemoteRevision, connected, authorized,
           revoked, acquiredHistory, historyReadable, conflict,
-          syncAfterRevoke, lastOperation
+          syncCount, syncCountAtRevocation, lastOperation
 
 vars == <<localPresent, remotePresent, localRevision, remoteRevision,
           baseLocalRevision, baseRemoteRevision, connected, authorized,
           revoked, acquiredHistory, historyReadable, conflict,
-          syncAfterRevoke, lastOperation>>
+          syncCount, syncCountAtRevocation, lastOperation>>
 
 Init ==
   /\ localPresent = TRUE
@@ -28,7 +28,8 @@ Init ==
   /\ acquiredHistory = FALSE
   /\ historyReadable = FALSE
   /\ conflict = FALSE
-  /\ syncAfterRevoke = FALSE
+  /\ syncCount = 0
+  /\ syncCountAtRevocation = 0
   /\ lastOperation = "none"
 
 EditLocal ==
@@ -38,7 +39,7 @@ EditLocal ==
   /\ UNCHANGED <<localPresent, remotePresent, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, connected,
                  authorized, revoked, acquiredHistory, historyReadable,
-                 conflict, syncAfterRevoke, lastOperation>>
+                 conflict, syncCount, syncCountAtRevocation, lastOperation>>
 
 EditRemote ==
   /\ remotePresent
@@ -47,31 +48,32 @@ EditRemote ==
   /\ UNCHANGED <<localPresent, remotePresent, localRevision,
                  baseLocalRevision, baseRemoteRevision, connected,
                  authorized, revoked, acquiredHistory, historyReadable,
-                 conflict, syncAfterRevoke, lastOperation>>
+                 conflict, syncCount, syncCountAtRevocation, lastOperation>>
 
 Disconnect ==
   /\ connected
   /\ connected' = FALSE
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, authorized, revoked,
-                 acquiredHistory, historyReadable, conflict, syncAfterRevoke,
-                 lastOperation>>
+                 acquiredHistory, historyReadable, conflict, syncCount,
+                 syncCountAtRevocation, lastOperation>>
 
 Reconnect ==
   /\ ~connected
   /\ connected' = TRUE
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, authorized, revoked,
-                 acquiredHistory, historyReadable, conflict, syncAfterRevoke,
-                 lastOperation>>
+                 acquiredHistory, historyReadable, conflict, syncCount,
+                 syncCountAtRevocation, lastOperation>>
 
 Revoke ==
   /\ authorized
   /\ authorized' = FALSE
   /\ revoked' = TRUE
+  /\ syncCountAtRevocation' = syncCount
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, connected,
-                 acquiredHistory, historyReadable, conflict, syncAfterRevoke,
+                 acquiredHistory, historyReadable, conflict, syncCount,
                  lastOperation>>
 
 AcquireHistoricalVersion ==
@@ -80,8 +82,8 @@ AcquireHistoricalVersion ==
   /\ acquiredHistory' = TRUE
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, connected, authorized,
-                 revoked, historyReadable, conflict, syncAfterRevoke,
-                 lastOperation>>
+                 revoked, historyReadable, conflict, syncCount,
+                 syncCountAtRevocation, lastOperation>>
 
 ReadAcquiredHistory ==
   /\ acquiredHistory
@@ -89,8 +91,8 @@ ReadAcquiredHistory ==
   /\ historyReadable' = TRUE
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, connected, authorized,
-                 revoked, acquiredHistory, conflict, syncAfterRevoke,
-                 lastOperation>>
+                 revoked, acquiredHistory, conflict, syncCount,
+                 syncCountAtRevocation, lastOperation>>
 
 PushLocalChange ==
   /\ connected /\ authorized /\ ~revoked
@@ -101,10 +103,11 @@ PushLocalChange ==
   /\ remoteRevision' = localRevision
   /\ baseLocalRevision' = localRevision
   /\ baseRemoteRevision' = localRevision
+  /\ syncCount' = syncCount + 1
   /\ lastOperation' = "push"
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, connected,
                  authorized, revoked, acquiredHistory, historyReadable,
-                 conflict, syncAfterRevoke>>
+                 conflict, syncCountAtRevocation>>
 
 PullRemoteChange ==
   /\ connected /\ authorized /\ ~revoked
@@ -115,10 +118,11 @@ PullRemoteChange ==
   /\ localRevision' = remoteRevision
   /\ baseLocalRevision' = remoteRevision
   /\ baseRemoteRevision' = remoteRevision
+  /\ syncCount' = syncCount + 1
   /\ lastOperation' = "pull"
   /\ UNCHANGED <<localPresent, remotePresent, remoteRevision, connected,
                  authorized, revoked, acquiredHistory, historyReadable,
-                 conflict, syncAfterRevoke>>
+                 conflict, syncCountAtRevocation>>
 
 DetectConcurrentConflict ==
   /\ connected /\ authorized /\ ~revoked
@@ -131,15 +135,16 @@ DetectConcurrentConflict ==
   /\ lastOperation' = "conflict"
   /\ UNCHANGED <<localPresent, remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, connected, authorized,
-                 revoked, acquiredHistory, historyReadable, syncAfterRevoke>>
+                 revoked, acquiredHistory, historyReadable, syncCount,
+                 syncCountAtRevocation>>
 
 RemoveLocalFile ==
   /\ localPresent
   /\ localPresent' = FALSE
   /\ UNCHANGED <<remotePresent, localRevision, remoteRevision,
                  baseLocalRevision, baseRemoteRevision, connected, authorized,
-                 revoked, acquiredHistory, historyReadable, conflict,
-                 syncAfterRevoke, lastOperation>>
+                 revoked, acquiredHistory, historyReadable, conflict, syncCount,
+                 syncCountAtRevocation, lastOperation>>
 
 Next ==
   \/ EditLocal
@@ -168,7 +173,8 @@ TypeOK ==
   /\ acquiredHistory \in BOOLEAN
   /\ historyReadable \in BOOLEAN
   /\ conflict \in BOOLEAN
-  /\ syncAfterRevoke \in BOOLEAN
+  /\ syncCount \in Nat
+  /\ syncCountAtRevocation \in Nat
   /\ lastOperation \in {"none", "push", "pull", "conflict"}
 
 NoSilentOverwrite ==
@@ -184,7 +190,7 @@ AcquiredHistoryRemainsReadable ==
   historyReadable => acquiredHistory
 
 NoSyncAfterRevocation ==
-  revoked => ~syncAfterRevoke
+  revoked => syncCount = syncCountAtRevocation
 
 Spec == Init /\ [][Next]_vars
 
