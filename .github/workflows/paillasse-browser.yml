@@ -39,21 +39,6 @@ jobs:
         working-directory: browser
         run: npm test
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "21"
-      - name: Download immutable pinned TLA+ tools
-        run: |
-          curl --fail --location --retry 3 \
-            https://github.com/zactionsz/tla-tools/releases/download/tla2tools-2026.08.11.125311/tla2tools.jar \
-            --output /tmp/tla2tools.jar
-          echo "ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f  /tmp/tla2tools.jar" | sha256sum --check -
-      - name: Model-check all formal gateway and documentary models
-        run: |
-          for model in DocumentaryLifecycle HarnessPinning HarnessBundle InferenceBroker GatewayFabric GatewayNetwork GatewayStorage GatewayCredentialVault GatewayCredentialExposure; do
-            java -cp /tmp/tla2tools.jar tlc2.TLC -config "spec/$model.cfg" "spec/$model.tla"
-          done
       - name: Validate personal gateway modules
         working-directory: gateway
         run: npm run check
@@ -83,3 +68,39 @@ jobs:
       - name: Run browser smoke test
         working-directory: browser
         run: npm run test:browser
+
+  formal:
+    name: Formal model ${{ matrix.model }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        model:
+          - DocumentaryLifecycle
+          - HarnessPinning
+          - HarnessBundle
+          - InferenceBroker
+          - GatewayFabric
+          - GatewayNetwork
+          - GatewayStorage
+          - GatewayCredentialVault
+          - GatewayCredentialExposure
+    steps:
+      - name: Configure Git SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download immutable pinned TLA+ tools
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/zactionsz/tla-tools/releases/download/tla2tools-2026.08.11.125311/tla2tools.jar \
+            --output /tmp/tla2tools.jar
+          echo "ab323b79802aedc3203b3f9af37c6aca3ed43f4e0225b36f2aa77b26de46c05f  /tmp/tla2tools.jar" | sha256sum --check -
+      - name: Model-check ${{ matrix.model }}
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -workers auto -config "spec/${{ matrix.model }}.cfg" "spec/${{ matrix.model }}.tla"
