@@ -21,6 +21,9 @@ Nostr topic and encryption key from the invitation secret using the
   collaborative block-document session.
 - The transport accepts only peers authenticated by the existing signed
   session-identity proof and project access-grant/revocation policy.
+- Invitation expiry is enforced when a package is accepted. An already-accepted
+  local room secret remains usable; signed grant expiry and revocation govern
+  subsequent peer authorization.
 - `read` is required to join and follow. `present` is a distinct capability
   required to start, control, or accept co-presentation. Read-only participants
   receive snapshots but cannot issue presentation commands or accept promotion.
