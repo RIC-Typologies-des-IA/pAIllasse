@@ -33,7 +33,7 @@ function requestParameters(value) {
   return structuredClone(value);
 }
 /** Executes one immutable configuration revision against every item of one immutable Dataset revision. */
-export async function executeExperimentDataset({ configurationRevision, datasetRevision, effectiveParameters, completedItems = [], onItemResult = async () => {}, registry, resolveCredential = async () => "", signal } = {}) {
+export async function executeExperimentDataset({ configurationRevision, datasetRevision, effectiveParameters, completedItems = [], executionId, inFlightItemId = null, indeterminateItemIds = [], onItemStart, onItemResult = async () => {}, registry, resolveCredential = async () => "", signal } = {}) {
   if (!configurationRevision?.content || typeof configurationRevision.content !== "object" || Array.isArray(configurationRevision.content)) {
     throw new TypeError("Configuration revision content must be an object.");
   }
@@ -42,6 +42,11 @@ export async function executeExperimentDataset({ configurationRevision, datasetR
   }
   if (!registry || typeof registry.execute !== "function") throw new TypeError("An inference provider registry is required.");
   if (typeof resolveCredential !== "function") throw new TypeError("A credential resolver is required.");
+  if (typeof executionId !== "string" || !executionId.trim()) throw new TypeError("A Run execution lease is required.");
+  if (inFlightItemId !== null) throw new Error("An in-flight Run item must be recovered before execution can resume.");
+  if (!Array.isArray(indeterminateItemIds)) throw new TypeError("Indeterminate Run items must be an array.");
+  if (indeterminateItemIds.length) throw new Error("Indeterminate Run items require explicit retry authorization.");
+  if (typeof onItemStart !== "function") throw new TypeError("A durable item-start checkpoint callback is required.");
   const profile = normalizeInferenceProfile(configurationRevision.content.inferenceProfile);
   if (profile.task !== "llm") throw new Error("Experiment Runs currently require an LLM inference profile.");
   const systemPrompt = configurationRevision.content.systemPrompt ?? configurationRevision.content.prompt ?? "";
@@ -55,6 +60,8 @@ export async function executeExperimentDataset({ configurationRevision, datasetR
   if (completedIds.size !== items.length || items.some(result => !datasetRevision.items.some(item => item.id === result.datasetItemId))) throw new Error("Existing Run checkpoints do not match the frozen dataset.");
   for (const item of datasetRevision.items) {
     if (completedIds.has(item.id)) continue;
+    if (signal?.aborted) throw new DOMException("Experiment Run aborted.", "AbortError");
+    await onItemStart(item.id);
     if (signal?.aborted) throw new DOMException("Experiment Run aborted.", "AbortError");
     const response = await registry.execute({
       providerId: profile.provider, task: "llm", profile,
