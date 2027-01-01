@@ -93,6 +93,9 @@ export async function createPersonalGateway({
       ] : []),
       ...(hasTurnProvider ? [
         { id: "turn-relay", contractVersion: "1.0.0", operations: ["get-ice-servers"], models: [] }
+      ] : []),
+      ...(documentStorage ? [
+        { id: "document-storage", contractVersion: "1.0.0", operations: ["store-object", "read-object"], models: [] }
       ] : [])
     ];
     if (!Array.isArray(additionalCapabilities) ||
