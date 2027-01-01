@@ -90,6 +90,7 @@ StoreVersion(g, p, project, resource, v, digest) ==
   /\ v \in Versions
   /\ digest \in Digests
   /\ objects[v].stored = FALSE
+  /\ Len(writeTrace) < 2
   /\ objects' = [objects EXCEPT
        ![v] = [gateway |-> g, project |-> project,
                resource |-> resource, digest |-> digest, stored |-> TRUE]]
