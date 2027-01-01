@@ -254,7 +254,10 @@ export function validateFormalExperimentState(value) {
     validateProductContext(run.productContext, "Run product context");
     if (run.batchId !== null && run.batchId !== undefined) requireId(run.batchId, "run batch id");
     if (!["planned", "running", "completed", "failed", "cancelled"].includes(run.status)) throw new Error("Invalid run status.");
-    if (!Array.isArray(run.results) || ![0, 1].includes(run.checkpointVersion)) throw new Error("Invalid Run checkpoint data.");
+    if (!Array.isArray(run.results) || ![0, 1].includes(run.checkpointVersion)
+      || !Array.isArray(run.indeterminateItemIds)) throw new Error("Invalid Run checkpoint data.");
+    if (run.executionId !== null) requireId(run.executionId, "run execution id");
+    if (run.executionId !== null && run.status !== "running") throw new Error("Only a running Run can own an execution lease.");
     const runDataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
     const recordedItems = new Set();
     for (const result of run.results) {
@@ -262,6 +265,19 @@ export function validateFormalExperimentState(value) {
       if (recordedItems.has(result.datasetItemId)) throw new Error("A Run cannot record the same dataset item twice.");
       recordedItems.add(result.datasetItemId);
     }
+    const indeterminateItems = new Set();
+    for (const itemId of run.indeterminateItemIds) {
+      if (!runDataset.items.some(item => item.id === itemId)) throw new Error("An indeterminate Run item must belong to its frozen dataset.");
+      if (recordedItems.has(itemId) || indeterminateItems.has(itemId)) throw new Error("A Run item cannot be both checkpointed and indeterminate, or indeterminate twice.");
+      indeterminateItems.add(itemId);
+    }
+    if (run.inFlightItemId !== null) {
+      if (!runDataset.items.some(item => item.id === run.inFlightItemId)) throw new Error("An in-flight Run item must belong to its frozen dataset.");
+      if (recordedItems.has(run.inFlightItemId) || indeterminateItems.has(run.inFlightItemId)) throw new Error("An in-flight Run item cannot already be checkpointed or indeterminate.");
+      if (run.status !== "running" || !run.executionId) throw new Error("An in-flight Run item requires its active execution lease.");
+    }
+    if (run.status !== "running" && run.inFlightItemId !== null) throw new Error("Only a running Run can have an in-flight item.");
+    if (run.status === "completed" && (indeterminateItems.size || run.inFlightItemId !== null)) throw new Error("A completed Run cannot contain uncertain items.");
     if (run.status === "completed" && run.checkpointVersion === 1 && recordedItems.size !== runDataset.items.length) throw new Error("A completed Run must contain one result for every dataset item.");
     if (run.status === "planned" && (run.startedAt || run.endedAt)) throw new Error("A planned run cannot have start or end timestamps.");
     if (run.status === "running" && (!run.startedAt || run.endedAt)) throw new Error("A running run requires a start timestamp and no end timestamp.");
