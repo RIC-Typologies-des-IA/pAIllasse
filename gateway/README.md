@@ -140,3 +140,8 @@ A gateway can expose document storage without configuring any inference or netwo
 The directory is resolved relative to the configuration file. Each grant is exact: no project, resource or identity wildcard is accepted. `store-object` requires `write`; `read-object` requires `read`. Stored objects are immutable and addressed by SHA-256. There is no delete operation. The gateway treats bytes as opaque; encrypt them in the PWA before upload if the gateway operator must not be able to read document contents.
 
 The PWA exports `createGatewayDocumentStorage(router)`. Collaborative rooms expose `exportSnapshot()` and `applySnapshot()`, and `publishCollaborativeDocumentSnapshot` / `restoreCollaborativeDocumentSnapshot` publish or restore explicit Yjs snapshots through the selected storage route. The existing IndexedDB update journal remains the default; full remote-only persistence and automatic storage-reference management in project manifests are still being integrated.
+
+
+### Remote-only project rooms
+
+`openCollaborativeBlockDocumentRoom` can be opened with `persistLocally: false` and a `gatewayStorage` adapter. It then avoids reading or writing the local IndexedDB journal. Pass `remoteSnapshotRef` and `remoteSnapshotRequestId` to restore an existing immutable project revision before starting the peer mesh. Call `room.publishRemoteSnapshot({ revisionId, requestId })` to publish a new immutable revision. The returned reference must be stored by the project manifest owner. The default remains local persistence; this opt-in mode does not migrate or delete existing IndexedDB data.
