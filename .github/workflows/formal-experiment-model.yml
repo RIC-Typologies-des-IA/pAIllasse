@@ -1,0 +1,52 @@
+name: Formal experiment lifecycle
+
+on:
+  pull_request:
+    paths:
+      - "specs/ExperimentLifecycle.tla"
+      - "specs/ExperimentLifecycle.cfg"
+      - "specs/ExperimentRevisionLifecycle.tla"
+      - "specs/ExperimentRevisionLifecycle.cfg"
+      - ".github/workflows/formal-experiment-model.yml"
+  push:
+    branches: [main]
+    paths:
+      - "specs/ExperimentLifecycle.tla"
+      - "specs/ExperimentLifecycle.cfg"
+      - "specs/ExperimentRevisionLifecycle.tla"
+      - "specs/ExperimentRevisionLifecycle.cfg"
+      - ".github/workflows/formal-experiment-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  experiment-lifecycle:
+    name: Check formal experiment lifecycle
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Git SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download official TLA+ tools with release digest verification
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
+            --output /tmp/tla2tools.jar
+          echo "31fe0a81bb10c68f42b1a3fbfb9b3134122e866bfe6191869291b4d41a55191c  /tmp/tla2tools.jar" | sha256sum --check -
+      - name: Model-check experiment run lifecycle
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config specs/ExperimentLifecycle.cfg \
+            specs/ExperimentLifecycle.tla
+      - name: Model-check immutable experiment revisions
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config specs/ExperimentRevisionLifecycle.cfg \
+            specs/ExperimentRevisionLifecycle.tla
