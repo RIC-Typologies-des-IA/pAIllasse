@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildDocumentStorageConfig } from "../scripts/gateway.mjs";
+import { buildDocumentStorageConfig } from "../src/document-storage-config.mjs";
 
 test("builds an explicit project/resource/identity storage policy", async () => {
   const config = buildDocumentStorageConfig({
