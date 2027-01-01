@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { executeExperimentDataset } from "../src/experiments/run-executor.js";
 const profile = { id: "local-test", label: "Local test", task: "llm", provider: "openai-compatible", baseUrl: "http://127.0.0.1:11434/v1", model: "qwen-test", credentialRef: "provider-key:local-test" };
-const execute = options => execute({ executionId: "execution-test", onItemStart: async () => {}, ...options });
+const execute = options => executeExperimentDataset({ executionId: "execution-test", onItemStart: async () => {}, ...options });
 test("executes every dataset item with the frozen profile, prompt, parameters and credential", async () => {
   const calls = [];
   const result = await execute({
