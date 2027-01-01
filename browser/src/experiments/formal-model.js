@@ -551,7 +551,7 @@ function execute(state, command) {
       const datasetRevisionId = command.datasetRevisionId || protocol.datasetRevisionId;
       if (datasetRevisionId !== protocol.datasetRevisionId) throw new Error("Dataset revision differs from the protocol's frozen dataset.");
       const configuration = find(state.configurationRevisions, configurationRevisionId, "Configuration revision");
-      const run = { id: command.runId, batchId: command.batchId || null, protocolRevisionId: protocol.id, configurationRevisionId, datasetRevisionId, productContext: clone(configuration.productContext ?? null), status: "planned", replayOfRunId: command.replayOfRunId || null, createdAt: now, startedAt: null, endedAt: null, result: null, results: [], checkpointVersion: 1, effectiveParameters: clone(command.effectiveParameters || {}), environment: clone(command.environment || {}) };
+      const run = { id: command.runId, batchId: command.batchId || null, protocolRevisionId: protocol.id, configurationRevisionId, datasetRevisionId, productContext: clone(configuration.productContext ?? null), status: "planned", replayOfRunId: command.replayOfRunId || null, createdAt: now, startedAt: null, endedAt: null, result: null, results: [], checkpointVersion: 1, executionId: null, inFlightItemId: null, indeterminateItemIds: [], effectiveParameters: clone(command.effectiveParameters || {}), environment: clone(command.environment || {}) };
       if (run.replayOfRunId) {
         const source = find(state.runs, run.replayOfRunId, "Source run");
         if (source.id === run.id) throw new Error("A run cannot replay itself.");
