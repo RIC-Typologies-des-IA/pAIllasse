@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createWebRtcMesh } from "../src/collaboration/webrtc-mesh.js";
+import { WEBRTC_PRESENTATION_CAPABILITY } from "../src/collaboration/protocol.js";
 
 class FakeSignaling {
   constructor(publicKey) {
@@ -34,6 +35,7 @@ class FakeDataChannel {
     this.listeners.get(type).add(listener);
   }
   removeEventListener(type, listener) { this.listeners.get(type)?.delete(listener); }
+  send(data) { this.lastSent = data; }
   dispatch(type, event) {
     for (const listener of [...(this.listeners.get(type) || [])]) listener(event);
   }
@@ -69,10 +71,13 @@ class FakePeerConnection {
     for (const listener of [...(this.listeners.get(type) || [])]) listener(event);
   }
   createDataChannel(label, options) {
-    this.localChannel = new FakeDataChannel();
-    this.localChannel.label = label;
-    this.localChannel.options = options;
-    return this.localChannel;
+    const channel = new FakeDataChannel();
+    channel.label = label;
+    channel.options = options;
+    this.localChannels ||= [];
+    this.localChannels.push(channel);
+    this.localChannel = channel;
+    return channel;
   }
   async createOffer() { return { type: "offer", sdp: "fake-offer" }; }
   async createAnswer() { return { type: "answer", sdp: "fake-answer" }; }
@@ -86,8 +91,12 @@ class FakePeerConnection {
   async setRemoteDescription(description) {
     this.remoteDescription = description;
     if (description.type === "offer" && FakePeerConnection.emitDataChannel) {
-      const channel = new FakeDataChannel();
-      queueMicrotask(() => this.dispatch("datachannel", { channel }));
+      const offerer = FakePeerConnection.instances.find(pc => pc.localDescription?.type === "offer");
+      const labels = offerer?.localChannels?.map(channel => channel.label) || ["paillasse-sync-v1"];
+      for (const label of labels) {
+        const channel = new FakeDataChannel(); channel.label = label;
+        queueMicrotask(() => this.dispatch("datachannel", { channel }));
+      }
     } else if (description.type === "answer") {
       this.connectionState = "connected";
       queueMicrotask(() => this.dispatch("connectionstatechange", {}));
@@ -268,4 +277,32 @@ test("rejects missing access policy and invalid ICE configuration", () => {
     iceServers: [{ urls: "https://not-an-ice-server" }],
     RTCPeerConnectionImpl: FakePeerConnection
   }), /URL ICE/);
+  assert.throws(() => createWebRtcMesh({ signaling: signal, authorizePeer: allowPeer,
+    dataChannels: [{ label: "duplicate" }, { label: "duplicate" }], RTCPeerConnectionImpl: FakePeerConnection }), /canaux WebRTC/);
+  assert.throws(() => createWebRtcMesh({ signaling: signal, authorizePeer: allowPeer,
+    capabilities: ["../invalid"], RTCPeerConnectionImpl: FakePeerConnection }), /capacités WebRTC/);
+});
+
+test("negotiates isolated document and presentation DataChannels for each authorized peer", async () => {
+  FakePeerConnection.instances = [];
+  FakePeerConnection.emitDataChannel = true;
+  const [leftSignal, rightSignal] = createPair();
+  const received = { left: [], right: [] };
+  const remoteCapabilities = [];
+  const channels = [{ label: "paillasse-sync-v1", ordered: true }, { label: "paillasse-presentation-v1", ordered: true }];
+  const left = createWebRtcMesh({ signaling: leftSignal, authorizePeer: allowPeer, dataChannels: channels,
+    capabilities: [WEBRTC_PRESENTATION_CAPABILITY], RTCPeerConnectionImpl: FakePeerConnection,
+    onDataChannel: async value => { received.left.push(value.label); remoteCapabilities.push(value.capabilities); } });
+  const right = createWebRtcMesh({ signaling: rightSignal, authorizePeer: allowPeer, dataChannels: channels,
+    capabilities: [WEBRTC_PRESENTATION_CAPABILITY], RTCPeerConnectionImpl: FakePeerConnection,
+    onDataChannel: async value => { received.right.push(value.label); remoteCapabilities.push(value.capabilities); } });
+  try {
+    await Promise.all([left.start(), right.start()]);
+    await waitFor(() => received.left.length === 2 && received.right.length === 2);
+    assert.deepEqual(received.left.sort(), ["paillasse-presentation-v1", "paillasse-sync-v1"]);
+    assert.deepEqual(received.right.sort(), ["paillasse-presentation-v1", "paillasse-sync-v1"]);
+    assert.equal(remoteCapabilities.length, 4);
+    assert.ok(remoteCapabilities.every(values => values.includes(WEBRTC_PRESENTATION_CAPABILITY)));
+    assert.ok(remoteCapabilities.every(values => !values.includes("webrtc-datachannel-sync-v1")));
+  } finally { left.close(); right.close(); }
 });

@@ -58,9 +58,30 @@ async function createSession(network, options = {}) {
     pool: new FakeNostrPool(network),
     secretKey: options.secretKey || generateSecretKey(),
     onMessage: options.onMessage || (() => {}),
-    onError: options.onError || (() => {})
+    onError: options.onError || (() => {}),
+    scope: options.scope || ""
   });
 }
+
+test("isolates presentation signaling from document rendezvous with a distinct topic and key", async () => {
+  const network = new FakeNostrNetwork();
+  const secret = inviteSecret();
+  const received = [];
+  const [documentSession, presentationSession] = await Promise.all([
+    createSession(network, { inviteSecret: secret }),
+    createSession(network, { inviteSecret: secret, scope: "presentation", onMessage: message => received.push(message) })
+  ]);
+  try {
+    assert.equal(documentSession.scope, "");
+    assert.equal(presentationSession.scope, "presentation");
+    const topics = network.subscriptions.map(subscription => subscription.filter["#d"][0]);
+    assert.equal(new Set(topics).size, 2);
+    await documentSession.send("hello", { protocolVersion: 1, capabilities: ["webrtc-datachannel-sync-v1"] });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(received.length, 0, "une session de présentation ne doit pas recevoir le rendez-vous documentaire");
+    await assert.rejects(() => createSession(network, { inviteSecret: secret, scope: "../presentation" }), /Portée de signalisation invalide/);
+  } finally { documentSession.close(); presentationSession.close(); secret.fill(0); }
+});
 
 test("encrypts SDP signaling and routes a targeted ephemeral event only to its peer", async () => {
   const network = new FakeNostrNetwork();

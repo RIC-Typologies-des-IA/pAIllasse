@@ -2,11 +2,11 @@ import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
-import { openPaillasseDatabase, getProject } from "../src/storage/indexeddb.js";
+import { openPaillasseDatabase, getProject, putProject } from "../src/storage/indexeddb.js";
 import { createLocalParticipantIdentity, createSessionIdentityProof } from "../src/collaboration/identity-vault.js";
 import { authorizeProjectPeer } from "../src/collaboration/access-policy.js";
 import {
-  createLocalProject, createProjectSharePackage, acceptProjectSharePackage,
+  createLocalProject, createProjectRoomInvitation, createProjectSharePackage, acceptProjectSharePackage,
   listLocalProjects, listProjectMembers, revokeProjectMember
 } from "../src/documents/project-space.js";
 
@@ -181,5 +181,30 @@ test("multiple participant grants reuse the same ephemeral room invitation", asy
     assert.deepEqual(firstAccepted.invitation.secret, secondAccepted.invitation.secret);
     firstAccepted.invitation.secret.fill(0);
     secondAccepted.invitation.secret.fill(0);
+  });
+});
+
+test("adds presenter capability to legacy projects in memory without rewriting their stored roles", async () => {
+  await withDatabases(async ([ownerDb, guestDb], productId) => {
+    const guestIdentity = await createLocalParticipantIdentity(guestDb, productId);
+    const project = await createLocalProject(ownerDb, productId, { title: "Projet historique", relays: ["wss://relay.example"] });
+    const oldRoles = project.roles.filter(role => role.id !== "presenter").map(role => role.id === "owner"
+      ? { ...role, permissions: role.permissions.filter(permission => permission !== "present") } : role);
+    await putProject(ownerDb, productId, { ...project, roles: oldRoles });
+    const listed = (await listLocalProjects(ownerDb, productId))[0];
+    assert.ok(listed.roles.find(role => role.id === "owner").permissions.includes("present"));
+    assert.deepEqual(listed.roles.find(role => role.id === "presenter").permissions, ["read", "present"]);
+    const invitation = await createProjectRoomInvitation(ownerDb, productId, project.id);
+    const share = await createProjectSharePackage(ownerDb, productId, project.id, {
+      participantPublicKey: guestIdentity.publicKey, baseUrl: "https://lab.example/", roleId: "presenter", invitation
+    });
+    assert.deepEqual(share.grant.permissions, ["present", "read"]);
+    assert.equal(share.grant.permissions.includes("write"), false);
+    const accepted = await acceptProjectSharePackage(guestDb, productId, share.packageText);
+    assert.equal(accepted.project.localRoleId, "presenter");
+    const stored = await getProject(ownerDb, productId, project.id);
+    assert.equal(stored.roles.some(role => role.id === "presenter"), false);
+    assert.equal(stored.roles.find(role => role.id === "owner").permissions.includes("present"), false);
+    invitation.secret.fill(0); accepted.invitation.secret.fill(0);
   });
 });

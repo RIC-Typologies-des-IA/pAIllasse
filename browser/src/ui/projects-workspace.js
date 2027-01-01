@@ -4,7 +4,7 @@ import { createProjectCatalogEntry, createProjectCatalogCollection, listProjectC
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
   createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
-  listProjectMembers, revokeProjectMember, PROJECT_CATALOG_RESOURCE_ID
+  openLocalProjectPresentationRoom, listProjectMembers, revokeProjectMember, PROJECT_CATALOG_RESOURCE_ID
 } from "../documents/project-space.js";
 
 const el = (tag, className = "", text) => {
@@ -39,6 +39,14 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   const identity = await createLocalParticipantIdentity(database, productId);
   let projects = await listLocalProjects(database, productId);
   let room = null;
+  let presentation = null;
+  let activeInvitation = null;
+  let presentationFollower = null;
+  let presentationSnapshot = null;
+  let hasFollowedPresentation = false;
+  let pendingPromotion = false;
+  let presentationScrollHandler = null;
+  let presentationScrollTimer = null;
   let activeProject = null;
   let activeResourceId = PROJECT_CATALOG_RESOURCE_ID;
   const peerStates = new Map();
@@ -62,6 +70,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   topbar.append(brand, button("Chat", "button button-secondary", () => leaveRoom().then(() => {
     invitation?.secret?.fill(0);
     invitation = null;
+    activeInvitation = null;
     onBack?.();
   })),
     el("span", "platform-label", "pAIllasse · Projets"));
@@ -264,6 +273,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   async function openResource(project, invite, resourceId, initialDocument = null) {
     if (room) await leaveRoom();
     activeProject = project;
+    activeInvitation = invite;
     activeResourceId = resourceId;
     peerStates.clear();
     peerSelections.clear();
@@ -290,6 +300,19 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         if (error) status.textContent = "Erreur de sauvegarde locale : " + error.message;
       }
     });
+    presentationFollower = createPresentationFollower({
+      captureLocalState: () => ({ scrollTop: detail.scrollTop, scrollLeft: detail.scrollLeft }),
+      restoreLocalState: saved => {
+        detail.scrollTop = saved.scrollTop;
+        detail.scrollLeft = saved.scrollLeft;
+      },
+      applyPresentationState: state => {
+        if (state.resourceId && state.resourceId !== project.id + ":" + project.documentResourceId) return;
+        if (state.route !== "/projects") return;
+        detail.scrollTop = state.scroll.y;
+        detail.scrollLeft = state.scroll.x;
+      }
+    });
     renderRoom();
     unsubscribeBlocks = room.blocks.observe(() => {
       if (activeResourceId === PROJECT_CATALOG_RESOURCE_ID) renderCatalog();
@@ -313,6 +336,205 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       if (!known.size) names.append(el("li", "", "Vous êtes seul dans cette salle."));
       peerStatus.append(names);
     }
+  }
+
+  function localProjectPermissions() {
+    const role = activeProject?.roles?.find(item => item.id === activeProject.localRoleId);
+    if (Array.isArray(role?.permissions)) {
+      const permissions = [...role.permissions];
+      if (activeProject?.localRoleId === "owner" && !permissions.includes("present")) permissions.push("present");
+      return permissions;
+    }
+    if (activeProject?.localRoleId === "owner") return ["read", "write", "invite", "manage_members", "present"];
+    if (activeProject?.localRoleId === "presenter") return ["read", "present"];
+    return ["read"];
+  }
+
+  async function ensurePresentation() {
+    if (presentation) return presentation;
+    if (!activeProject || !activeInvitation) {
+      throw new Error("Ouvrez d'abord un document de projet avec une invitation valide.");
+    }
+    presentation = await openLocalProjectPresentationRoom(database, productId, activeProject.id, {
+      invitation: activeInvitation,
+      onSnapshot: snapshot => {
+        presentationSnapshot = snapshot;
+        if (!snapshot) {
+          if (presentationFollower?.following) {
+            try { presentationFollower.leave(); } catch {}
+          }
+          hasFollowedPresentation = false;
+          pendingPromotion = false;
+        }
+        if (snapshot?.pendingPromotion === true) pendingPromotion = true;
+        if (snapshot?.presenters?.includes(presentation?.localParticipantId)) pendingPromotion = false;
+        if (presentationFollower?.following && snapshot?.state) {
+          try { presentationFollower.update(snapshot); } catch {}
+        }
+        renderPresentationControls();
+      },
+      onPeerState: () => renderPresentationControls(),
+      onError: error => { status.textContent = error?.message || "Erreur de présentation."; }
+    });
+    renderPresentationControls();
+    return presentation;
+  }
+
+  function renderPresentationControls() {
+    const panel = detail.querySelector(".project-presentation-controls");
+    if (!panel) return;
+    const candidate = presentationSnapshot || presentation?.getSnapshot() || null;
+    const snapshot = candidate?.status === "active" ? candidate : null;
+    const statusLine = panel.querySelector(".project-presentation-status");
+    if (statusLine) {
+      statusLine.textContent = snapshot
+        ? "Présentateurs : " + snapshot.presenters.map(id => id.slice(0, 8)).join(", ") +
+          " · séquence " + snapshot.epoch + ":" + snapshot.sequence
+        : "Aucune présentation active.";
+    }
+    const canPresent = presentation?.localPermissions?.includes("present") ?? localProjectPermissions().includes("present");
+    const start = panel.querySelector('[data-action="start"]');
+    const join = panel.querySelector('[data-action="join"]');
+    const follow = panel.querySelector('[data-action="follow"]');
+    const leave = panel.querySelector('[data-action="leave"]');
+    const resume = panel.querySelector('[data-action="resume"]');
+    const end = panel.querySelector('[data-action="end"]');
+    if (start) start.hidden = !canPresent || Boolean(snapshot);
+    if (join) join.hidden = Boolean(snapshot);
+    if (follow) follow.hidden = !snapshot || presentation?.isCoordinator ||
+      snapshot.leadPresenterId === presentation?.localParticipantId ||
+      presentationFollower?.following || hasFollowedPresentation;
+    if (leave) leave.hidden = !presentationFollower?.following;
+    if (resume) resume.hidden = !snapshot || presentation?.isCoordinator ||
+      snapshot.leadPresenterId === presentation?.localParticipantId ||
+      presentationFollower?.following || !hasFollowedPresentation;
+    if (end) end.hidden = !snapshot || !snapshot.presenters.includes(presentation?.localParticipantId);
+    const acceptPromotion = panel.querySelector('[data-action="accept-promotion"]');
+    if (acceptPromotion) acceptPromotion.hidden = !pendingPromotion || !presentation;
+    const peerSelect = panel.querySelector(".project-presentation-peer-select");
+    const selectedPeer = peerSelect?.value || "";
+    if (peerSelect && presentation) {
+      peerSelect.replaceChildren();
+      for (const peerId of presentation.presenterPeerIds) {
+        if (peerId === presentation.localParticipantId) continue;
+        const option = el("option", "", peerId.slice(0, 12));
+        option.value = peerId;
+        peerSelect.append(option);
+      }
+      if ([...peerSelect.options].some(option => option.value === selectedPeer)) peerSelect.value = selectedPeer;
+      peerSelect.hidden = !snapshot || snapshot.leadPresenterId !== presentation.localParticipantId;
+      peerSelect.disabled = peerSelect.options.length === 0;
+    } else if (peerSelect) peerSelect.hidden = true;
+    const inviteCoPresenter = panel.querySelector('[data-action="invite-co-presenter"]');
+    if (inviteCoPresenter) inviteCoPresenter.hidden = !snapshot ||
+      snapshot.leadPresenterId !== presentation?.localParticipantId || !peerSelect?.value ||
+      snapshot.presenters.includes(peerSelect.value);
+    const transfer = panel.querySelector('[data-action="transfer"]');
+    if (transfer) transfer.hidden = !snapshot ||
+      snapshot.leadPresenterId !== presentation?.localParticipantId || !peerSelect?.value;
+    const acceptTransfer = panel.querySelector('[data-action="accept-transfer"]');
+    if (acceptTransfer) acceptTransfer.hidden = !snapshot ||
+      snapshot.pendingTransfer?.to !== presentation?.localParticipantId;
+  }
+
+  function createPresentationControls(panel) {
+    const presentationPanel = el("section", "project-presentation-controls");
+    presentationPanel.append(el("h3", "", "Présentation du projet"));
+    const presentationStatus = el("p", "project-presentation-status", "Aucune présentation active.");
+    const startPresentation = button("Démarrer la présentation", "button button-secondary", async () => {
+      try {
+        const transport = await ensurePresentation();
+        presentationSnapshot = transport.startPresentation({
+          route: "/projects",
+          resourceId: activeProject.id + ":" + activeProject.documentResourceId,
+          scroll: { x: detail.scrollLeft, y: detail.scrollTop },
+          options: { synchronizeScroll: true, synchronizeSelection: false }
+        });
+        renderPresentationControls();
+      } catch (error) { status.textContent = error?.message || "Démarrage impossible."; }
+    });
+    startPresentation.dataset.action = "start";
+    const joinPresentation = button("Rejoindre la présentation", "button button-secondary", async () => {
+      try {
+        const transport = await ensurePresentation();
+        transport.join();
+        status.textContent = "Recherche d'une présentation active dans ce projet…";
+      } catch (error) { status.textContent = error?.message || "Connexion à la présentation impossible."; }
+    });
+    joinPresentation.dataset.action = "join";
+    const followPresentation = button("Suivre", "button button-secondary", () => {
+      const snapshot = presentation?.getSnapshot();
+      if (!snapshot) return;
+      try {
+        presentationFollower.follow(snapshot);
+        hasFollowedPresentation = true;
+        renderPresentationControls();
+      } catch (error) { status.textContent = error?.message || "Suivi impossible."; }
+    });
+    followPresentation.dataset.action = "follow";
+    const leavePresentation = button("Quitter le suivi", "button button-secondary", () => {
+      presentationFollower?.leave();
+      renderPresentationControls();
+    });
+    leavePresentation.dataset.action = "leave";
+    const resumePresentation = button("Reprendre le suivi", "button button-secondary", () => {
+      const snapshot = presentation?.getSnapshot();
+      if (!snapshot) return;
+      try { presentationFollower.resume(snapshot); renderPresentationControls(); }
+      catch (error) { status.textContent = error?.message || "Reprise impossible."; }
+    });
+    resumePresentation.dataset.action = "resume";
+    const peerSelect = el("select", "project-field project-presentation-peer-select");
+    peerSelect.setAttribute("aria-label", "Participant de présentation");
+    peerSelect.hidden = true;
+    peerSelect.addEventListener("change", renderPresentationControls);
+    const inviteCoPresenter = button("Inviter comme co-présentateur", "button button-secondary", () => {
+      try { presentation?.inviteCoPresenter(peerSelect.value); }
+      catch (error) { status.textContent = error?.message || "Invitation impossible."; }
+    });
+    inviteCoPresenter.dataset.action = "invite-co-presenter";
+    const transfer = button("Donner la main", "button button-secondary", () => {
+      try { presentation?.requestTransfer(peerSelect.value); }
+      catch (error) { status.textContent = error?.message || "Transfert impossible."; }
+    });
+    transfer.dataset.action = "transfer";
+    const acceptTransfer = button("Accepter la main", "button button-secondary", () => {
+      try { presentation?.acceptTransfer(); }
+      catch (error) { status.textContent = error?.message || "Acceptation impossible."; }
+    });
+    acceptTransfer.dataset.action = "accept-transfer";
+    const acceptPromotion = button("Accepter la co-présentation", "button button-secondary", () => {
+      try {
+        presentation?.acceptCoPresentation();
+        pendingPromotion = false;
+        renderPresentationControls();
+      } catch (error) { status.textContent = error?.message || "Acceptation impossible."; }
+    });
+    acceptPromotion.dataset.action = "accept-promotion";
+    const endPresentation = button("Terminer la présentation", "button button-secondary", () => {
+      try { presentation?.end(); }
+      catch (error) { status.textContent = error?.message || "Fin impossible."; }
+    });
+    endPresentation.dataset.action = "end";
+    presentationPanel.append(presentationStatus, startPresentation, joinPresentation,
+      peerSelect, inviteCoPresenter, transfer, acceptTransfer,
+      followPresentation, leavePresentation, resumePresentation, acceptPromotion, endPresentation);
+    panel.append(presentationPanel);
+    presentationScrollHandler = () => {
+      if (presentationScrollTimer !== null) clearTimeout(presentationScrollTimer);
+      presentationScrollTimer = setTimeout(() => {
+        presentationScrollTimer = null;
+        const snapshot = presentation?.getSnapshot();
+        if (!snapshot || snapshot.status !== "active" ||
+            (presentationFollower?.following && snapshot.leadPresenterId !== presentation.localParticipantId) ||
+            !snapshot.presenters.includes(presentation.localParticipantId) ||
+            !snapshot.state.options.synchronizeScroll) return;
+        try { presentation.command("scroll", { x: detail.scrollLeft, y: detail.scrollTop }); }
+        catch (error) { status.textContent = error?.message || "Synchronisation du défilement impossible."; }
+      }, 100);
+    };
+    detail.addEventListener("scroll", presentationScrollHandler, { passive: true });
+    renderPresentationControls();
   }
 
   function renderRoom() {
@@ -343,6 +565,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       return;
     }
 
+    if (activeResourceId === activeProject.documentResourceId) createPresentationControls(panel);
     const editor = el("div", "project-document-editor");
     editor.dataset.role = room.permissions.includes("write") ? "write" : "read";
     const title = el("input", "project-document-title");
@@ -380,6 +603,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     editor.append(title, blockType, blocks, addBlock, comments, footer);
     panel.append(editor);
     detail.replaceChildren(panel);
+    renderPresentationControls();
     renderRoomStatus();
     renderDocument();
     renderComments();
@@ -714,6 +938,26 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   }
 
   async function leaveRoom() {
+    if (presentationFollower?.following) {
+      try { presentationFollower.leave(); } catch {}
+    }
+    if (presentationScrollHandler) detail.removeEventListener("scroll", presentationScrollHandler);
+    presentationScrollHandler = null;
+    if (presentationScrollTimer !== null) clearTimeout(presentationScrollTimer);
+    presentationScrollTimer = null;
+    presentationFollower = null;
+    presentationSnapshot = null;
+    hasFollowedPresentation = false;
+    pendingPromotion = false;
+    if (presentation) {
+      const currentPresentation = presentation;
+      presentation = null;
+      try { await currentPresentation.close(); } catch {}
+      presentationSnapshot = null;
+      hasFollowedPresentation = false;
+      pendingPromotion = false;
+    }
+    activeInvitation = null;
     unsubscribeBlocks?.();
     unsubscribeComments?.();
     unsubscribeBlocks = null;
