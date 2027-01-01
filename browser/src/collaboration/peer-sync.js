@@ -197,6 +197,9 @@ export function createPeerSyncHub({
           const frame = decodeFrame(await messageBytes(event.data), maxMessageBytes);
           if (frame.type === MESSAGE_PRESENCE) {
             if (!peer.presenceEnabled || !peer.permissions.has("read")) return;
+            if (frame.payload.byteLength > MAX_PRESENCE_BYTES) {
+              throw new RangeError("Message de présence trop volumineux.");
+            }
             const presence = normalizePresence(JSON.parse(decoder.decode(frame.payload)));
             if (presence === null) presences.delete(peerId);
             else presences.set(peerId, presence);
