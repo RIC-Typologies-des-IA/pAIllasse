@@ -30,8 +30,8 @@ function decodeObject(input) {
   return bytes;
 }
 
-function objectPath(root, projectId, digest) {
-  return join(root, projectId, digest.slice(0, 2), digest.slice(2));
+function objectPath(root, projectId, resourceId, revisionId, digest) {
+  return join(root, projectId, resourceId, revisionId, digest.slice(0, 2), digest.slice(2));
 }
 
 /**
@@ -72,7 +72,7 @@ export function createDocumentStorageCapabilityHandler({
         const digest = createHash("sha256").update(bytes).digest("hex");
         if (input.digest !== digest) throw new Error("Le digest annoncé ne correspond pas au contenu.");
         await checkAccess({ principal, projectId, resourceId, revisionId, operation });
-        const target = objectPath(root, projectId, digest);
+        const target = objectPath(root, projectId, resourceId, revisionId, digest);
         await mkdir(dirname(target), { recursive: true, mode: 0o700 });
         try {
           const existing = await readFile(target);
