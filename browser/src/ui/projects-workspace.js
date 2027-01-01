@@ -358,7 +358,10 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
             "## " + message.role + " · " + message.createdAt + "\n\n" + message.content
           ).join("\n\n");
           resources.push({
-            id: conversation.id, kind: "conversation", title: conversation.title || conversation.id,
+            id: conversation.id, kind: "conversation",
+            okfPath: (isPersonal ? "conversations/personal/" : "conversations/groups/") +
+              conversation.id.replace(/[^A-Za-z0-9._-]/g, "-") + ".md",
+            title: conversation.title || conversation.id,
             description: isPersonal ? "Conversation personnelle exportée explicitement." : "Conversation de groupe du projet.",
             markdown, revisionId: conversation.updatedAt,
             nativeContent: JSON.stringify({ conversation, messages }, null, 2),
