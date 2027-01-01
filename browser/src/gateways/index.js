@@ -8,3 +8,4 @@ export * from "./network-capabilities.js";
 export * from "./network-capability-handlers.js";
 export * from "./local-pairing.js";
 export * from "./personal.js";
+export { createGatewayDocumentStorage } from "./document-storage.js";
