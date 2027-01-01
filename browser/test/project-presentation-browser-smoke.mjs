@@ -176,7 +176,9 @@ try {
 
   async function openMainDocument(page) {
     const entry = page.locator(".project-library-item").filter({ hasText: "Présentation multi-contexte" });
-    await entry.getByRole("button", { name: "Ouvrir", exact: true }).click();
+    const openButton = entry.getByRole("button", { name: "Ouvrir", exact: true });
+    await openButton.waitFor({ state: "visible" });
+    await openButton.click();
     await page.getByRole("heading", { name: "Présentation du projet", exact: true }).waitFor();
   }
   await Promise.all([openMainDocument(ownerPage), openMainDocument(presenterPage)]);
