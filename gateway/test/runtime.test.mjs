@@ -238,9 +238,10 @@ test("personal gateway exposes document storage as an independently scoped capab
     initializeVault: true,
     documentStorage: {
       rootDirectory: join(directory, "objects"),
-      authorize: async ({ principal, operation, projectId }) => ({
+      authorize: async ({ principal, operation, projectId, resourceId, revisionId }) => ({
         allowed: principal.identityId === "participant:test" &&
-          projectId === "project:one" &&
+          projectId === "project:one" && resourceId === "document:one" &&
+          revisionId === "revision:one" &&
           ["store-object", "read-object"].includes(operation)
       })
     },
