@@ -68,7 +68,7 @@ async function withUnlockedVault(filePath, run) {
   finally { vault.lock(); }
 }
 
-function buildDocumentStorageConfig(config, configDirectory) {
+export function buildDocumentStorageConfig(config, configDirectory) {
   if (config === undefined || config === null) return null;
   if (!config || typeof config !== "object" || Array.isArray(config) ||
       typeof config.directory !== "string" || !config.directory.trim() ||
