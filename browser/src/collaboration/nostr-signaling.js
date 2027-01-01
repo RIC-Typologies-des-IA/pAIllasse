@@ -1,7 +1,22 @@
-import { SimplePool } from "nostr-tools/pool";
+import { SimplePool, useWebSocketImplementation } from "nostr-tools/pool";
 import {
   finalizeEvent, generateSecretKey, getPublicKey, verifyEvent
 } from "nostr-tools/pure";
+
+// nostr-tools 2.x can queue a WebSocket.send() on its connection promise and
+// execute it after the socket has entered CLOSING. A final CLOSE frame in that
+// state is already moot; ignore it at the browser boundary instead of leaking
+// an InvalidStateError into the application.
+const NativeWebSocket = globalThis.WebSocket;
+if (typeof NativeWebSocket === "function") {
+  class ClosingSafeWebSocket extends NativeWebSocket {
+    send(data) {
+      if (this.readyState >= NativeWebSocket.CLOSING) return;
+      return super.send(data);
+    }
+  }
+  useWebSocketImplementation(ClosingSafeWebSocket);
+}
 
 export const NOSTR_SIGNAL_KIND = 20000;
 export const NOSTR_SIGNAL_PROTOCOL = "paillasse-collaboration-v1";
@@ -67,12 +82,13 @@ function normalizeRelays(relays) {
   return normalized;
 }
 
-async function deriveRoom(inviteSecret, projectId) {
+async function deriveRoom(inviteSecret, projectId, scope = "") {
+  const scopeSuffix = scope ? ":" + scope : "";
   const hmacKey = await crypto.subtle.importKey(
     "raw", inviteSecret, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]
   );
   const topicBytes = new Uint8Array(await crypto.subtle.sign(
-    "HMAC", hmacKey, encoder.encode("pAIllasse/nostr-room/v1:" + projectId)
+    "HMAC", hmacKey, encoder.encode("pAIllasse/nostr-room/v1:" + projectId + scopeSuffix)
   ));
 
   const hkdfKey = await crypto.subtle.importKey("raw", inviteSecret, "HKDF", false, ["deriveKey"]);
@@ -81,7 +97,7 @@ async function deriveRoom(inviteSecret, projectId) {
     name: "HKDF",
     hash: "SHA-256",
     salt,
-    info: encoder.encode("pAIllasse/nostr-signaling/aes-gcm/v1")
+    info: encoder.encode("pAIllasse/nostr-signaling/aes-gcm/v1" + scopeSuffix)
   }, hkdfKey, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 
   return { topic: toHex(topicBytes), encryptionKey };
@@ -137,11 +153,15 @@ export async function createNostrSignalingSession({
   onError = () => {},
   maxAgeSeconds = 300,
   readyTimeoutMs = 8000,
-  publishTimeoutMs = 8000
+  publishTimeoutMs = 8000,
+  scope = ""
 } = {}) {
   requireCrypto();
   if (typeof projectId !== "string" || !projectId.trim() || projectId.length > 256) {
     throw new TypeError("Un identifiant de projet valide est requis.");
+  }
+  if (typeof scope !== "string" || scope.length > 32 || (scope && !/^[a-z0-9][a-z0-9._-]*$/.test(scope))) {
+    throw new TypeError("Portée de signalisation invalide.");
   }
   if (!(inviteSecret instanceof Uint8Array) || inviteSecret.byteLength !== 32) {
     throw new TypeError("Le secret d'invitation doit contenir exactement 32 octets.");
@@ -174,11 +194,16 @@ export async function createNostrSignalingSession({
 
   const publicKey = getPublicKey(secretKey);
   const sessionId = randomId();
-  const { topic, encryptionKey } = await deriveRoom(invitationSecret, projectId);
+  let room;
+  try { room = await deriveRoom(invitationSecret, projectId, scope); }
+  catch (error) { invitationSecret.fill(0); secretKey.fill(0); if (ownsPool) { try { pool.destroy(); } catch {} } throw error; }
+  const { topic, encryptionKey } = room;
   const seenMessageIds = new Map();
   const messageListeners = new Set([onMessage]);
   let subscription = null;
   let closed = false;
+  let activePublications = 0;
+  let closeResourcesWhenIdle = false;
   let readySettled = false;
   let readyTimer = null;
   let resolveReady, rejectReady;
@@ -276,6 +301,18 @@ export async function createNostrSignalingSession({
     throw error;
   }
 
+  async function closeRelayResources() {
+    try { subscription?.close("pAIllasse signaling session closed"); } catch {}
+    subscription = null;
+    // nostr-tools schedules the CLOSE frame on the relay connection promise
+    // without awaiting it. Let that microtask flush before destroy() closes
+    // the shared WebSocket, otherwise the queued send races a CLOSING socket.
+    await Promise.resolve();
+    if (ownsPool) {
+      try { pool.destroy(); } catch {}
+    }
+  }
+
   async function send(type, payload, { to = null } = {}) {
     if (closed) throw new Error("La session de signalisation est fermée.");
     if (!MESSAGE_TYPES.has(type)) throw new TypeError("Type de signalisation inconnu.");
@@ -297,6 +334,7 @@ export async function createNostrSignalingSession({
       payload
     };
     const content = await encryptEnvelope(envelope, encryptionKey, topic);
+    if (closed) throw new Error("La session de signalisation est fermée.");
     const tags = [["d", topic], ["t", NOSTR_SIGNAL_PROTOCOL]];
     if (to) tags.push(["p", to]);
     const event = finalizeEvent({
@@ -306,27 +344,34 @@ export async function createNostrSignalingSession({
       content
     }, secretKey);
 
-    const publications = pool.publish(relayUrls, event, { maxWait: publishTimeoutMs });
-    if (!Array.isArray(publications) || publications.length === 0) {
-      throw new Error("Aucun relais Nostr n'est disponible pour publier le signal.");
-    }
+    // Encryption is asynchronous: close() may have destroyed the pool while
+    // this send was preparing its event. Never publish after session closure.
+    if (closed) throw new Error("La session de signalisation est fermée.");
+    activePublications++;
     let timer;
     try {
+      const publications = pool.publish(relayUrls, event, { maxWait: publishTimeoutMs });
+      if (!Array.isArray(publications) || publications.length === 0) {
+        throw new Error("Aucun relais Nostr n'est disponible pour publier le signal.");
+      }
       await Promise.race([
         Promise.any(publications),
         new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error("La publication Nostr a expiré.")), publishTimeoutMs);
         })
       ]);
+      return event.id;
     } finally {
       if (timer !== undefined) clearTimeout(timer);
+      activePublications--;
+      if (closeResourcesWhenIdle && activePublications === 0) void closeRelayResources();
     }
-    return event.id;
   }
 
   return {
     publicKey,
     sessionId,
+    scope,
     send,
     subscribe(listener) {
       if (closed) throw new Error("La session de signalisation est fermée.");
@@ -338,9 +383,12 @@ export async function createNostrSignalingSession({
     close() {
       if (closed) return;
       closed = true;
-      try { subscription?.close("pAIllasse signaling session closed"); } catch {}
-      if (ownsPool) {
-        try { pool.destroy(); } catch {}
+      if (activePublications === 0) {
+        void closeRelayResources();
+      } else {
+        // SimplePool may share relay sockets between subscriptions and
+        // publications. Closing either side can invalidate an in-flight send.
+        closeResourcesWhenIdle = true;
       }
       invitationSecret.fill(0);
       secretKey.fill(0);

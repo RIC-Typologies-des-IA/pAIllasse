@@ -263,7 +263,11 @@ try {
   await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
 
   await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
-  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  try {
+    await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor({ timeout: 8000 });
+  } catch {
+    throw new Error("Ouverture de la bibliothèque impossible : " + await page.locator(".project-status").textContent());
+  }
   await page.getByText(/Présence en direct/).waitFor();
   await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Doc secondaire");
   await page.getByRole("button", { name: "Créer un document" }).click();

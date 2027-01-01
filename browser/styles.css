@@ -329,3 +329,26 @@ textarea.project-field { min-height: 82px; resize: vertical; }
   background: #fff8df;
   overflow-wrap: anywhere;
 }
+
+
+/* Project-scoped presentation controls */
+.project-presentation-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 18px;
+  padding: 12px;
+  border: 1px solid var(--border, #d9e0e8);
+  border-radius: 10px;
+  background: var(--surface-subtle, #f8fafc);
+}
+.project-presentation-controls h3,
+.project-presentation-controls .project-presentation-status {
+  flex: 1 1 100%;
+  margin: 0;
+}
+.project-presentation-controls .project-presentation-peer-select {
+  min-width: 180px;
+  max-width: 100%;
+}

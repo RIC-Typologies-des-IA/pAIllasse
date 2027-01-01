@@ -13,13 +13,16 @@ import {
   loadProjectAccessRecords, createProjectAccessPolicy
 } from "../collaboration/access-policy.js";
 import { createNostrSignalingSession } from "../collaboration/nostr-signaling.js";
+import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";
+import { createProjectPresentationTransport } from "../collaboration/project-presentation-transport.js";
 import { openCollaborativeBlockDocumentRoom } from "./collaborative-room.js";
 import { createBlock, createBlockDocument } from "./block-model.js";
 import { createProjectCatalogDocument } from "./project-catalog.js";
 
 export const DEFAULT_PROJECT_ROLES = Object.freeze([
-  Object.freeze({ id: "owner", label: "Propriétaire", permissions: Object.freeze(["read", "write", "invite", "manage_members"]) }),
+  Object.freeze({ id: "owner", label: "Propriétaire", permissions: Object.freeze(["read", "write", "invite", "manage_members", "present"]) }),
   Object.freeze({ id: "editor", label: "Éditeur", permissions: Object.freeze(["read", "write", "comment"]) }),
+  Object.freeze({ id: "presenter", label: "Présentateur", permissions: Object.freeze(["read", "present"]) }),
   Object.freeze({ id: "viewer", label: "Lecteur", permissions: Object.freeze(["read"]) })
 ]);
 
@@ -41,7 +44,33 @@ function requireProject(project) {
       !project.ownerPublicKey) {
     throw new Error("La configuration locale du projet est absente ou invalide.");
   }
-  return project;
+
+  const roleIds = new Set();
+  const roles = project.roles.map(role => {
+    if (!role || typeof role.id !== "string" || !role.id ||
+        typeof role.label !== "string" || !Array.isArray(role.permissions) ||
+        role.permissions.some(permission => typeof permission !== "string") ||
+        new Set(role.permissions).size !== role.permissions.length || roleIds.has(role.id)) {
+      throw new Error("La définition d'un rôle de projet est invalide.");
+    }
+    roleIds.add(role.id);
+    return { ...role, permissions: [...role.permissions] };
+  });
+
+  const ownerRole = roles.find(role => role.id === "owner");
+  if (!ownerRole || !ownerRole.permissions.includes("read") || !ownerRole.permissions.includes("write")) {
+    throw new Error("Le rôle propriétaire doit conserver les permissions read et write.");
+  }
+  if (!ownerRole.permissions.includes("present")) ownerRole.permissions.push("present");
+
+  const presenterRole = roles.find(role => role.id === "presenter");
+  if (presenterRole) {
+    presenterRole.label = "Présentateur";
+    presenterRole.permissions = ["read", "present"];
+  } else {
+    roles.push({ id: "presenter", label: "Présentateur", permissions: ["read", "present"] });
+  }
+  return { ...project, roles };
 }
 
 function normalizeProjectRelays(relays) {
@@ -96,7 +125,8 @@ export async function createLocalProject(database, productId, {
 }
 
 export async function listLocalProjects(database, productId) {
-  return listProjects(database, productId);
+  const projects = await listProjects(database, productId);
+  return projects.map(requireProject);
 }
 
 export async function createProjectRoomInvitation(database, productId, projectId, {
@@ -282,7 +312,8 @@ export async function openLocalProjectRoom(database, productId, projectId, {
   onError = () => {},
   onPersistenceError = () => {}
 } = {}) {
-  const project = requireProject(await getProject(database, productId, projectId));
+  const storedProject = await getProject(database, productId, projectId);
+  const project = requireProject(storedProject);
   const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
   const isOwner = Boolean(ownerIdentity && publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey));
   const participantIdentity = isOwner ? ownerIdentity : await loadLocalParticipantIdentity(database, productId);
@@ -390,11 +421,129 @@ export async function openLocalProjectRoom(database, productId, projectId, {
         : resourceId === project.documentResourceId ? { documentInitialized: true } : {};
       if (Object.keys(updates).length) {
         await putProject(database, productId, {
-          ...project, ...updates, updatedAt: new Date().toISOString()
+          ...storedProject, ...updates, updatedAt: new Date().toISOString()
         });
       }
     }
     return room;
+  } catch (error) {
+    signaling.close();
+    throw error;
+  }
+}
+
+/** Open a project-wide presentation mesh with its own Nostr scope and DataChannel. */
+export async function openLocalProjectPresentationRoom(database, productId, projectId, {
+  invitation = null,
+  iceServers = [],
+  onPeerState = () => {},
+  onError = () => {},
+  onSnapshot = () => {}
+} = {}) {
+  const storedProject = await getProject(database, productId, projectId);
+  const project = requireProject(storedProject);
+  const ownerIdentity = await loadProjectIdentity(database, productId, projectId);
+  const isOwner = Boolean(ownerIdentity && publicKeysEqual(ownerIdentity.publicKey, project.ownerPublicKey));
+  const participantIdentity = isOwner
+    ? ownerIdentity
+    : await loadLocalParticipantIdentity(database, productId);
+
+  if (!participantIdentity) {
+    throw new Error("Identité participante locale introuvable.");
+  }
+
+  let accessGrant = null;
+  let permissions = [];
+  if (isOwner) {
+    permissions = project.roles.find(role => role.id === "owner")?.permissions || [];
+  } else {
+    accessGrant = project.accessGrant;
+    const checked = await verifyAccessGrant(accessGrant, {
+      projectId,
+      ownerPublicKey: project.ownerPublicKey,
+      roles: project.roles
+    });
+    if (!checked.valid || !publicKeysEqual(checked.subjectPublicKey, participantIdentity.publicKey)) {
+      throw new Error("L'accès local au projet n'est plus valide : " +
+        (checked.reason || "identité différente") + ".");
+    }
+
+    const records = await loadProjectAccessRecords(database, productId, projectId);
+    for (const revocation of records.revocations) {
+      if (revocation.grantId === accessGrant.grantId &&
+          await verifyAccessRevocation(revocation, {
+            projectId,
+            ownerPublicKey: project.ownerPublicKey
+          })) {
+        throw new Error("Le grant de ce projet a été révoqué.");
+      }
+    }
+    permissions = checked.permissions;
+  }
+
+  if (!permissions.includes("read")) {
+    throw new Error("La permission read est requise pour rejoindre une présentation.");
+  }
+  if (!invitation || invitation.projectId !== projectId) {
+    throw new Error("L'invitation de présentation ne correspond pas au projet.");
+  }
+  if (!(invitation.secret instanceof Uint8Array) || invitation.secret.byteLength !== 32) {
+    throw new Error("Le secret de l'invitation de présentation est invalide.");
+  }
+  // The invitation expiry is checked when the package is accepted. An already
+  // authorized local participant keeps the room secret; the signed access grant
+  // and its revocation state govern whether the participant may reconnect.
+  const invitationRelays = normalizeProjectRelays(invitation.relays);
+
+  const signalingSecret = invitation.secret.slice();
+  let signaling;
+  try {
+    signaling = await createNostrSignalingSession({
+      relays: invitationRelays,
+      projectId,
+      scope: "presentation",
+      inviteSecret: signalingSecret,
+      onError
+    });
+  } finally {
+    signalingSecret.fill(0);
+  }
+
+  try {
+    const identityProofProvider = context => createSessionIdentityProof({
+      identity: participantIdentity,
+      projectId,
+      sessionPublicKey: context.sessionPublicKey,
+      signalingSessionId: context.signalingSessionId
+    });
+    const authorizePeer = createProjectAccessPolicy({
+      database,
+      productId,
+      projectId,
+      ownerPublicKey: project.ownerPublicKey,
+      roles: project.roles
+    });
+    const transport = createProjectPresentationTransport({
+      signaling,
+      projectId,
+      meshFactory: createWebRtcMesh,
+      authorizePeer,
+      identityProofProvider,
+      accessGrant,
+      localPermissions: permissions,
+      iceServers,
+      onPeerState,
+      onError,
+      onSnapshot
+    });
+
+    try {
+      await transport.start();
+      return transport;
+    } catch (error) {
+      await transport.close();
+      throw error;
+    }
   } catch (error) {
     signaling.close();
     throw error;

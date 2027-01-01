@@ -31,9 +31,10 @@ class FakeNostrNetwork {
 }
 
 class FakeNostrPool {
-  constructor(network) { this.network = network; }
+  constructor(network) { this.network = network; this.publishCalls = 0; }
   subscribe(relays, filter, params) { return this.network.subscribe(relays, filter, params); }
   publish(relays, event) {
+    this.publishCalls++;
     this.network.publish(event);
     return [Promise.resolve(event.id)];
   }
@@ -55,12 +56,33 @@ async function createSession(network, options = {}) {
     relays: [relay],
     projectId: "project-test",
     inviteSecret: options.inviteSecret || inviteSecret(),
-    pool: new FakeNostrPool(network),
+    pool: options.pool || new FakeNostrPool(network),
     secretKey: options.secretKey || generateSecretKey(),
     onMessage: options.onMessage || (() => {}),
-    onError: options.onError || (() => {})
+    onError: options.onError || (() => {}),
+    scope: options.scope || ""
   });
 }
+
+test("isolates presentation signaling from document rendezvous with a distinct topic and key", async () => {
+  const network = new FakeNostrNetwork();
+  const secret = inviteSecret();
+  const received = [];
+  const [documentSession, presentationSession] = await Promise.all([
+    createSession(network, { inviteSecret: secret }),
+    createSession(network, { inviteSecret: secret, scope: "presentation", onMessage: message => received.push(message) })
+  ]);
+  try {
+    assert.equal(documentSession.scope, "");
+    assert.equal(presentationSession.scope, "presentation");
+    const topics = network.subscriptions.map(subscription => subscription.filter["#d"][0]);
+    assert.equal(new Set(topics).size, 2);
+    await documentSession.send("hello", { protocolVersion: 1, capabilities: ["webrtc-datachannel-sync-v1"] });
+    await new Promise(resolve => setTimeout(resolve, 10));
+    assert.equal(received.length, 0, "une session de présentation ne doit pas recevoir le rendez-vous documentaire");
+    await assert.rejects(() => createSession(network, { inviteSecret: secret, scope: "../presentation" }), /Portée de signalisation invalide/);
+  } finally { documentSession.close(); presentationSession.close(); secret.fill(0); }
+});
 
 test("encrypts SDP signaling and routes a targeted ephemeral event only to its peer", async () => {
   const network = new FakeNostrNetwork();
@@ -164,4 +186,14 @@ test("requires secure relay URLs and a 32-byte invitation secret", async () => {
   await assert.rejects(() => createNostrSignalingSession({
     relays: [relay], projectId: "project", inviteSecret: new Uint8Array(12), pool
   }), /32 octets/);
+});
+
+test("does not publish an event whose encryption finishes after session close", async () => {
+  const network = new FakeNostrNetwork();
+  const pool = new FakeNostrPool(network);
+  const session = await createSession(network, { pool });
+  const pending = session.send("hello", { protocolVersion: 1, capabilities: [] });
+  session.close();
+  await assert.rejects(pending, /session de signalisation est fermée/);
+  assert.equal(pool.publishCalls, 0, "aucune publication ne doit démarrer après la fermeture");
 });
