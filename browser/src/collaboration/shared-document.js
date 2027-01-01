@@ -145,6 +145,15 @@ export async function openSharedDocument({
       }
       Y.applyUpdate(doc, bytes, origin);
     },
+    applySnapshot(update, { persistLocally = true } = {}) {
+      if (closed) throw new Error("Le document collaboratif est fermé.");
+      if (typeof persistLocally !== "boolean") throw new TypeError("persistLocally doit être booléen.");
+      const bytes = updateBytes(update);
+      if (!bytes.byteLength || bytes.byteLength > MAX_SHARED_UPDATE_BYTES) {
+        throw new TypeError("Snapshot collaboratif vide ou trop volumineux.");
+      }
+      Y.applyUpdate(doc, bytes, persistLocally ? null : persistenceOrigin);
+    },
     encodeStateAsUpdate() {
       if (closed) throw new Error("Le document collaboratif est fermé.");
       return Y.encodeStateAsUpdate(doc);
