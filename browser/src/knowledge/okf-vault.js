@@ -1,3 +1,5 @@
+import { parseDocument } from "yaml";
+
 export const OKF_VERSION = "0.3";
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -44,34 +46,17 @@ export function parseOkfFrontmatter(markdown) {
   if (typeof markdown !== "string") throw new TypeError("Le concept OKF doit être du texte UTF-8.");
   const match = markdown.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/);
   if (!match) return null;
-  const source = match[1].split(/\r?\n/);
-  const metadata = {};
-  let currentMap = null;
-  for (const line of source) {
-    if (!line.trim() || /^\s*#/.test(line)) continue;
-    const top = line.match(/^([A-Za-z0-9_-]+):(?:\s*(.*))?$/);
-    if (top) {
-      const key = top[1];
-      if (Object.prototype.hasOwnProperty.call(metadata, key)) throw new Error("Clé YAML dupliquée : " + key);
-      const raw = top[2] ?? "";
-      if (!raw.trim()) {
-        metadata[key] = {};
-        currentMap = key;
-      } else {
-        metadata[key] = yamlScalar(raw);
-        currentMap = null;
-      }
-      continue;
-    }
-    const nested = line.match(/^ {2}([A-Za-z0-9_-]+):\s*(.*)$/);
-    if (nested && currentMap) {
-      if (!isRecord(metadata[currentMap])) metadata[currentMap] = {};
-      if (Object.prototype.hasOwnProperty.call(metadata[currentMap], nested[1])) {
-        throw new Error("Clé YAML imbriquée dupliquée : " + currentMap + "." + nested[1]);
-      }
-      metadata[currentMap][nested[1]] = yamlScalar(nested[2]);
-    }
+  const document = parseDocument(match[1], {
+    version: "1.2",
+    schema: "core",
+    uniqueKeys: true,
+    prettyErrors: false
+  });
+  if (document.errors.length) {
+    throw new Error("Frontmatter YAML 1.2 invalide : " + document.errors[0].message);
   }
+  const metadata = document.toJS({ maxAliasCount: 100 });
+  if (!isRecord(metadata)) throw new Error("Le frontmatter OKF doit être une mapping YAML.");
   return { metadata, body: markdown.slice(match[0].length), frontmatter: match[1] };
 }
 
