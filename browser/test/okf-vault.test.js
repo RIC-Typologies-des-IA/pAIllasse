@@ -4,7 +4,8 @@ import { IDBFactory } from "fake-indexeddb";
 import {
   createOkfBundle, parseOkfFrontmatter, scanOkfVault, planOkfVaultSync,
   applyOkfVaultSyncPlan, normalizeVaultPath, writeOkfBundle, syncOkfProject, sha256Text,
-  createProjectOkfBundle, importOkfConcepts, resolveOkfSyncConflict, createOkfSyncStateStore
+  createProjectOkfBundle, importOkfConcepts, resolveOkfSyncConflict, createOkfSyncStateStore,
+  bindOkfConceptIdentity
 } from "../src/knowledge/okf-vault.js";
 
 function memoryVault(initial = {}) {
@@ -343,4 +344,18 @@ test("reads YAML 1.2 flow collections and rejects duplicate frontmatter keys", (
   assert.throws(() => parseOkfFrontmatter([
     "---", "type: Reference", "type: Duplicate", "---", "", "Body"
   ].join("\n")), /duplicate|unique|already set/i);
+});
+
+
+test("adds stable pAIllasse identity to an existing flow-style extension without dropping keys", () => {
+  const source = [
+    "---", "type: Reference",
+    'x-paillasse: { external_key: "keep", project_id: "project:one" }',
+    "---", "", "Body"
+  ].join("\n");
+  const bound = bindOkfConceptIdentity(source, { projectId: "project:one", resourceId: "document:one" });
+  const parsed = parseOkfFrontmatter(bound);
+  assert.equal(parsed.metadata["x-paillasse"].external_key, "keep");
+  assert.equal(parsed.metadata["x-paillasse"].project_id, "project:one");
+  assert.equal(parsed.metadata["x-paillasse"].resource_id, "document:one");
 });
