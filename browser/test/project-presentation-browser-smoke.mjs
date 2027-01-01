@@ -109,7 +109,7 @@ try {
   const presenterPage = await presenterContext.newPage();
   const errors = [];
   for (const page of [ownerPage, presenterPage]) {
-    page.on("pageerror", error => errors.push(error.message));
+    page.on("pageerror", error => errors.push(error.stack || error.message));
   }
 
   await Promise.all([
