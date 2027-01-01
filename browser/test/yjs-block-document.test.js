@@ -159,3 +159,46 @@ test("collaborative table rows and columns remain rectangular and converge", () 
     right.snapshot().blocks.find(block => block.id === "t-1"));
   assert.throws(() => left.deleteTableColumn("t-1", 0), /une colonne/);
 });
+
+
+test("migrates persisted version-1 table rows without losing content", () => {
+  const legacyDoc = new Y.Doc();
+  const meta = legacyDoc.getMap("paillasse.block-document.meta.v1");
+  meta.set("schema", "paillasse/yjs-block-document");
+  meta.set("version", 1);
+  meta.set("documentId", "legacy-table-document");
+  meta.set("title", "Ancien tableau");
+  const order = legacyDoc.getArray("paillasse.block-document.order.v1");
+  order.insert(0, ["legacy-table"]);
+  const blocks = legacyDoc.getMap("paillasse.block-document.blocks.v1");
+  const record = new Y.Map();
+  record.set("id", "legacy-table");
+  record.set("type", "table");
+  record.set("attrs", new Y.Map());
+  const legacyCell = value => {
+    const cell = new Y.Text();
+    if (value) cell.insert(0, value);
+    return cell;
+  };
+  const legacyRow = values => {
+    const row = new Y.Array();
+    row.insert(0, values.map(legacyCell));
+    return row;
+  };
+  const rows = new Y.Array();
+  rows.insert(0, [legacyRow(["Nom", "Valeur"]), legacyRow(["Alice", "1"])]);
+  record.set("rows", rows);
+  blocks.set("legacy-table", record);
+
+  const adapter = createYjsBlockDocumentAdapter(legacyDoc);
+  const migrated = adapter.snapshot();
+  assert.equal(meta.get("version"), 2);
+  assert.deepEqual(migrated.blocks[0].rows, [["Nom", "Valeur"], ["Alice", "1"]]);
+  adapter.updateTableCell("legacy-table", 1, 1, "2");
+  assert.deepEqual(adapter.snapshot().blocks[0].rows, [["Nom", "Valeur"], ["Alice", "2"]]);
+
+  const replica = new Y.Doc();
+  Y.applyUpdate(replica, Y.encodeStateAsUpdate(legacyDoc));
+  const restored = createYjsBlockDocumentAdapter(replica).snapshot();
+  assert.deepEqual(restored, adapter.snapshot());
+});
