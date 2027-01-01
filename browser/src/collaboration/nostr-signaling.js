@@ -187,6 +187,8 @@ export async function createNostrSignalingSession({
   const messageListeners = new Set([onMessage]);
   let subscription = null;
   let closed = false;
+  let activePublications = 0;
+  let destroyPoolWhenIdle = false;
   let readySettled = false;
   let readyTimer = null;
   let resolveReady, rejectReady;
@@ -314,22 +316,27 @@ export async function createNostrSignalingSession({
       content
     }, secretKey);
 
-    const publications = pool.publish(relayUrls, event, { maxWait: publishTimeoutMs });
-    if (!Array.isArray(publications) || publications.length === 0) {
-      throw new Error("Aucun relais Nostr n'est disponible pour publier le signal.");
-    }
+    activePublications++;
     let timer;
     try {
+      const publications = pool.publish(relayUrls, event, { maxWait: publishTimeoutMs });
+      if (!Array.isArray(publications) || publications.length === 0) {
+        throw new Error("Aucun relais Nostr n'est disponible pour publier le signal.");
+      }
       await Promise.race([
         Promise.any(publications),
         new Promise((_, reject) => {
           timer = setTimeout(() => reject(new Error("La publication Nostr a expiré.")), publishTimeoutMs);
         })
       ]);
+      return event.id;
     } finally {
       if (timer !== undefined) clearTimeout(timer);
+      activePublications--;
+      if (destroyPoolWhenIdle && activePublications === 0 && ownsPool) {
+        try { pool.destroy(); } catch {}
+      }
     }
-    return event.id;
   }
 
   return {
@@ -349,7 +356,13 @@ export async function createNostrSignalingSession({
       closed = true;
       try { subscription?.close("pAIllasse signaling session closed"); } catch {}
       if (ownsPool) {
-        try { pool.destroy(); } catch {}
+        if (activePublications === 0) {
+          try { pool.destroy(); } catch {}
+        } else {
+          // SimplePool may share relay sockets between subscriptions and
+          // publications. Let in-flight publishes settle before destroying it.
+          destroyPoolWhenIdle = true;
+        }
       }
       invitationSecret.fill(0);
       secretKey.fill(0);
