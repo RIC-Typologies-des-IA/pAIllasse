@@ -45,6 +45,13 @@ test("stores immutable content-addressed objects and reads them with a separate 
   assert.deepEqual(decisions.map(item => item.operation), ["store-object", "read-object"]);
   const entries = await readFile(join(rootDirectory, "project:lab", "document:protocol", "revision:0001", digest.slice(0, 2), digest.slice(2)));
   assert.deepEqual(entries, bytes);
+  await assert.rejects(handler.invoke({
+    operation: "read-object", principal,
+    input: {
+      projectId: input.projectId, resourceId: "document:other",
+      revisionId: input.revisionId, digest
+    }
+  }), { code: "ENOENT" });
 });
 
 test("rejects unauthorized access, path traversal, and a mismatched content digest", async t => {
