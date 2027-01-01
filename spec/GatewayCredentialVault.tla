@@ -277,7 +277,7 @@ ReprovisionSecret(p) ==
 
 StartProviderCall(c) ==
   /\ requestStatus = "idle"
-  /\ Len(auditTrace) <= 4
+  /\ Len(auditTrace) <= 2
   /\ gatewayState = "unlocked"
   /\ sessionActive
   /\ ~sessionExpires
