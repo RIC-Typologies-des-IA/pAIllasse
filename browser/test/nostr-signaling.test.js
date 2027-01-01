@@ -31,9 +31,10 @@ class FakeNostrNetwork {
 }
 
 class FakeNostrPool {
-  constructor(network) { this.network = network; }
+  constructor(network) { this.network = network; this.publishCalls = 0; }
   subscribe(relays, filter, params) { return this.network.subscribe(relays, filter, params); }
   publish(relays, event) {
+    this.publishCalls++;
     this.network.publish(event);
     return [Promise.resolve(event.id)];
   }
@@ -55,7 +56,7 @@ async function createSession(network, options = {}) {
     relays: [relay],
     projectId: "project-test",
     inviteSecret: options.inviteSecret || inviteSecret(),
-    pool: new FakeNostrPool(network),
+    pool: options.pool || new FakeNostrPool(network),
     secretKey: options.secretKey || generateSecretKey(),
     onMessage: options.onMessage || (() => {}),
     onError: options.onError || (() => {}),
@@ -185,4 +186,14 @@ test("requires secure relay URLs and a 32-byte invitation secret", async () => {
   await assert.rejects(() => createNostrSignalingSession({
     relays: [relay], projectId: "project", inviteSecret: new Uint8Array(12), pool
   }), /32 octets/);
+});
+
+test("does not publish an event whose encryption finishes after session close", async () => {
+  const network = new FakeNostrNetwork();
+  const pool = new FakeNostrPool(network);
+  const session = await createSession(network, { pool });
+  const pending = session.send("hello", { protocolVersion: 1, capabilities: [] });
+  session.close();
+  await assert.rejects(pending, /session de signalisation est fermée/);
+  assert.equal(pool.publishCalls, 0, "aucune publication ne doit démarrer après la fermeture");
 });
