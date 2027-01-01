@@ -124,3 +124,81 @@ test("remote changes notify observers with a validated block snapshot", () => {
   Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
   assert.equal(observed.at(-1).title, "Mis à jour à distance");
 });
+
+
+test("collaborative table rows and columns remain rectangular and converge", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(fixture());
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  // Concurrent row and column insertion must still yield a rectangular table.
+  left.insertTableRow("t-1", 2, ["Bob", "3"]);
+  right.insertTableColumn("t-1", 2, ["", ""]);
+  Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  left.updateTableCell("t-1", 2, 2, "à revoir");
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  let table = right.snapshot().blocks.find(block => block.id === "t-1");
+  assert.deepEqual(table.rows, [["Nom", "Valeur", ""], ["Alice", "1", ""], ["Bob", "3", "à revoir"]]);
+  right.deleteTableRow("t-1", 1);
+  right.deleteTableColumn("t-1", 1);
+  Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
+  const leftTable = left.snapshot().blocks.find(block => block.id === "t-1");
+  const rightTable = right.snapshot().blocks.find(block => block.id === "t-1");
+  assert.deepEqual(leftTable, rightTable);
+  assert.deepEqual(leftTable.rows, [["Nom", ""], ["Bob", "à revoir"]]);
+  assert.throws(() => left.deleteTableRow("t-1", 0), /deux lignes/);
+  left.deleteTableColumn("t-1", 0);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+  assert.deepEqual(left.snapshot().blocks.find(block => block.id === "t-1").rows, [[""], ["à revoir"]]);
+  assert.deepEqual(left.snapshot().blocks.find(block => block.id === "t-1"),
+    right.snapshot().blocks.find(block => block.id === "t-1"));
+  assert.throws(() => left.deleteTableColumn("t-1", 0), /une colonne/);
+});
+
+
+test("migrates persisted version-1 table rows without losing content", () => {
+  const legacyDoc = new Y.Doc();
+  const meta = legacyDoc.getMap("paillasse.block-document.meta.v1");
+  meta.set("schema", "paillasse/yjs-block-document");
+  meta.set("version", 1);
+  meta.set("documentId", "legacy-table-document");
+  meta.set("title", "Ancien tableau");
+  const order = legacyDoc.getArray("paillasse.block-document.order.v1");
+  order.insert(0, ["legacy-table"]);
+  const blocks = legacyDoc.getMap("paillasse.block-document.blocks.v1");
+  const record = new Y.Map();
+  record.set("id", "legacy-table");
+  record.set("type", "table");
+  record.set("attrs", new Y.Map());
+  const legacyCell = value => {
+    const cell = new Y.Text();
+    if (value) cell.insert(0, value);
+    return cell;
+  };
+  const legacyRow = values => {
+    const row = new Y.Array();
+    row.insert(0, values.map(legacyCell));
+    return row;
+  };
+  const rows = new Y.Array();
+  rows.insert(0, [legacyRow(["Nom", "Valeur"]), legacyRow(["Alice", "1"])]);
+  record.set("rows", rows);
+  blocks.set("legacy-table", record);
+
+  const adapter = createYjsBlockDocumentAdapter(legacyDoc);
+  const migrated = adapter.snapshot();
+  assert.equal(meta.get("version"), 2);
+  assert.deepEqual(migrated.blocks[0].rows, [["Nom", "Valeur"], ["Alice", "1"]]);
+  adapter.updateTableCell("legacy-table", 1, 1, "2");
+  assert.deepEqual(adapter.snapshot().blocks[0].rows, [["Nom", "Valeur"], ["Alice", "2"]]);
+
+  const replica = new Y.Doc();
+  Y.applyUpdate(replica, Y.encodeStateAsUpdate(legacyDoc));
+  const restored = createYjsBlockDocumentAdapter(replica).snapshot();
+  assert.deepEqual(restored, adapter.snapshot());
+});

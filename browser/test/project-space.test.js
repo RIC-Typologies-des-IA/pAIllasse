@@ -38,6 +38,7 @@ test("creates a local project and issues a signed, identity-bound invitation pac
       relays: ["wss://relay.example", "wss://relay-two.example"]
     });
     assert.equal(project.localRoleId, "owner");
+    assert.equal(project.catalogInitialized, false);
     assert.equal(project.documentInitialized, false);
     const shared = await createProjectSharePackage(ownerDb, productId, project.id, {
       participantPublicKey: guestIdentity.publicKey,
@@ -67,6 +68,7 @@ test("accepts only a valid grant addressed to the local identity and never store
     const accepted = await acceptProjectSharePackage(guestDb, productId, share.packageText);
     assert.equal(accepted.project.id, project.id);
     assert.equal(accepted.project.localRoleId, "editor");
+    assert.equal(accepted.project.catalogInitialized, false);
     assert.deepEqual(accepted.invitation.secret, share.invitation.secret);
     const stored = await getProject(guestDb, productId, project.id);
     assert.equal(Object.hasOwn(stored, "invitationSecret"), false);

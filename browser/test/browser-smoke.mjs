@@ -33,6 +33,8 @@ const address = server.address();
 const origin = "http://127.0.0.1:" + address.port;
 let completionBody = null;
 let sawAuthorization = false;
+let sawNostrSubscription = false;
+let sawNostrPublication = false;
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
@@ -40,6 +42,21 @@ try {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") pageErrors.push(message.text()); });
+  const mockNostrRelay = socket => {
+    socket.onMessage(message => {
+      let frame;
+      try { frame = JSON.parse(String(message)); } catch { return; }
+      if (frame[0] === "REQ" && typeof frame[1] === "string") {
+        sawNostrSubscription = true;
+        socket.send(JSON.stringify(["EOSE", frame[1]]));
+      } else if (frame[0] === "EVENT" && frame[1]?.id) {
+        sawNostrPublication = true;
+        socket.send(JSON.stringify(["OK", frame[1].id, true, "accepted by deterministic smoke relay"]));
+      }
+    });
+  };
+  await page.routeWebSocket(/^wss:\/\/relay\.example\/?$/, mockNostrRelay);
+  await page.routeWebSocket(/^wss:\/\/relay-two\.example\/?$/, mockNostrRelay);
   await page.route("http://127.0.0.1:11434/**", async route => {
     const request = route.request();
     const headers = {
@@ -194,7 +211,6 @@ try {
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
-
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Projets", exact: true }).click();
   await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
@@ -204,7 +220,6 @@ try {
   await page.getByRole("button", { name: "Créer le projet" }).click();
   await page.getByRole("heading", { name: "Projet navigateur", exact: true }).waitFor();
   await page.getByRole("heading", { name: "Inviter un participant", exact: true }).waitFor();
-
   const participantPublicKey = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
@@ -247,6 +262,23 @@ try {
   await page.getByRole("button", { name: "Révoquer l'accès" }).click();
   await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
 
+  await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
+  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  await page.getByText(/Présence en direct/).waitFor();
+  await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Doc secondaire");
+  await page.getByRole("button", { name: "Créer un document" }).click();
+  await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
+  await page.getByRole("button", { name: "Retour à la bibliothèque" }).click();
+  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
+  const secondaryDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire" });
+  await secondaryDocument.waitFor();
+  await page.evaluate(() => { window.prompt = () => "Doc secondaire renommé"; });
+  await secondaryDocument.getByRole("button", { name: "Renommer" }).click();
+  await page.getByText("Doc secondaire renommé", { exact: true }).waitFor();
+  const renamedDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire renommé" });
+  await renamedDocument.getByRole("button", { name: "Archiver" }).click();
+  await renamedDocument.waitFor({ state: "detached" });
+
   const projectStorage = await page.evaluate(async () => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
@@ -262,7 +294,7 @@ try {
     } finally { db.close(); }
   });
   const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
-  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false) {
+  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== true) {
     throw new Error("Le projet créé n'a pas été correctement persisté.");
   }
   if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
@@ -308,6 +340,10 @@ try {
   console.log("Presentation smoke passed: two tabs, real command propagation, opt-out/restore/resume, co-presenter commands, handoff and session end.");
   await followerPage.close();
 
+  if (!sawNostrSubscription || !sawNostrPublication) {
+    throw new Error("Le smoke test n'a pas exercé l'abonnement et la publication sur les relais Nostr déterministes.");
+  }
+  console.log("Nostr smoke passed: deterministic relay subscription and encrypted signaling publication.");
   console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document, anchored comment thread, reply, resolution and Markdown export.");
   await context.close();
 } finally {

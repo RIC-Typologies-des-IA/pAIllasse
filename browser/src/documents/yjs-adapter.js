@@ -2,7 +2,7 @@ import * as Y from "yjs";
 import { assertBlockDocument } from "./block-model.js";
 
 const SCHEMA = "paillasse/yjs-block-document";
-const VERSION = 1;
+const VERSION = 2;
 const META_KEY = "paillasse.block-document.meta.v1";
 const ORDER_KEY = "paillasse.block-document.order.v1";
 const BLOCKS_KEY = "paillasse.block-document.blocks.v1";
@@ -34,16 +34,20 @@ function sharedBlock(block) {
   const attrs = new Y.Map();
   for (const [key, value] of Object.entries(block.attrs)) attrs.set(key, value);
   record.set("attrs", attrs);
-  if (typeof block.text === "string") {
-    record.set("text", sharedText(block.text));
-  } else {
+  if (block.type === "table") {
+    const columns = new Y.Array();
+    const columnIds = block.rows[0].map((_, index) => "column-" + index);
+    columns.insert(0, columnIds);
     const rows = new Y.Array();
-    rows.insert(0, block.rows.map(row => {
-      const sharedRow = new Y.Array();
-      sharedRow.insert(0, row.map(sharedText));
+    rows.insert(0, block.rows.map(values => {
+      const sharedRow = new Y.Map();
+      columnIds.forEach((columnId, index) => sharedRow.set(columnId, sharedText(values[index])));
       return sharedRow;
     }));
+    record.set("columns", columns);
     record.set("rows", rows);
+  } else if (typeof block.text === "string") {
+    record.set("text", sharedText(block.text));
   }
   return record;
 }
@@ -57,18 +61,27 @@ function readBlock(record) {
     type: record.get("type"),
     attrs: Object.fromEntries(attrsMap.entries())
   };
-  if (record.get("text") instanceof Y.Text) {
-    block.text = record.get("text").toString();
-  } else {
+  if (record.get("type") === "table") {
+    const columns = record.get("columns");
     const rows = record.get("rows");
-    if (!(rows instanceof Y.Array)) throw new Error("Lignes de tableau collaboratif invalides.");
+    if (!(columns instanceof Y.Array) || !(rows instanceof Y.Array)) {
+      throw new Error("Structure de tableau collaboratif invalide.");
+    }
+    const columnIds = columns.toArray();
+    if (columnIds.some(id => typeof id !== "string" || !id) || new Set(columnIds).size !== columnIds.length) {
+      throw new Error("Identifiants de colonnes collaboratives invalides.");
+    }
     block.rows = rows.toArray().map(row => {
-      if (!(row instanceof Y.Array)) throw new Error("Ligne de tableau collaborative invalide.");
-      return row.toArray().map(cell => {
+      if (!(row instanceof Y.Map)) throw new Error("Ligne de tableau collaborative invalide.");
+      return columnIds.map(columnId => {
+        const cell = row.get(columnId);
+        if (cell === undefined) return "";
         if (!(cell instanceof Y.Text)) throw new Error("Cellule de tableau collaborative invalide.");
         return cell.toString();
       });
     });
+  } else if (record.get("text") instanceof Y.Text) {
+    block.text = record.get("text").toString();
   }
   return block;
 }
@@ -102,6 +115,54 @@ export function createYjsBlockDocumentAdapter(doc) {
   const order = doc.getArray(ORDER_KEY);
   const blocks = doc.getMap(BLOCKS_KEY);
   const versions = doc.getMap(VERSIONS_KEY);
+
+  // Version 1 stored table rows as arrays of Y.Text cells. Version 2 uses
+  // stable column IDs and row maps so concurrent column edits stay rectangular.
+  // Upgrade persisted documents before exposing snapshots or write operations.
+  if (meta.get("schema") === SCHEMA && meta.get("version") !== VERSION) {
+    if (meta.get("version") !== 1) throw new Error("Version de document Yjs non prise en charge.");
+    const migrations = [];
+    for (const [blockId, record] of blocks.entries()) {
+      if (!(record instanceof Y.Map) || record.get("type") !== "table") continue;
+      const columns = record.get("columns");
+      const rows = record.get("rows");
+      if (columns instanceof Y.Array && rows instanceof Y.Array &&
+          rows.toArray().every(row => row instanceof Y.Map)) continue;
+      if (columns !== undefined || !(rows instanceof Y.Array)) {
+        throw new Error("Structure de tableau historique invalide : " + blockId);
+      }
+      const legacyRows = rows.toArray();
+      if (!legacyRows.length || legacyRows.some(row => !(row instanceof Y.Array))) {
+        throw new Error("Lignes de tableau historique invalides : " + blockId);
+      }
+      const values = legacyRows.map(row => row.toArray().map(cell => {
+        if (!(cell instanceof Y.Text)) throw new Error("Cellule de tableau historique invalide : " + blockId);
+        return cell.toString();
+      }));
+      const width = values[0].length;
+      if (!width || values.some(row => row.length !== width)) {
+        throw new Error("Tableau historique non rectangulaire : " + blockId);
+      }
+      migrations.push({ record, values, columnIds: Array.from({ length: width }, (_, index) => "column-" + index) });
+    }
+    doc.transact(() => {
+      for (const migration of migrations) {
+        const columns = new Y.Array();
+        columns.insert(0, migration.columnIds);
+        const rows = new Y.Array();
+        rows.insert(0, migration.values.map(values => {
+          const row = new Y.Map();
+          migration.columnIds.forEach((columnId, index) => row.set(columnId, sharedText(values[index])));
+          return row;
+        }));
+        migration.record.set("columns", columns);
+        migration.record.set("rows", rows);
+      }
+      meta.set("version", VERSION);
+      const clientKey = String(doc.clientID);
+      versions.set(clientKey, (versions.get(clientKey) || 0) + 1);
+    }, ORIGIN);
+  }
 
   function assertReady() {
     if (meta.get("schema") !== SCHEMA || meta.get("version") !== VERSION) {
@@ -304,22 +365,95 @@ export function createYjsBlockDocumentAdapter(doc) {
     });
   }
 
+  function requireTableParts(blockId) {
+    const record = requireSharedBlock(blockId, "table");
+    const columns = record.get("columns");
+    const rows = record.get("rows");
+    if (!(columns instanceof Y.Array) || !(rows instanceof Y.Array)) {
+      throw new Error("Structure de tableau collaboratif invalide.");
+    }
+    return { columns, rows };
+  }
+
   function updateTableCell(blockId, rowIndex, cellIndex, value) {
     if (typeof value !== "string") throw new TypeError("La cellule doit être une chaîne.");
-    const rows = requireSharedBlock(blockId, "table").get("rows");
-    if (!(rows instanceof Y.Array) || !Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= rows.length) {
-      throw new RangeError("Ligne de tableau collaborative invalide.");
-    }
-    const row = rows.get(rowIndex);
-    if (!(row instanceof Y.Array) || !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= row.length) {
+    const { columns, rows } = requireTableParts(blockId);
+    if (!Number.isInteger(rowIndex) || rowIndex < 0 || rowIndex >= rows.length ||
+        !Number.isInteger(cellIndex) || cellIndex < 0 || cellIndex >= columns.length) {
       throw new RangeError("Cellule de tableau collaborative invalide.");
     }
-    const cell = row.get(cellIndex);
-    if (!(cell instanceof Y.Text)) throw new Error("Cellule de tableau collaborative invalide.");
-    if (cell.toString() === value) return value;
+    const row = rows.get(rowIndex);
+    if (!(row instanceof Y.Map)) throw new Error("Ligne de tableau collaborative invalide.");
+    const columnId = columns.get(cellIndex);
+    const existing = row.get(columnId);
+    if (existing instanceof Y.Text && existing.toString() === value) return value;
     return transact(() => {
+      const cell = existing instanceof Y.Text ? existing : sharedText("");
+      if (!(existing instanceof Y.Text)) row.set(columnId, cell);
       replaceYText(cell, value);
       return cell.toString();
+    });
+  }
+
+  function insertTableRow(blockId, index, values = []) {
+    const { columns, rows } = requireTableParts(blockId);
+    const columnIds = columns.toArray();
+    if (!Number.isInteger(index) || index < 0 || index > rows.length ||
+        !Array.isArray(values) || values.some(value => typeof value !== "string") ||
+        values.length > columnIds.length) {
+      throw new TypeError("Insertion de ligne de tableau invalide.");
+    }
+    const row = new Y.Map();
+    columnIds.forEach((columnId, cellIndex) => {
+      const value = values[cellIndex] || "";
+      if (value) row.set(columnId, sharedText(value));
+    });
+    return transact(() => { rows.insert(index, [row]); return index; });
+  }
+
+  function insertTableColumn(blockId, index, values = []) {
+    const { columns, rows } = requireTableParts(blockId);
+    if (!Number.isInteger(index) || index < 0 || index > columns.length ||
+        !Array.isArray(values) || values.some(value => typeof value !== "string") ||
+        values.length > rows.length) {
+      throw new TypeError("Insertion de colonne de tableau invalide.");
+    }
+    if (typeof globalThis.crypto?.randomUUID !== "function") {
+      throw new Error("Web Crypto randomUUID est requis pour créer une colonne collaborative.");
+    }
+    const columnId = "column-" + globalThis.crypto.randomUUID();
+    return transact(() => {
+      columns.insert(index, [columnId]);
+      rows.toArray().forEach((row, rowIndex) => {
+        if (!(row instanceof Y.Map)) throw new Error("Ligne de tableau collaborative invalide.");
+        const value = values[rowIndex] || "";
+        if (value) row.set(columnId, sharedText(value));
+      });
+      return index;
+    });
+  }
+
+  function deleteTableRow(blockId, index) {
+    const { rows } = requireTableParts(blockId);
+    if (rows.length <= 2 || !Number.isInteger(index) || index < 0 || index >= rows.length) {
+      throw new RangeError("Suppression de ligne invalide : deux lignes au minimum sont conservées.");
+    }
+    return transact(() => { rows.delete(index, 1); return true; });
+  }
+
+  function deleteTableColumn(blockId, index) {
+    const { columns, rows } = requireTableParts(blockId);
+    if (columns.length <= 1 || !Number.isInteger(index) || index < 0 || index >= columns.length) {
+      throw new RangeError("Suppression de colonne invalide : une colonne au minimum est conservée.");
+    }
+    const columnId = columns.get(index);
+    return transact(() => {
+      columns.delete(index, 1);
+      rows.toArray().forEach(row => {
+        if (!(row instanceof Y.Map)) throw new Error("Ligne de tableau collaborative invalide.");
+        row.delete(columnId);
+      });
+      return true;
     });
   }
 
@@ -379,6 +513,10 @@ export function createYjsBlockDocumentAdapter(doc) {
     replaceBlockText,
     setBlockAttribute,
     updateTableCell,
+    insertTableRow,
+    insertTableColumn,
+    deleteTableRow,
+    deleteTableColumn,
     createRelativeTextAnchor,
     resolveRelativeTextAnchor,
     observe
