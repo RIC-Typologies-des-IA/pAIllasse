@@ -397,7 +397,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
           project: activeProject, resources,
           authorizePersonalResource: resource => includePersonalChats.checked && resource.exportAuthorized === true
         });
-        const prefix = activeProject.id + "-okf-" + new Date().toISOString().replace(/[:.]/g, "-");
+        const prefix = activeProject.id.replace(/[^A-Za-z0-9._-]/g, "-") +
+          "-okf-" + new Date().toISOString().replace(/[:.]/g, "-");
         await writeOkfBundle(vault, exported.files, { prefix });
         status.dataset.kind = "success";
         status.textContent = "Coffre OKF exporté : " + resources.length + " ressources dans " + prefix +
