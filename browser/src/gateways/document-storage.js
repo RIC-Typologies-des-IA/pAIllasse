@@ -1,5 +1,3 @@
-import { createHash } from "node:crypto";
-
 function requireText(value, label) {
   if (typeof value !== "string" || !value.trim() || value.trim().length > 128) {
     throw new TypeError(label + " invalide.");
