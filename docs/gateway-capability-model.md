@@ -186,3 +186,12 @@ Le mode de déploiement par défaut est loopback HTTP sur `127.0.0.1`. Un bind L
 ## TURN géré par la gateway
 
 La CLI sait maintenant configurer `turn-relay` avec un secret partagé coturn stocké dans le coffre chiffré. `gateway/src/coturn-rest-credentials.mjs` produit des identifiants REST temporaires, liés à l'identité participante, avec expiration bornée. Le client WebRTC peut les récupérer juste avant la création de chaque `RTCPeerConnection`. Les identifiants ICE ne sont pas persistés dans les documents ou la configuration PWA. La découverte NOSTR et TURN restent deux capacités indépendantes.
+
+
+## Stockage documentaire par gateway
+
+La capacité `document-storage` est maintenant disponible comme capacité indépendante du runtime personnel. Elle expose deux opérations, `store-object` et `read-object`, sur des objets adressés par leur digest SHA-256. Le stockage est immuable : un contenu déjà présent à cette adresse n'est jamais remplacé. Les identifiants projet, ressource et révision sont validés avant tout accès au système de fichiers.
+
+L'adaptateur exige une politique `authorize` fournie par l'intégrateur et l'applique séparément à chaque lecture et écriture, avec l'identité authentifiée et le contexte projet/ressource/révision. Il ne propose aucune opération de suppression. Les octets sont opaques ; le modèle recommandé est de chiffrer côté client avant envoi afin que la gateway de stockage ne détienne pas les clés de déchiffrement. La PWA peut ainsi choisir cette gateway pour le stockage sans lui confier la logique métier documentaire.
+
+Le modèle `spec/GatewayStorage.tla` couvre la confiance, la connexion, l'authentification, l'autorisation de stockage, le choix de la gateway, l'écriture et la publication d'une révision, l'acquisition d'une version, la déconnexion et la révocation. Il vérifie l'immutabilité des versions et la monotonie des ensembles de versions publiées, acquises et lues ainsi que de la trace d'écriture. Une révocation empêche les nouveaux accès au stockage ; elle n'efface ni les objets déjà stockés ni les versions déjà acquises et consultables historiquement.
