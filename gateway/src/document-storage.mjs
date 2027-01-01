@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, open, readFile, stat } from "node:fs/promises";
+import { link, mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
@@ -87,7 +87,7 @@ export function createDocumentStorageCapabilityHandler({
             await handle.sync();
             await handle.close();
             handle = null;
-            try { await (await import("node:fs/promises")).link(temporary, target); }
+            try { await link(temporary, target); }
             catch (linkError) {
               if (linkError.code !== "EEXIST") throw linkError;
               const existing = await readFile(target);
@@ -95,7 +95,6 @@ export function createDocumentStorageCapabilityHandler({
             }
           } finally {
             await handle?.close().catch(() => {});
-            const { unlink } = await import("node:fs/promises");
             await unlink(temporary).catch(() => {});
           }
         }
@@ -109,6 +108,10 @@ export function createDocumentStorageCapabilityHandler({
         if (!DIGEST.test(digest)) throw new TypeError("Digest SHA-256 invalide.");
         await checkAccess({ principal, projectId, resourceId, revisionId, digest, operation });
         const target = objectPath(root, projectId, digest);
+        const metadata = await stat(target);
+        if (!metadata.isFile() || metadata.size > maxObjectBytes) {
+          throw new Error("Objet stocké invalide ou trop volumineux.");
+        }
         const bytes = await readFile(target);
         if (createHash("sha256").update(bytes).digest("hex") !== digest) {
           throw new Error("L'objet stocké ne correspond plus à son adresse de contenu.");
