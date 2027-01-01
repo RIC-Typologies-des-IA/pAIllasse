@@ -10,7 +10,7 @@ Le modèle est infrastructurel. Il ne dépend d'aucune méthode métier particul
 
 ## 2. Catalogue extensible des capacités
 
-Le modèle formel utilise un ensemble fini pour vérifier les transitions, mais le domaine de production doit utiliser des identifiants de capacité extensibles et versionnés. Il traite explicitement LLM et scoring comme des capacités à catalogue de modèles : les deux peuvent être sélectionnées simultanément et indépendamment, y compris sur des gateways différentes. Le jeu de capacités de référence est :
+Le modèle formel utilise un ensemble fini pour vérifier les transitions, mais le domaine de production doit utiliser des identifiants de capacité extensibles et versionnés. Il traite explicitement LLM et scoring comme des capacités à catalogue de modèles : les deux peuvent être sélectionnées simultanément et indépendamment, y compris sur des gateways différentes. Le jeu de capacités de référence est : Dans `GatewayFabric.tla`, TLC utilise un sous-ensemble représentatif borné (LLM, scoring, assistance à la preuve, découverte, stockage) pour éviter une explosion combinatoire ; `GatewayNetwork.tla` couvre séparément TURN. Transcription et vérification de modèles relèvent des classes génériques de capacité et restent présentes dans le contrat de production ci-dessous.
 
 | Capacité | Fonction |
 |---|---|
