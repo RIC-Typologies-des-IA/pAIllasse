@@ -107,7 +107,7 @@ export function createDocumentStorageCapabilityHandler({
         const digest = requireId(input?.digest, "digest");
         if (!DIGEST.test(digest)) throw new TypeError("Digest SHA-256 invalide.");
         await checkAccess({ principal, projectId, resourceId, revisionId, digest, operation });
-        const target = objectPath(root, projectId, digest);
+        const target = objectPath(root, projectId, resourceId, revisionId, digest);
         const metadata = await stat(target);
         if (!metadata.isFile() || metadata.size > maxObjectBytes) {
           throw new Error("Objet stocké invalide ou trop volumineux.");
