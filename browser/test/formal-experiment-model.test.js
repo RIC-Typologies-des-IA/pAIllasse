@@ -474,6 +474,7 @@ test("recovery fences stale completions and requires explicit retry of an in-fli
   f.apply({ type: "RESUME_RUN", runId: "fenced-run", executionId: secondExecution });
   f.apply({ type: "START_RUN_ITEM", runId: "fenced-run", executionId: secondExecution, datasetItemId: "case-1" });
   assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "fenced-run", executionId: firstExecution, result: { datasetItemId: "case-1", response: { content: "stale" } } }), /execution lease is no longer active/);
+  assert.throws(() => f.apply({ type: "FAIL_RUN", runId: "fenced-run", executionId: firstExecution, error: "stale failure" }), /execution lease is no longer active/);
   f.apply({ type: "APPEND_RUN_RESULT", runId: "fenced-run", executionId: secondExecution, result: { datasetItemId: "case-1", response: { content: "retried" } } });
   finishRun(f, "fenced-run", secondExecution, {});
   assert.equal(f.state.runs[0].status, "completed");
