@@ -3,6 +3,7 @@ import { createEncryptedSecretVault } from "./secret-vault.mjs";
 import { createLocalSessionAuthority, createLocalGatewayServer } from "./local-server.mjs";
 import { createProviderCapabilityHandlers } from "./provider-adapter.mjs";
 import { createNetworkCapabilityHandlers } from "./network-capability-handlers.mjs";
+import { createDocumentStorageCapabilityHandler } from "./document-storage.mjs";
 import { createGatewayRequestHandler } from "../../browser/src/gateways/server.js";
 import { normalizeGatewayManifest } from "../../browser/src/gateways/gateway-capabilities.js";
 
@@ -66,7 +67,8 @@ export async function createPersonalGateway({
   idleTimeoutMs = 5 * 60 * 1000,
   fetchImpl = globalThis.fetch,
   getPeerDiscoveryRelays,
-  issueTurnCredentials
+  issueTurnCredentials,
+  documentStorage = null
 } = {}) {
   if (typeof createIdentityProof !== "function") {
     throw new TypeError("Le signataire de preuve d'identité machine pAIllasse est obligatoire.");
@@ -81,6 +83,10 @@ export async function createPersonalGateway({
   try {
     const hasDiscoveryProvider = typeof getPeerDiscoveryRelays === "function";
     const hasTurnProvider = typeof issueTurnCredentials === "function";
+    if (documentStorage !== null && (!documentStorage || typeof documentStorage !== "object" ||
+        typeof documentStorage.rootDirectory !== "string" || typeof documentStorage.authorize !== "function")) {
+      throw new TypeError("documentStorage doit fournir rootDirectory et authorize.");
+    }
     const networkCapabilities = [
       ...(hasDiscoveryProvider ? [
         { id: "peer-discovery", contractVersion: "1.0.0", operations: ["get-relays"], models: [] }
@@ -101,7 +107,7 @@ export async function createPersonalGateway({
       ? createNetworkCapabilityHandlers({ getPeerDiscoveryRelays, issueTurnCredentials })
       : {};
     const capabilityHandlers = Object.create(null);
-    for (const source of [providerHandlers, networkHandlers, additionalCapabilityHandlers]) {
+    for (const source of [providerHandlers, networkHandlers, storageHandlers, additionalCapabilityHandlers]) {
       for (const [capabilityId, handler] of Object.entries(source || {})) {
         if (capabilityHandlers[capabilityId]) {
           throw new Error("Handler de capacité déclaré plusieurs fois : " + capabilityId);
