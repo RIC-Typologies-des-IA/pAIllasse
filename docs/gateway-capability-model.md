@@ -210,3 +210,8 @@ La couche documentaire expose maintenant `publishCollaborativeDocumentSnapshot` 
 ### Sélection entre plusieurs gateways dans l'interface
 
 Le panneau Gateways permet maintenant de choisir explicitement, pour chaque capacité annoncée, quelle gateway connectée et autorisée doit recevoir les appels. Pour les capacités à catalogue, le modèle est sélectionné dans le catalogue exact de cette gateway. Le passage en mode direct reste une action distincte. Une gateway déconnectée, non authentifiée ou sans grant ne peut pas être sélectionnée pour un nouveau routage.
+
+
+### Autorisation fine du stockage
+
+Le modèle `spec/GatewayStorageAuthorization.tla` complète le cycle de vie par une ACL finement typée : identité participante × projet × ressource × permission (`read` ou `write`), attachée à une gateway qui doit elle-même disposer de la capacité de stockage. Il vérifie qu'une acquisition correspond exactement au projet et à la ressource de l'objet, que la révocation de la capacité retire les grants de stockage associés et que les objets déjà acquis restent consultables historiquement.
