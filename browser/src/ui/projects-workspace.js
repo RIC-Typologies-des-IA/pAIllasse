@@ -1,5 +1,9 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
-import { createBlock } from "../documents/block-model.js";
+import { createBlock, serializeBlockDocument } from "../documents/block-model.js";
+import { listDocuments, listOperations } from "../storage/indexeddb.js";
+import { listConversations, listConversationMessages } from "../chat/conversations.js";
+import { listHarnessReleases } from "../harness/registry.js";
+import { createProjectOkfBundle, pickOkfVault, writeOkfBundle } from "../knowledge/okf-vault.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
   createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
@@ -294,6 +298,101 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
     }
     const peerStatus = el("p", "project-peer-status", "Participants connectés : " + room.connectedPeerIds.length);
     panel.append(peerStatus);
+
+    const vaultPanel = el("section", "project-invite-panel");
+    vaultPanel.append(el("h3", "", "Coffre de connaissances OKF"));
+    vaultPanel.append(el("p", "", "Exporter les documents, conversations de groupe, harnais et opérations autorisés dans un dossier lisible par Obsidian."));
+    const exportVault = button("Exporter le projet vers un coffre Obsidian", "button button-secondary", async () => {
+      try {
+        const vault = await pickOkfVault();
+        const resources = [];
+        const mainDocument = room.blocks.snapshot();
+        const comments = room.comments.listComments();
+        resources.push({
+          id: activeProject.documentResourceId || "main-document",
+          kind: "document",
+          title: mainDocument.title || activeProject.title,
+          description: "Document collaboratif principal du projet.",
+          markdown: serializeBlockDocument(mainDocument),
+          revisionId: String(mainDocument.revision),
+          nativeContent: JSON.stringify({ document: mainDocument, comments }, null, 2),
+          nativeExtension: "json",
+          scope: "project",
+          visibility: "project"
+        });
+
+        const projectDocuments = (await listDocuments(database, productId))
+          .filter(record => record.projectId === activeProject.id && record.scope === "project" &&
+            record.visibility !== "private" && record.document &&
+            record.id !== activeProject.documentResourceId);
+        for (const record of projectDocuments) {
+          resources.push({
+            id: record.id, kind: "document", title: record.document.title || record.id,
+            description: "Document du projet.",
+            markdown: serializeBlockDocument(record.document),
+            revisionId: String(record.revision ?? record.document.revision ?? 0),
+            nativeContent: JSON.stringify({ document: record.document, annotations: record.annotations || [] }, null, 2),
+            nativeExtension: "json", scope: "project", visibility: "project"
+          });
+        }
+
+        const conversations = (await listConversations(database, productId, {
+          actorId: identity.id,
+          projectPermissionsById: { [activeProject.id]: room.permissions }
+        })).filter(item => item.scope === "project" && item.projectId === activeProject.id &&
+          item.visibility === "project");
+        for (const conversation of conversations) {
+          const messages = await listConversationMessages(database, productId, conversation.id, {
+            actorId: identity.id, projectPermissions: room.permissions
+          });
+          const markdown = messages.map(message =>
+            "## " + message.role + " · " + message.createdAt + "\n\n" + message.content
+          ).join("\n\n");
+          resources.push({
+            id: conversation.id, kind: "conversation", title: conversation.title || conversation.id,
+            description: "Conversation de groupe du projet.",
+            markdown, revisionId: conversation.updatedAt,
+            nativeContent: JSON.stringify({ conversation, messages }, null, 2),
+            nativeExtension: "json", scope: "project", visibility: "project"
+          });
+        }
+
+        const harnesses = await listHarnessReleases(database, productId, activeProject.id);
+        for (const release of harnesses) {
+          resources.push({
+            id: release.releaseId, kind: "harness", title: release.harnessId,
+            description: "Release de harnais validée et épinglée par digest.",
+            summary: "Version " + release.version + " · SHA-256 " + release.digest,
+            revisionId: release.digest,
+            nativeContent: JSON.stringify(release, null, 2),
+            nativeExtension: "json", scope: "project", visibility: "project"
+          });
+        }
+
+        const operations = await listOperations(database, productId, activeProject.id);
+        if (operations.length) {
+          resources.push({
+            id: "project-operation-journal", kind: "trace", title: "Journal des opérations du projet",
+            description: "Journal natif des opérations collaboratives conservées localement.",
+            summary: operations.length + " opérations.",
+            nativeContent: operations.map(operation => JSON.stringify(operation)).join("\n") + "\n",
+            nativeExtension: "ndjson", scope: "project", visibility: "project"
+          });
+        }
+
+        const exported = await createProjectOkfBundle({ project: activeProject, resources });
+        const prefix = activeProject.id + "-okf-" + new Date().toISOString().replace(/[:.]/g, "-");
+        await writeOkfBundle(vault, exported.files, { prefix });
+        status.dataset.kind = "success";
+        status.textContent = "Coffre OKF exporté : " + resources.length + " ressources dans " + prefix +
+          ". Les conversations personnelles et les secrets n'ont pas été inclus.";
+      } catch (error) {
+        status.dataset.kind = "error";
+        status.textContent = error?.message || "Export du coffre OKF impossible.";
+      }
+    });
+    vaultPanel.append(exportVault);
+    panel.append(vaultPanel);
     const editor = el("div", "project-document-editor");
     editor.dataset.role = room.permissions.includes("write") ? "write" : "read";
     const title = el("input", "project-document-title");
