@@ -315,6 +315,7 @@ export async function createNostrSignalingSession({
       payload
     };
     const content = await encryptEnvelope(envelope, encryptionKey, topic);
+    if (closed) throw new Error("La session de signalisation est fermée.");
     const tags = [["d", topic], ["t", NOSTR_SIGNAL_PROTOCOL]];
     if (to) tags.push(["p", to]);
     const event = finalizeEvent({
