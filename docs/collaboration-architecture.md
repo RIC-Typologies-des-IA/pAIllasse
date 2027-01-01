@@ -6,7 +6,7 @@ Statut : architecture de référence pour le socle technique pAIllasse.
 
 pAIllasse possède toute la plomberie technique de collaboration et de sécurité : identités durables et d'appareils, cryptographie, authentification, cérémonies de vérification, attestations de confiance, politiques de confiance, invitations, autorisation sur les ressources, découverte, transport, synchronisation, révocation, stockage et récupération.
 
-Chaque produit porte ses méthodes, ses contenus et ses règles métier. Il consomme les capacités exposées par pAIllasse ; il ne possède ni ne réimplémente identité, confiance, vérification, politique d'accès, autorisation ou réseau.
+ICARE ne porte que sa méthode maïeutique, ses contenus et ses règles métier. Il consomme les capacités exposées par pAIllasse ; il ne possède ni ne réimplémente identité, confiance, vérification, politique d'accès, autorisation ou réseau.
 
 Cette frontière s'applique également aux autres produits : le socle décide et applique les règles techniques d'accès aux ressources. Les produits peuvent configurer les besoins fonctionnels et les opérations métier, mais ne sont pas propriétaires de l'infrastructure d'identité ou d'autorisation.
 
@@ -40,7 +40,7 @@ Les méthodes de vérification ont des garanties différentes et restent explici
 
 Le parcours standard masque le jargon cryptographique. Il présente le nom déclaré comme non vérifié, explique le projet et les permissions, montre l'étape en cours et laisse le choix d'une méthode adaptée. La reconnaissance de la personne et l'octroi de permissions sont deux décisions séparées. Des alternatives accessibles sont prévues si caméra, audio, smartphone ou biométrie ne sont pas disponibles.
 
-Aucune vidéo ni donnée biométrique n'est conservée par défaut. Les défis sont frais, liés à la session et à usage unique.
+Aucune vidéo ni donnée biométrique n'est conservée par défaut. Les défis doivent être frais et liés à la session ; leur consommation unique doit être garantie par un registre anti-rejeu persistant, qui reste à livrer.
 
 ## Autorisation, révocation et fonctionnement hors ligne
 

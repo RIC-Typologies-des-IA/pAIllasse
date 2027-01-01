@@ -1,7 +1,7 @@
 # Identité, confiance, vérification et autorisation décentralisées
 
 Statut : recherche et architecture de référence — 30 décembre 2026  
-Périmètre : socle technique pAIllasse. Les produits spécialisés ne portent aucune responsabilité d'identité, de confiance ou d'autorisation.
+Périmètre : socle technique pAIllasse. ICARE ne porte aucune responsabilité d'identité, de confiance ou d'autorisation.
 
 ## 1. Décisions structurantes
 
@@ -10,7 +10,7 @@ Périmètre : socle technique pAIllasse. Les produits spécialisés ne portent a
 3. **Confiance et autorisation sont séparées.** Une attestation de vérification documente ce qui a été vérifié. Un grant distinct accorde les permissions. Une attestation ne doit jamais accorder de droits implicitement.
 4. **Identité racine et appareils séparés.** Un acteur possède une identité durable et chaque appareil ses propres clés. Les clés privées ne sont pas copiées indistinctement entre appareils.
 5. **La sécurité doit rester compréhensible.** Le parcours courant est fluide et peu intrusif ; les vérifications renforcées sont proposées au bon moment, avec explication de leur bénéfice et alternatives accessibles.
-6. **Tout le socle technique appartient à pAIllasse.** Chaque produit conserve exclusivement ses méthodes, ses contenus et ses règles métier.
+6. **Tout le socle technique appartient à pAIllasse.** ICARE conserve exclusivement sa méthode maïeutique, ses contenus et ses règles métier.
 
 ## 2. État de l'existant et gap analysis
 
@@ -36,7 +36,7 @@ Audit ciblé des modules de collaboration présents sur `main` au moment de la r
 - `browser/src/collaboration/invitation.js` : invitations temporaires et secret de rendez-vous.
 - `browser/src/collaboration/nostr-signaling.js` : signalisation NOSTR chiffrée.
 - `browser/src/collaboration/webrtc-mesh.js` et `peer-sync.js` : transport et synchronisation.
-- `docs/collaboration-architecture.md` et `docs/architecture-boundaries.md` : documents de frontière entre le socle technique et les produits spécialisés.
+- `docs/collaboration-architecture.md` et `docs/architecture-boundaries.md` : documents de frontière à aligner sur la décision pAIllasse/ICARE.
 
 L'audit est ciblé ; il ne prétend pas remplacer l'analyse de toutes les branches de collaboration, un audit cryptographique indépendant ou une campagne multi-appareils en réseau réel.
 
@@ -230,7 +230,7 @@ En cas d'indisponibilité des relais NOSTR, le pair peut être découvert autrem
 
 **pAIllasse** possède identité durable et d'appareil, cryptographie, authentification, méthodes de vérification, attestations, confiance, politiques de confiance, invitations, autorisation, application des droits aux ressources, découverte NOSTR, transport, synchronisation, révocation, stockage et récupération.
 
-Chaque produit possède exclusivement ses méthodes, ses contenus et ses règles métier. Il consomme les capacités de pAIllasse et ne réimplémente ni ne possède la plomberie technique.
+**ICARE** possède exclusivement sa méthode maïeutique, ses contenus et ses règles métier. Il consomme les capacités de pAIllasse et ne réimplémente ni ne possède la plomberie technique.
 
 ## 9. Plan d'implémentation priorisé
 
@@ -282,3 +282,8 @@ Chaque produit possède exclusivement ses méthodes, ses contenus et ses règles
 ### Décision de sélection
 
 Pas d'ajout massif de dépendances maintenant. Réutiliser Web Crypto, le stockage et les contrats déjà présents. Évaluer une bibliothèque spécialisée seulement pour un besoin précis (QR, WebAuthn côté serveur, UCAN ou MLS) et comparer maintenance, surface d'attaque, taille, compatibilité navigateur, licences et stratégie de migration avant adoption.
+
+
+### Vérification d'une attestation liée à une session
+
+La vérification applicative doit recevoir explicitement la clé publique de session attendue. Une attestation dont la signature est valide mais dont le défi ne correspond pas à la session courante est refusée ; l'absence de clé de session attendue est également un refus. La vérification cryptographique d'un document historique ne doit jamais être confondue avec l'autorisation d'une session active.

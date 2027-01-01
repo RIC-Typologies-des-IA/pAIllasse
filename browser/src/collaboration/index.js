@@ -19,3 +19,4 @@ export {
   approveMachineLinkRequest, acceptMachineLinkCertificate,
   loadLinkedParticipantIdentity, createMachineIdentityProof, verifyMachineIdentityProof
 } from "./machine-identity.js";
+export { issueTrustAttestation, verifyTrustAttestation, saveTrustAttestation, listTrustAttestations } from "./trust-attestation.js";
