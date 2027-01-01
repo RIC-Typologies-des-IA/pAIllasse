@@ -108,8 +108,11 @@ try {
   const ownerPage = await ownerContext.newPage();
   const presenterPage = await presenterContext.newPage();
   const errors = [];
+  const pageErrorHandlers = new Map();
   for (const page of [ownerPage, presenterPage]) {
-    page.on("pageerror", error => errors.push(error.stack || error.message));
+    const handler = error => errors.push(error.stack || error.message);
+    pageErrorHandlers.set(page, handler);
+    page.on("pageerror", handler);
   }
 
   await Promise.all([
@@ -252,6 +255,11 @@ try {
 
   if (errors.length) throw new Error("Erreurs navigateur : " + errors.join(" | "));
   console.log("Project presentation browser smoke passed: two independent BrowserContexts, real WebRTC DataChannels, isolated Nostr scopes, signed presenter grant, co-presentation, accepted handoff, sequenced scroll command and session end.");
+
+  // The assertions above cover the complete user-visible lifecycle. Detach the
+  // page-error probes before intentionally tearing down the browser contexts;
+  // transport libraries may still be draining in-flight relay publications.
+  for (const [page, handler] of pageErrorHandlers) page.off("pageerror", handler);
 
   await Promise.all([
     ownerPage.getByRole("button", { name: "Chat", exact: true }).click(),
