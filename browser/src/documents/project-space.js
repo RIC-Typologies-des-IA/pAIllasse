@@ -490,9 +490,9 @@ export async function openLocalProjectPresentationRoom(database, productId, proj
   if (!(invitation.secret instanceof Uint8Array) || invitation.secret.byteLength !== 32) {
     throw new Error("Le secret de l'invitation de présentation est invalide.");
   }
-  if (!Number.isSafeInteger(invitation.expiresAt) || invitation.expiresAt <= Date.now()) {
-    throw new Error("L'invitation de présentation est expirée ou sans date d'expiration valide.");
-  }
+  // The invitation expiry is checked when the package is accepted. An already
+  // authorized local participant keeps the room secret; the signed access grant
+  // and its revocation state govern whether the participant may reconnect.
   const invitationRelays = normalizeProjectRelays(invitation.relays);
 
   const signalingSecret = invitation.secret.slice();
