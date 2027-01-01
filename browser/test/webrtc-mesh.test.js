@@ -313,13 +313,13 @@ test("pauses and resumes peer discovery without closing the mesh", async () => {
   FakePeerConnection.instances = [];
   const [signal] = createPair();
   const mesh = createWebRtcMesh({ signaling: signal, authorizePeer: allowPeer,
-    helloIntervalMs: 5, RTCPeerConnectionImpl: FakePeerConnection });
+    helloIntervalMs: 1000, RTCPeerConnectionImpl: FakePeerConnection });
   try {
     await mesh.start();
     const initialMessages = signal.sent.length;
     assert.ok(initialMessages >= 1);
     mesh.stopDiscovery();
-    await new Promise(resolve => setTimeout(resolve, 25));
+    await new Promise(resolve => setTimeout(resolve, 1050));
     assert.equal(signal.sent.length, initialMessages);
     assert.equal(await mesh.startDiscovery(), true);
     assert.ok(signal.sent.length > initialMessages);
