@@ -221,14 +221,14 @@ StateConstraint ==
   /\ Cardinality(historicalReads) <= 2
   /\ Len(writeTrace) <= 2
 
-ObjectsAreImmutable ==
-  [] [\\A v \\in Versions : objects[v].stored => objects'[v] = objects[v]]_vars
+ObjectContentIsMonotonic ==
+  [] [\A v \in Versions : objects[v].stored => objects'[v] = objects[v]]_vars
 
 AcquiredHistoryIsMonotonic ==
-  [] [acquiredVersions \\subseteq acquiredVersions']_vars
+  [] [acquiredVersions \subseteq acquiredVersions']_vars
 
 HistoricalReadsAreMonotonic ==
-  [] [historicalReads \\subseteq historicalReads']_vars
+  [] [historicalReads \subseteq historicalReads']_vars
 
 Spec == Init /\ [][Next]_vars
 
