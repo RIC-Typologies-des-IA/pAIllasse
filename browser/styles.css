@@ -310,3 +310,9 @@ textarea.project-field { min-height: 82px; resize: vertical; }
   .project-library-item strong { flex-basis: 100%; }
   .project-block-toolbar { align-items: flex-start; }
 }
+
+/* Shared project collections */
+.project-library-collection { display: grid; gap: 8px; padding: 10px 0 14px; border-bottom: 1px solid #e2e8f0; }
+.project-library-collection h4 { margin: 4px 0; color: #52657d; font-size: .9rem; }
+.project-library-item select.project-field { flex: 0 1 190px; min-width: 150px; }
+.project-library-create h4 { flex: 0 0 100%; margin: 8px 0 0; color: #52657d; }

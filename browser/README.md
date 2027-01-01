@@ -82,3 +82,7 @@ Une première expérience Projet permet de créer un projet, de copier une clé 
 La gouvernance des projets permet de consulter les grants signés et de révoquer un accès ; les événements de révocation sont conservés dans le journal append-only et vérifiés à chaque nouvelle connexion.
 
 Les projets disposent d'une bibliothèque documentaire partagée, d'une présence éphémère et d'un éditeur riche avec tableaux collaboratifs.
+
+### Collections partagées
+
+La bibliothèque de projet permet de créer des collections et d'y classer les documents partagés. Les collections et les affectations sont conservées dans le catalogue Yjs ; déplacer un document ne modifie ni sa ressource documentaire ni son historique. Les documents existants restent dans « Sans collection » tant qu'un participant autorisé ne les classe pas.

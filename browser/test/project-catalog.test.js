@@ -6,7 +6,10 @@ import {
   createProjectCatalogEntry,
   listProjectCatalogEntries,
   renameProjectCatalogEntry,
-  archiveProjectCatalogEntry
+  archiveProjectCatalogEntry,
+  createProjectCatalogCollection,
+  listProjectCatalogCollections,
+  moveProjectCatalogEntry
 } from "../src/documents/project-catalog.js";
 import { createYjsBlockDocumentAdapter } from "../src/documents/yjs-adapter.js";
 import * as Y from "yjs";
@@ -93,4 +96,51 @@ test("project catalog entries converge across two Yjs replicas", () => {
   assert.ok(!listProjectCatalogEntries(right.snapshot()).some(item => item.resourceId === "doc-shared"));
   leftDoc.destroy();
   rightDoc.destroy();
+});
+
+
+test("shared collections organize catalog entries and converge between replicas", () => {
+  const leftDoc = new Y.Doc();
+  const rightDoc = new Y.Doc();
+  const left = createYjsBlockDocumentAdapter(leftDoc);
+  const right = createYjsBlockDocumentAdapter(rightDoc);
+  left.initialize(createProjectCatalogDocument({
+    projectId: "project-collections", projectTitle: "Projet collections"
+  }));
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  const collection = createProjectCatalogCollection({
+    collectionId: "research", title: "Recherche"
+  });
+  const entry = createProjectCatalogEntry({
+    resourceId: "doc-research", title: "État de l'art"
+  });
+  left.insertBlock(collection);
+  left.insertBlock(entry);
+  moveProjectCatalogEntry(left, entry.id, collection.attrs.collectionId);
+  Y.applyUpdate(rightDoc, Y.encodeStateAsUpdate(leftDoc));
+
+  assert.deepEqual(listProjectCatalogCollections(right.snapshot()), [
+    { id: collection.id, collectionId: "research", title: "Recherche", createdAt: collection.attrs.createdAt }
+  ]);
+  assert.equal(listProjectCatalogEntries(right.snapshot()).find(item => item.resourceId === "doc-research").collectionId, "research");
+
+  assert.throws(() => moveProjectCatalogEntry(right, entry.id, "missing"), /collection cible/);
+  assert.throws(() => moveProjectCatalogEntry(right, "missing-entry", null), /entrée documentaire est introuvable/);
+  moveProjectCatalogEntry(right, entry.id, null);
+  Y.applyUpdate(leftDoc, Y.encodeStateAsUpdate(rightDoc));
+  assert.equal(listProjectCatalogEntries(left.snapshot()).find(item => item.resourceId === "doc-research").collectionId, null);
+
+  assert.throws(() => listProjectCatalogEntries({
+    ...left.snapshot(),
+    blocks: left.snapshot().blocks.map(block => block.id === entry.id
+      ? { ...block, attrs: { ...block.attrs, collectionId: "missing" } } : block)
+  }), /collection absente/);
+  leftDoc.destroy();
+  rightDoc.destroy();
+});
+
+test("collection identifiers and titles are validated at creation", () => {
+  assert.throws(() => createProjectCatalogCollection({ collectionId: "../bad", title: "Recherche" }), /Identifiant/);
+  assert.throws(() => createProjectCatalogCollection({ collectionId: "valid", title: " " }), /nom de la collection/);
 });
