@@ -205,3 +205,8 @@ Le modèle `spec/GatewayStorage.tla` couvre la confiance, la connexion, l'authen
 ### Snapshots collaboratifs de documents projet
 
 La couche documentaire expose maintenant `publishCollaborativeDocumentSnapshot` et `restoreCollaborativeDocumentSnapshot` dans `browser/src/documents/gateway-snapshots.js`. La publication attend le flush de la salle Yjs, encode un état cohérent, puis écrit une révision immuable via la capacité `document-storage`. La restauration exige une référence explicite portant le même couple projet/ressource et vérifie le digest avant d'appliquer le snapshot. Le choix `persistLocally` permet de charger un snapshot sans l'ajouter au journal IndexedDB local. Le journal collaboratif local reste toutefois le comportement courant par défaut : le mode de fonctionnement entièrement distant et le stockage de la référence de snapshot dans le manifeste de projet sont les étapes d'intégration suivantes.
+
+
+### Sélection entre plusieurs gateways dans l'interface
+
+Le panneau Gateways permet maintenant de choisir explicitement, pour chaque capacité annoncée, quelle gateway connectée et autorisée doit recevoir les appels. Pour les capacités à catalogue, le modèle est sélectionné dans le catalogue exact de cette gateway. Le passage en mode direct reste une action distincte. Une gateway déconnectée, non authentifiée ou sans grant ne peut pas être sélectionnée pour un nouveau routage.
