@@ -2,18 +2,22 @@
 EXTENDS Naturals, FiniteSets, Sequences
 
 CONSTANTS
-  OwnerA, OwnerB, PeerA, PeerB,
-  EngineA, EngineB, NoEngine,
+  OwnerA, OwnerB, PeerA, PeerB, MachineA, MachineB,
+  EngineA, EngineB, EngineIdA, EngineIdB, NoEngine,
   ProviderA, ProviderB, ModelA, ModelB,
   HarnessV1, HarnessDigestV1, AlgorithmBundleV1,
   PrimaryRun, BranchOne
 
 Engines == {EngineA, EngineB}
 Peers == {PeerA, PeerB}
+Machines == {MachineA, MachineB}
+EngineIds == {EngineIdA, EngineIdB}
 Branches == {BranchOne}
 
 OwnerOf(e) == IF e = EngineA THEN OwnerA ELSE OwnerB
 PeerOf(e) == IF e = EngineA THEN PeerA ELSE PeerB
+MachineOf(e) == IF e = EngineA THEN MachineA ELSE MachineB
+EngineIdOf(e) == IF e = EngineA THEN EngineIdA ELSE EngineIdB
 ProviderOf(e) == IF e = EngineA THEN ProviderA ELSE ProviderB
 ModelOf(e) == IF e = EngineA THEN ModelA ELSE ModelB
 
@@ -41,6 +45,8 @@ Event(runId, kind, e) ==
    engine |-> e,
    owner |-> OwnerOf(e),
    peer |-> PeerOf(e),
+   machine |-> MachineOf(e),
+   engineId |-> EngineIdOf(e),
    provider |-> ProviderOf(e),
    model |-> ModelOf(e),
    harnessVersion |-> HarnessV1,
@@ -247,6 +253,8 @@ TypeOK ==
                      engine : Engines,
                      owner : {OwnerA, OwnerB},
                      peer : Peers,
+                     machine : Machines,
+                     engineId : EngineIds,
                      provider : {ProviderA, ProviderB},
                      model : {ModelA, ModelB},
                      harnessVersion : {HarnessV1},
@@ -257,6 +265,8 @@ TypeOK ==
                            engine : Engines,
                            owner : {OwnerA, OwnerB},
                            peer : Peers,
+                           machine : Machines,
+                           engineId : EngineIds,
                            provider : {ProviderA, ProviderB},
                            model : {ModelA, ModelB},
                            harnessVersion : {HarnessV1},
@@ -264,6 +274,11 @@ TypeOK ==
                            algorithmBundle : {AlgorithmBundleV1}])
   /\ Len(trace) <= 4
   /\ Len(branchTrace) <= 4
+
+EngineIdentityIsMachineScoped ==
+  /\ \A e \in Engines : MachineOf(e) \in Machines /\ EngineIdOf(e) \in EngineIds
+  /\ \A e1 \in Engines, e2 \in Engines :
+       EngineIdOf(e1) = EngineIdOf(e2) => MachineOf(e1) = MachineOf(e2)
 
 SingleFlightPrimary ==
   activePrimary => requestStatus = "running"
@@ -284,6 +299,8 @@ CompletedRunHasActualEngineTrace ==
        /\ trace[Len(trace)].provider = ProviderOf(completedBy)
        /\ trace[Len(trace)].model = ModelOf(completedBy)
        /\ trace[Len(trace)].owner = OwnerOf(completedBy)
+       /\ trace[Len(trace)].machine = MachineOf(completedBy)
+       /\ trace[Len(trace)].engineId = EngineIdOf(completedBy)
        /\ trace[Len(trace)].harnessVersion = HarnessV1
        /\ trace[Len(trace)].harnessDigest = HarnessDigestV1
        /\ trace[Len(trace)].algorithmBundle = AlgorithmBundleV1
@@ -299,6 +316,8 @@ CompletedBranchHasActualEngineTrace ==
        /\ Len(branchTrace) > 0
        /\ branchTrace[Len(branchTrace)].kind = "completed"
        /\ branchTrace[Len(branchTrace)].engine \in Engines
+       /\ branchTrace[Len(branchTrace)].machine = MachineOf(branchTrace[Len(branchTrace)].engine)
+       /\ branchTrace[Len(branchTrace)].engineId = EngineIdOf(branchTrace[Len(branchTrace)].engine)
        /\ branchTrace[Len(branchTrace)].harnessVersion = HarnessV1
        /\ branchTrace[Len(branchTrace)].harnessDigest = HarnessDigestV1
        /\ branchTrace[Len(branchTrace)].algorithmBundle = AlgorithmBundleV1
@@ -306,6 +325,7 @@ CompletedBranchHasActualEngineTrace ==
 Spec == Init /\ [][Next]_vars
 
 THEOREM Spec => []TypeOK
+THEOREM Spec => []EngineIdentityIsMachineScoped
 THEOREM Spec => []SingleFlightPrimary
 THEOREM Spec => []PendingDoesNotAdvance
 THEOREM Spec => []NoEngineMeansWaiting

@@ -1,4 +1,4 @@
-import { addSetting, getSetting } from "../storage/indexeddb.js";
+import { addSetting, getSetting, putSetting } from "../storage/indexeddb.js";
 import { saveCredential, loadCredential, deleteCredential } from "../security/credential-vault.js";
 
 const PARTICIPANT_ID = "identity:participant:v1";
@@ -39,6 +39,28 @@ export function isValidPublicKeyJwk(value) {
     typeof value.x === "string" && value.x.length > 0 &&
     typeof value.y === "string" && value.y.length > 0 &&
     !Object.hasOwn(value, "d");
+}
+
+export async function participantIdentityId(publicKey) {
+  if (!isValidPublicKeyJwk(publicKey)) throw new TypeError("Clé publique participante invalide.");
+  const digest = await cryptoApi().subtle.digest("SHA-256", encoder.encode(canonicalJson(publicKey)));
+  const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return "participant:" + fingerprint;
+}
+
+export async function renameParticipantIdentity(database, productId, displayName, { authorize } = {}) {
+  if (typeof authorize !== "function" || await authorize({ productId, action: "rename-participant-identity" }) !== true) {
+    throw new Error("Une authentification confirmée est requise pour nommer cette identité.");
+  }
+  if (typeof displayName !== "string" || !displayName.trim() || displayName.trim().length > 80) {
+    throw new TypeError("Le nom d'identité doit contenir entre 1 et 80 caractères.");
+  }
+  const record = await getSetting(database, productId, PARTICIPANT_ID);
+  if (!record) throw new Error("Aucune identité participante locale à nommer.");
+  const updated = { ...record, displayName: displayName.trim(), renamedAt: Date.now(),
+    identityId: await participantIdentityId(record.publicKey) };
+  await putSetting(database, productId, PARTICIPANT_ID, updated);
+  return Object.freeze(updated);
 }
 
 export function publicKeysEqual(left, right) {
@@ -102,7 +124,7 @@ async function hydrateIdentity(database, productId, record, kind, projectId = nu
   if (!await verifyCanonicalPayload(record.publicKey, challenge, signature)) {
     throw new Error("La clé privée locale ne correspond pas à la clé publique de l'identité.");
   }
-  return { ...record, privateKey };
+  return { ...record, identityId: await participantIdentityId(record.publicKey), privateKey };
 }
 
 async function createOrLoadIdentity(database, productId, id, kind, projectId = null) {
@@ -116,6 +138,7 @@ async function createOrLoadIdentity(database, productId, id, kind, projectId = n
   const record = {
     id, kind, projectId, version: 1,
     publicKey: material.publicKey,
+    identityId: await participantIdentityId(material.publicKey),
     privateKeyCredentialId,
     createdAt: Date.now()
   };

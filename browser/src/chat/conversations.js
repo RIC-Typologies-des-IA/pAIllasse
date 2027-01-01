@@ -20,13 +20,24 @@ function normalizePromptOverride(value) {
 
 function normalizeInferenceOverride(value) {
   if (value === null || value === undefined) return null;
-  if (!isRecord(value) || Object.keys(value).some(key => !["kind", "id", "model"].includes(key)) ||
+  if (!isRecord(value) || Object.keys(value).some(key => !["kind", "id", "model", "machineId", "engineId"].includes(key)) ||
       !["provider", "gateway"].includes(value.kind) ||
       typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
       typeof value.model !== "string" || !value.model.trim() || value.model.length > 512) {
     throw new TypeError("Surcharge de moteur de conversation invalide.");
   }
-  return { kind: value.kind, id: value.id, model: value.model.trim() };
+  if (value.machineId !== undefined && (typeof value.machineId !== "string" || !/^machine:[a-f0-9]{64}$/.test(value.machineId))) {
+    throw new TypeError("Identifiant de machine du moteur invalide.");
+  }
+  if (value.engineId !== undefined && (typeof value.engineId !== "string" ||
+      !value.machineId || value.engineId !== "engine:" + value.machineId + ":" + value.id)) {
+    throw new TypeError("Identifiant de moteur non rattaché à sa machine.");
+  }
+  return {
+    kind: value.kind, id: value.id, model: value.model.trim(),
+    ...(value.machineId ? { machineId: value.machineId } : {}),
+    ...(value.engineId ? { engineId: value.engineId } : {})
+  };
 }
 
 export function createConversation({ id = randomId("conversation"), productId, scope, visibility, projectId = null, ownerId, title = "", createdAt = new Date().toISOString(), updatedAt = createdAt, inferenceOverride = null, promptOverride = null } = {}) {
