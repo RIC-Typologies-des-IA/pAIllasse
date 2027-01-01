@@ -606,7 +606,8 @@ function execute(state, command) {
     }
     case "FINISH_RUN": {
       const run = find(state.runs, command.runId, "Run");
-      if (run.status !== "running" || run.executionId !== command.executionId) throw new Error("The Run execution lease is no longer active.");
+      if (run.status !== "running") throw new Error("Only a running run can finish.");
+      if (run.executionId !== command.executionId) throw new Error("The Run execution lease is no longer active.");
       if (run.inFlightItemId !== null || run.indeterminateItemIds.length) throw new Error("A Run cannot finish while an item is in flight or indeterminate.");
       const dataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
       if (run.checkpointVersion === 1 && (run.results.length !== dataset.items.length || dataset.items.some(item => !run.results.some(result => result.datasetItemId === item.id)))) {
