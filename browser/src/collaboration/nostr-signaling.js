@@ -286,9 +286,13 @@ export async function createNostrSignalingSession({
     throw error;
   }
 
-  function closeRelayResources() {
+  async function closeRelayResources() {
     try { subscription?.close("pAIllasse signaling session closed"); } catch {}
     subscription = null;
+    // nostr-tools schedules the CLOSE frame on the relay connection promise
+    // without awaiting it. Let that microtask flush before destroy() closes
+    // the shared WebSocket, otherwise the queued send races a CLOSING socket.
+    await Promise.resolve();
     if (ownsPool) {
       try { pool.destroy(); } catch {}
     }
@@ -345,7 +349,7 @@ export async function createNostrSignalingSession({
     } finally {
       if (timer !== undefined) clearTimeout(timer);
       activePublications--;
-      if (closeResourcesWhenIdle && activePublications === 0) closeRelayResources();
+      if (closeResourcesWhenIdle && activePublications === 0) void closeRelayResources();
     }
   }
 
@@ -365,7 +369,7 @@ export async function createNostrSignalingSession({
       if (closed) return;
       closed = true;
       if (activePublications === 0) {
-        closeRelayResources();
+        void closeRelayResources();
       } else {
         // SimplePool may share relay sockets between subscriptions and
         // publications. Closing either side can invalidate an in-flight send.
