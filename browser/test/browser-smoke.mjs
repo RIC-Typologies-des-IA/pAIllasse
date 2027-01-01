@@ -33,6 +33,8 @@ const address = server.address();
 const origin = "http://127.0.0.1:" + address.port;
 let completionBody = null;
 let sawAuthorization = false;
+let sawNostrSubscription = false;
+let sawNostrPublication = false;
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
@@ -45,8 +47,10 @@ try {
       let frame;
       try { frame = JSON.parse(String(message)); } catch { return; }
       if (frame[0] === "REQ" && typeof frame[1] === "string") {
+        sawNostrSubscription = true;
         socket.send(JSON.stringify(["EOSE", frame[1]]));
       } else if (frame[0] === "EVENT" && frame[1]?.id) {
+        sawNostrPublication = true;
         socket.send(JSON.stringify(["OK", frame[1].id, true, "accepted by deterministic smoke relay"]));
       }
     });
@@ -336,6 +340,10 @@ try {
   console.log("Presentation smoke passed: two tabs, real command propagation, opt-out/restore/resume, co-presenter commands, handoff and session end.");
   await followerPage.close();
 
+  if (!sawNostrSubscription || !sawNostrPublication) {
+    throw new Error("Le smoke test n'a pas exercé l'abonnement et la publication sur les relais Nostr déterministes.");
+  }
+  console.log("Nostr smoke passed: deterministic relay subscription and encrypted signaling publication.");
   console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document, anchored comment thread, reply, resolution and Markdown export.");
   await context.close();
 } finally {
