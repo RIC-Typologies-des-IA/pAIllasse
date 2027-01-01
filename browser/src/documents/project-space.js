@@ -484,11 +484,19 @@ export async function openLocalProjectPresentationRoom(database, productId, proj
   if (!permissions.includes("read")) {
     throw new Error("La permission read est requise pour rejoindre une présentation.");
   }
-  if (!invitation || invitation.projectId !== projectId ||
-      !(invitation.secret instanceof Uint8Array) || invitation.secret.byteLength !== 32 ||
-      !Number.isSafeInteger(invitation.expiresAt) || invitation.expiresAt <= Date.now() ||
-      JSON.stringify(normalizeProjectRelays(invitation.relays)) !== JSON.stringify(project.relays)) {
-    throw new Error("Une invitation de projet valide est requise pour la présentation.");
+  if (!invitation || invitation.projectId !== projectId) {
+    throw new Error("L'invitation de présentation ne correspond pas au projet.");
+  }
+  if (!(invitation.secret instanceof Uint8Array) || invitation.secret.byteLength !== 32) {
+    throw new Error("Le secret de l'invitation de présentation est invalide.");
+  }
+  if (!Number.isSafeInteger(invitation.expiresAt) || invitation.expiresAt <= Date.now()) {
+    throw new Error("L'invitation de présentation est expirée ou sans date d'expiration valide.");
+  }
+  const invitationRelays = normalizeProjectRelays(invitation.relays);
+  const projectRelays = normalizeProjectRelays(project.relays);
+  if (JSON.stringify(invitationRelays) !== JSON.stringify(projectRelays)) {
+    throw new Error("Les relais de l'invitation ne correspondent pas aux relais du projet.");
   }
 
   const signalingSecret = invitation.secret.slice();
