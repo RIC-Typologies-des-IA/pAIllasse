@@ -1,6 +1,7 @@
 import { createWebRtcMesh } from "../collaboration/webrtc-mesh.js";
 import { createGatewayBackedWebRtcMesh } from "../collaboration/gateway-network.js";
 import { openCollaborativeBlockDocumentSession } from "./collaborative-session.js";
+import { publishCollaborativeDocumentSnapshot, restoreCollaborativeDocumentSnapshot } from "./gateway-snapshots.js";
 
 const MESH_AUTHORIZATION_CONTEXT = "paillasse/authorized-webrtc-mesh";
 
@@ -18,10 +19,29 @@ export async function openCollaborativeBlockDocumentRoom({
   gatewayRouter = null,
   useTurnRelay = false,
   initialDocument = null,
+  persistLocally = true,
+  gatewayStorage = null,
+  remoteSnapshotRef = null,
+  remoteSnapshotRequestId = null,
   onPersistenceError = () => {},
   onPeerState = () => {},
   onError = () => {}
 } = {}) {
+  if (typeof persistLocally !== "boolean") throw new TypeError("persistLocally doit être booléen.");
+  if (!persistLocally && (!gatewayStorage || typeof gatewayStorage.putVersion !== "function" ||
+      typeof gatewayStorage.getVersion !== "function")) {
+    throw new TypeError("Le mode distant exige un adaptateur gateway document-storage.");
+  }
+  if (gatewayStorage && (typeof gatewayStorage.putVersion !== "function" ||
+      typeof gatewayStorage.getVersion !== "function")) {
+    throw new TypeError("gatewayStorage doit fournir putVersion et getVersion.");
+  }
+  if (remoteSnapshotRef && (!gatewayStorage || !remoteSnapshotRequestId)) {
+    throw new TypeError("La restauration distante exige gatewayStorage et remoteSnapshotRequestId.");
+  }
+  if (remoteSnapshotRef && initialDocument) {
+    throw new Error("Un snapshot distant et un document initial ne peuvent pas être fournis ensemble.");
+  }
   if (typeof identityProofProvider !== "function") {
     throw new TypeError("Une fabrique de preuve d'identité de session signée est obligatoire.");
   }
@@ -40,6 +60,7 @@ export async function openCollaborativeBlockDocumentRoom({
     resourceId,
     verifiedLocalAccess,
     initialDocument,
+    persistLocally,
     onPersistenceError,
     onPeerError: onError,
     authorizePeer: async ({ peerId, context }) => {
@@ -52,6 +73,15 @@ export async function openCollaborativeBlockDocumentRoom({
 
   let mesh;
   try {
+    if (remoteSnapshotRef) {
+      await restoreCollaborativeDocumentSnapshot({
+        room: session,
+        storage: gatewayStorage,
+        reference: remoteSnapshotRef,
+        requestId: remoteSnapshotRequestId,
+        persistLocally
+      });
+    }
     const createMesh = gatewayRouter && useTurnRelay
       ? createGatewayBackedWebRtcMesh
       : createWebRtcMesh;
@@ -103,6 +133,7 @@ export async function openCollaborativeBlockDocumentRoom({
     projectId,
     resourceId,
     permissions: session.permissions,
+    persistLocally,
     blocks: session.blocks,
     comments: session.comments,
     get peerIds() { return [...mesh.peerIds]; },
@@ -118,6 +149,13 @@ export async function openCollaborativeBlockDocumentRoom({
     applySnapshot(update, options) {
       ensureOpen();
       session.applySnapshot(update, options);
+    },
+    async publishRemoteSnapshot({ revisionId, requestId } = {}) {
+      ensureOpen();
+      if (!gatewayStorage) throw new Error("Aucune gateway de stockage n'est configurée pour cette salle.");
+      return publishCollaborativeDocumentSnapshot({
+        room: session, storage: gatewayStorage, revisionId, requestId
+      });
     },
     async flush() {
       ensureOpen();
