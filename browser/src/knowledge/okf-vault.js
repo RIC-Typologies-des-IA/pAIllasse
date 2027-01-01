@@ -332,7 +332,8 @@ export async function applyOkfVaultSyncPlan({ plan, vault, project, baseline = [
       if (typeof project.writeResource !== "function") { pending.push(action); continue; }
       const result = await project.writeResource({
         resourceId: action.resourceId, content: action.content,
-        expectedRevision: action.expectedRemoteRevision
+        expectedRevision: action.expectedRemoteRevision,
+        requestId: "okf-sync:" + action.resourceId + ":" + action.localDigest
       });
       const remoteRevision = requireText(result?.revisionId, "revisionId");
       const remoteDigest = result.digest || action.localDigest;
@@ -364,4 +365,88 @@ export async function applyOkfVaultSyncPlan({ plan, vault, project, baseline = [
     } else pending.push(action);
   }
   return Object.freeze({ applied, pending, nextBaseline: [...next.values()] });
+}
+
+
+/** Persist sync cursors in the existing settings store; no IndexedDB migration is needed. */
+export function createOkfSyncStateStore(database, productId) {
+  requireText(productId, "productId", 128);
+  if (!database || typeof database.transaction !== "function") throw new TypeError("Une base IndexedDB pAIllasse est requise.");
+  const keyFor = projectId => "okf-sync:" + requireText(projectId, "projectId", 256);
+  return Object.freeze({
+    async load(projectId) {
+      const key = keyFor(projectId);
+      const record = await new Promise((resolve, reject) => {
+        const request = database.transaction("settings", "readonly").objectStore("settings").get([productId, key]);
+        request.onsuccess = () => resolve(request.result || null);
+        request.onerror = () => reject(request.error || new Error("Lecture du curseur OKF impossible."));
+      });
+      return record?.value || { generation: 0, baseline: [] };
+    },
+    async save(projectId, baseline, { expectedGeneration = 0 } = {}) {
+      const key = keyFor(projectId);
+      if (!Array.isArray(baseline) || !Number.isSafeInteger(expectedGeneration) || expectedGeneration < 0) {
+        throw new TypeError("Nouveau curseur OKF ou génération attendue invalide.");
+      }
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction("settings", "readwrite");
+        const store = transaction.objectStore("settings");
+        const request = store.get([productId, key]);
+        let failure = null;
+        request.onsuccess = () => {
+          const current = request.result?.value || { generation: 0, baseline: [] };
+          if (current.generation !== expectedGeneration) {
+            failure = new Error("Le curseur OKF a été modifié dans un autre onglet.");
+            transaction.abort();
+            return;
+          }
+          store.put({
+            productId, key, projectId,
+            value: { generation: expectedGeneration + 1, baseline: structuredClone(baseline) },
+            schemaVersion: 1, updatedAt: new Date().toISOString()
+          });
+        };
+        request.onerror = () => {
+          failure = request.error || new Error("Lecture du curseur OKF impossible.");
+          transaction.abort();
+        };
+        transaction.oncomplete = () => resolve({ generation: expectedGeneration + 1, baseline });
+        transaction.onabort = () => reject(failure || transaction.error || new Error("Écriture du curseur OKF interrompue."));
+        transaction.onerror = () => { failure ||= transaction.error; };
+      });
+    }
+  });
+}
+
+/** Run one authorized synchronization pass and persist its compare-and-swap baseline. */
+export async function syncOkfProject({ projectId, vault, project, stateStore } = {}) {
+  requireText(projectId, "projectId", 256);
+  if (!project || typeof project.listResources !== "function") throw new TypeError("Un adaptateur projet autorisé est requis.");
+  if (!stateStore || typeof stateStore.load !== "function" || typeof stateStore.save !== "function") {
+    throw new TypeError("Un stockage de curseur de synchronisation est requis.");
+  }
+  const state = await stateStore.load(projectId);
+  const scanned = await scanOkfVault(vault);
+  const remoteResources = await project.listResources({ projectId });
+  const plan = await planOkfVaultSync({
+    localConcepts: scanned.concepts,
+    remoteResources,
+    baseline: state.baseline || []
+  });
+  const applied = await applyOkfVaultSyncPlan({
+    plan, vault, project, baseline: state.baseline || []
+  });
+  const changed = applied.applied.some(item => ["push-local", "pull-local", "pull-new"].includes(item.kind));
+  let savedState = state;
+  if (changed) {
+    savedState = await stateStore.save(projectId, applied.nextBaseline, {
+      expectedGeneration: state.generation || 0
+    });
+  }
+  return Object.freeze({
+    scanned,
+    plan,
+    applied,
+    state: savedState
+  });
 }
