@@ -500,8 +500,8 @@ export function createYjsBlockDocumentAdapter(doc) {
       throw new RangeError("Sélection de texte collaborative invalide.");
     }
     return {
-      start: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, start, -1)),
-      end: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, end, 1))
+      start: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, start, 0)),
+      end: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, end, 0))
     };
   }
 
