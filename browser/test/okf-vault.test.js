@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   createOkfBundle, parseOkfFrontmatter, scanOkfVault, planOkfVaultSync,
   applyOkfVaultSyncPlan, normalizeVaultPath, writeOkfBundle, syncOkfProject, sha256Text,
-  createProjectOkfBundle, importOkfConcepts
+  createProjectOkfBundle, importOkfConcepts, resolveOkfSyncConflict
 } from "../src/knowledge/okf-vault.js";
 
 function memoryVault(initial = {}) {
@@ -278,4 +278,31 @@ test("does not import an unapproved OKF concept", async () => {
   });
   assert.equal(calls, 0);
   assert.equal(result.skipped[0].reason, "not-authorized");
+});
+
+
+test("resolves a conflict only through an explicit choice and compare-and-swap", async () => {
+  const localContent = "local revision";
+  const remoteContent = "remote revision";
+  const action = {
+    kind: "conflict", resourceId: "document:a", path: "notes/a.md",
+    localDigest: await sha256Text(localContent), remoteDigest: await sha256Text(remoteContent),
+    remoteRevision: "r2", expectedLocalDigest: await sha256Text(localContent),
+    localContent, remoteContent
+  };
+  const writes = [];
+  const keepLocal = await resolveOkfSyncConflict({
+    action, choice: "local", vault: memoryVault(),
+    project: { async writeResource(input) {
+      writes.push(input);
+      return { revisionId: "r3", digest: await sha256Text(input.content) };
+    } }
+  });
+  assert.equal(keepLocal.choice, "local");
+  assert.equal(writes[0].expectedRevision, "r2");
+  const vault = memoryVault({ "notes/a.md": localContent });
+  const keepRemote = await resolveOkfSyncConflict({ action, choice: "remote", vault, project: {} });
+  assert.equal(keepRemote.choice, "remote");
+  assert.equal(vault.files.get("notes/a.md"), remoteContent);
+  await assert.rejects(resolveOkfSyncConflict({ action, choice: "overwrite", vault, project: {} }), /choix explicite/);
 });
