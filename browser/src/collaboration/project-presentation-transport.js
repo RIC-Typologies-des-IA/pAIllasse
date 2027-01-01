@@ -396,9 +396,10 @@ export function createProjectPresentationTransport({
       publishSnapshot();
       return session.getSnapshot();
     },
-    join() {
+    async join() {
       ensureOpen();
       if (coordinator) return session?.getSnapshot() || null;
+      await mesh?.startDiscovery?.();
       for (const peerId of channels.keys()) sendHello(peerId);
       return remoteSnapshot;
     },

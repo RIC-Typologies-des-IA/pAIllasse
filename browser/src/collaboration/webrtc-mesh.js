@@ -525,11 +525,12 @@ export function createWebRtcMesh({
     });
   }
 
-  function startDiscovery() {
+  async function startDiscovery() {
     if (closed) throw new Error("Le maillage WebRTC est fermé.");
-    if (helloTimer !== null) return;
+    if (helloTimer !== null) return false;
     helloTimer = setInterval(() => { void sendHello().catch(error => report(error)); }, helloIntervalMs);
-    void sendHello().catch(error => report(error));
+    try { await sendHello(); } catch (error) { report(error); }
+    return true;
   }
 
   function stopDiscovery() {
@@ -543,7 +544,7 @@ export function createWebRtcMesh({
       if (started) return;
       unsubscribe = signaling.subscribe(listener => handleMessage(listener));
       started = true;
-      startDiscovery();
+      await startDiscovery();
     },
     closePeer,
     startDiscovery,
