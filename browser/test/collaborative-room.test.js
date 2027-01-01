@@ -2,6 +2,8 @@ import "fake-indexeddb/auto";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { generateSecretKey } from "nostr-tools/pure";
+import { createNostrSignalingSession, NOSTR_SIGNAL_KIND } from "../src/collaboration/nostr-signaling.js";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import { createBlock, createBlockDocument } from "../src/documents/block-model.js";
 import { openCollaborativeBlockDocumentRoom } from "../src/documents/collaborative-room.js";
@@ -124,6 +126,56 @@ class FakePeerConnection {
     this.localChannel?.close();
     this.dispatch("connectionstatechange", {});
   }
+}
+
+class FakeNostrNetwork {
+  constructor() { this.subscriptions = []; this.events = []; }
+  matches(subscription, event) {
+    if (!subscription.filter.kinds.includes(event.kind)) return false;
+    const topics = subscription.filter["#d"] || [];
+    return !topics.length || event.tags.some(tag => tag[0] === "d" && topics.includes(tag[1]));
+  }
+  subscribe(relays, filter, params) {
+    const subscription = { relays, filter, params, closed: false };
+    this.subscriptions.push(subscription);
+    queueMicrotask(() => {
+      if (subscription.closed) return;
+      for (const event of this.events) {
+        if (this.matches(subscription, event)) subscription.params.onevent(event);
+      }
+      subscription.params.oneose?.();
+    });
+    return { close: () => { subscription.closed = true; } };
+  }
+  publish(event) {
+    this.events.push(event);
+    for (const subscription of this.subscriptions) {
+      if (!subscription.closed && this.matches(subscription, event)) {
+        queueMicrotask(() => {
+          if (!subscription.closed) subscription.params.onevent(event);
+        });
+      }
+    }
+  }
+}
+
+class FakeNostrPool {
+  constructor(network) { this.network = network; }
+  subscribe(relays, filter, params) { return this.network.subscribe(relays, filter, params); }
+  publish(relays, event) {
+    this.network.publish(event);
+    return [Promise.resolve(event.id)];
+  }
+}
+
+async function createEncryptedSignaling(network, inviteSecret) {
+  return createNostrSignalingSession({
+    relays: ["wss://relay.example"],
+    projectId: "shared-project",
+    inviteSecret,
+    pool: new FakeNostrPool(network),
+    secretKey: generateSecretKey()
+  });
 }
 
 async function waitFor(predicate, message) {
@@ -258,6 +310,79 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       assert.ok(leftStates.some(state => state.state === "closed"));
     } finally {
       await Promise.all([left.close(), right.close()]);
+      if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
+      else globalThis.RTCPeerConnection = previousRtc;
+    }
+  });
+});
+
+test("synchronizes a collaborative room through encrypted Nostr signaling end to end", async () => {
+  await withDatabases(async ([leftDb, rightDb], productId) => {
+    const previousRtc = globalThis.RTCPeerConnection;
+    globalThis.RTCPeerConnection = FakePeerConnection;
+    FakePeerConnection.instances = [];
+    FakePeerConnection.pendingOfferChannel = null;
+    const network = new FakeNostrNetwork();
+    const secret = webcrypto.getRandomValues(new Uint8Array(32));
+    const [leftSignal, rightSignal] = await Promise.all([
+      createEncryptedSignaling(network, secret),
+      createEncryptedSignaling(network, secret)
+    ]);
+    const leftStates = [];
+    const rightStates = [];
+    const rightPresence = [];
+    const left = await openCollaborativeBlockDocumentRoom({
+      database: leftDb, productId, projectId: "shared-project", resourceId: "guide",
+      verifiedLocalAccess, signaling: leftSignal, authorizePeer, identityProofProvider,
+      accessGrant: { grantId: "left-grant" }, initialDocument: initialDocument(),
+      onPeerState: state => leftStates.push(state)
+    });
+    const right = await openCollaborativeBlockDocumentRoom({
+      database: rightDb, productId, projectId: "shared-project", resourceId: "guide",
+      verifiedLocalAccess, signaling: rightSignal, authorizePeer, identityProofProvider,
+      accessGrant: { grantId: "right-grant" },
+      onPeerState: state => rightStates.push(state),
+      onPeerPresence: state => rightPresence.push(state)
+    });
+    try {
+      await waitFor(() => left.connectedPeerIds.length === 1 && right.connectedPeerIds.length === 1,
+        "La négociation WebRTC via Nostr n'a pas abouti.");
+      await waitFor(() => {
+        try { return right.blocks.snapshot().id === "shared-room-guide"; }
+        catch { return false; }
+      });
+      assert.ok(leftStates.some(state => state.state === "datachannel-open"));
+      assert.ok(rightStates.some(state => state.state === "datachannel-open"));
+      assert.ok(leftStates.some(state => state.state === "datachannel-open" && state.capabilities?.includes("webrtc-ephemeral-text-presence-v1")));
+      assert.ok(rightStates.some(state => state.state === "datachannel-open" && state.capabilities?.includes("webrtc-ephemeral-text-presence-v1")));
+      left.blocks.setTitle("Synchronisé via signalisation chiffrée");
+      await waitFor(() => right.blocks.snapshot().title === "Synchronisé via signalisation chiffrée");
+
+      const selection = left.blocks.createRelativeTextSelection("p-1", 0, 5);
+      assert.equal(left.publishPresence({
+        kind: "text-selection", blockId: "p-1",
+        start: Array.from(selection.start), end: Array.from(selection.end)
+      }), 1);
+      await waitFor(() => rightPresence.some(state => state.presence?.kind === "text-selection"));
+      const receivedSelection = rightPresence.find(state => state.presence?.kind === "text-selection").presence;
+      assert.equal(right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedSelection.start), Uint8Array.from(receivedSelection.end)
+      ).quote, "Texte");
+      left.blocks.updateBlockText("p-1", 0, 0, "Avant ");
+      await waitFor(() => right.blocks.snapshot().blocks[0].text.startsWith("Avant "));
+      const rebasedSelection = right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedSelection.start), Uint8Array.from(receivedSelection.end)
+      );
+      assert.equal(rebasedSelection.quote, "Texte");
+      assert.equal(rebasedSelection.start, 6);
+
+      assert.equal(network.events.every(event => event.kind === NOSTR_SIGNAL_KIND &&
+        !event.content.includes("fake-offer") && !event.content.includes("fake-answer")), true);
+      assert.ok(network.events.some(event => event.tags.some(tag => tag[0] === "d")));
+      await Promise.all([left.flush(), right.flush()]);
+    } finally {
+      await Promise.all([left.close(), right.close()]);
+      secret.fill(0);
       if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
       else globalThis.RTCPeerConnection = previousRtc;
     }
