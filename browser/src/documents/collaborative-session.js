@@ -122,6 +122,14 @@ export async function openCollaborativeBlockDocumentSession({
         ensureOpen();
         return hub.revokePeer(peerId);
       },
+      exportSnapshot() {
+        ensureOpen();
+        return shared.encodeStateAsUpdate();
+      },
+      applySnapshot(update, options) {
+        ensureOpen();
+        shared.applySnapshot(update, options);
+      },
       async flush() {
         ensureOpen();
         await shared.flush();
