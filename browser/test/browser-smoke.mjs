@@ -268,7 +268,20 @@ try {
   await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Doc secondaire");
   await page.getByRole("button", { name: "Créer un document" }).click();
   await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
-  await page.getByRole("button", { name: "Retour à la bibliothèque" }).click();
+  const sharedBlock = page.getByRole("textbox", { name: "Bloc documentaire" }).first();
+  await sharedBlock.fill("Passage partagé à interroger dans le chat.");
+  await sharedBlock.evaluate(element => {
+    element.focus();
+    element.setSelectionRange(0, 15);
+  });
+  await page.getByRole("button", { name: "Interroger le chat sur la sélection" }).click();
+  await page.getByText("Passage documentaire joint · Projet Projet navigateur · Doc secondaire", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Retirer", exact: true }).click();
+  await page.getByRole("button", { name: "Projets", exact: true }).click();
+  await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
+  await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
   await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
   const secondaryDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire" });
   await secondaryDocument.waitFor();

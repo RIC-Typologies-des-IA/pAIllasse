@@ -460,7 +460,41 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       textarea.addEventListener("input", () => {
         if (room?.permissions.includes("write")) room.blocks.replaceBlockText(block.id, textarea.value);
       });
-      wrapper.append(textarea); article.append(wrapper); container.append(article);
+      wrapper.append(textarea); article.append(wrapper);
+      const askChat = button("Interroger le chat sur la sélection", "button button-secondary button-small", async () => {
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        if (start === end) {
+          status.textContent = "Sélectionnez d'abord le passage à transmettre au chat.";
+          textarea.focus();
+          return;
+        }
+        const quote = textarea.value.slice(start, end);
+        if (!quote.trim()) {
+          status.textContent = "La sélection ne contient aucun texte à transmettre.";
+          return;
+        }
+        if (quote.length > 20_000) {
+          status.textContent = "La sélection dépasse la limite de 20 000 caractères.";
+          return;
+        }
+        const context = {
+          type: "document-selection", documentId: activeResourceId,
+          documentTitle: snapshot.title, blockId: block.id, quote,
+          source: "project", projectId: activeProject.id,
+          projectTitle: activeProject.title, resourceId: activeResourceId
+        };
+        try {
+          await leaveRoom();
+          invitation?.secret?.fill(0);
+          invitation = null;
+          await onBack?.(context);
+        } catch (error) {
+          status.textContent = error?.message || "Transmission au chat impossible.";
+        }
+      });
+      article.append(askChat);
+      container.append(article);
       if (room.permissions.includes("write")) {
         const comment = button("Commenter la sélection", "button button-secondary button-small", () => {
           const start = textarea.selectionStart;
