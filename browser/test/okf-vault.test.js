@@ -2,7 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createOkfBundle, parseOkfFrontmatter, scanOkfVault, planOkfVaultSync,
-  applyOkfVaultSyncPlan, normalizeVaultPath, writeOkfBundle, syncOkfProject, sha256Text
+  applyOkfVaultSyncPlan, normalizeVaultPath, writeOkfBundle, syncOkfProject, sha256Text,
+  createProjectOkfBundle, importOkfConcepts
 } from "../src/knowledge/okf-vault.js";
 
 function memoryVault(initial = {}) {
@@ -215,4 +216,66 @@ test("sync orchestrator keeps a missing local note pending and never deletes its
   assert.equal(result.applied.pending.length, 1);
   assert.equal(writes, 0);
   assert.equal(saves, 0);
+});
+
+
+test("projects authorized resources into OKF and excludes private conversations by default", async () => {
+  const result = await createProjectOkfBundle({
+    project: { id: "project:one", title: "Project One" },
+    resources: [
+      { id: "doc:one", kind: "document", title: "Protocol", markdown: "# Protocol" },
+      { id: "chat:private", kind: "conversation", scope: "personal", visibility: "private", title: "Private", markdown: "Private chat" },
+      { id: "harness:one", kind: "harness", title: "Harness", summary: "Versioned harness",
+        nativeContent: "{\"schemaVersion\":1}", nativeExtension: "json" }
+    ]
+  });
+  assert.deepEqual(result.excludedResources, ["chat:private"]);
+  assert.ok(result.files.has("documents/doc-one.md"));
+  assert.ok(result.files.has("harnesss/harness-one.md"));
+  assert.ok(result.files.has("data/harness/harness-one.json"));
+  assert.doesNotMatch(result.files.get("index.md"), /Private/);
+});
+
+test("imports an OKF concept only after explicit approval and binds stable identity", async () => {
+  const source = [
+    '---', 'type: Reference', 'title: "External note"', 'custom_field: preserve',
+    '---', '', '# External note', '', 'Text.'
+  ].join("\n");
+  const vault = memoryVault({
+    "index.md": '---\nokf_version: "0.3"\ntitle: "External"\n---\n\n# External\n',
+    "notes/external.md": source
+  });
+  const created = [];
+  const result = await importOkfConcepts({
+    projectId: "project:one",
+    vault,
+    authorizeImport: async concept => concept.metadata.type === "Reference",
+    project: {
+      async createResource(input) {
+        created.push(input);
+        return { resourceId: input.resourceId, revisionId: "r1" };
+      }
+    }
+  });
+  assert.equal(result.imported.length, 1);
+  assert.equal(created.length, 1);
+  const updated = vault.files.get("notes/external.md");
+  assert.match(updated, /custom_field: preserve/);
+  assert.match(updated, /resource_id: "okf:/);
+  assert.match(updated, /project_id: "project:one"/);
+});
+
+test("does not import an unapproved OKF concept", async () => {
+  const vault = memoryVault({
+    "index.md": '---\nokf_version: "0.3"\ntitle: "External"\n---\n\n# External\n',
+    "notes/external.md": '---\ntype: Reference\ntitle: External\n---\n\nText\n'
+  });
+  let calls = 0;
+  const result = await importOkfConcepts({
+    projectId: "project:one", vault,
+    authorizeImport: async () => false,
+    project: { async createResource() { calls++; } }
+  });
+  assert.equal(calls, 0);
+  assert.equal(result.skipped[0].reason, "not-authorized");
 });
