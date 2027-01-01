@@ -276,6 +276,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     activeProject = project;
     activeInvitation = invite;
     activeResourceId = resourceId;
+    detail.hidden = false;
     peerStates.clear();
     peerSelections.clear();
     const connecting = el("section", "project-room");
