@@ -201,6 +201,14 @@ StateConstraint ==
   /\ Cardinality(historicalReads) <= 2
   /\ Len(writeTrace) <= 2
 
+StoredVersionsAreMonotonic == [] (storedVersions \subseteq storedVersions')
+PublishedVersionsAreMonotonic == [] (publishedVersions \subseteq publishedVersions')
+AcquiredVersionsAreMonotonic == [] (acquiredVersions \subseteq acquiredVersions')
+HistoricalReadsAreMonotonic == [] (historicalReads \subseteq historicalReads')
+WriteTraceIsAppendOnly ==
+  [] (Len(writeTrace) <= Len(writeTrace')
+      /\ \A i \in 1..Len(writeTrace) : writeTrace[i] = writeTrace'[i])
+
 Spec == Init /\ [][Next]_vars
 
 THEOREM Spec => []TypeOK
