@@ -105,6 +105,7 @@ class FakePeerConnection {
     if (description.type === "offer") {
       const remoteChannel = new FakeDataChannel();
       const offerChannel = FakePeerConnection.pendingOfferChannel;
+      remoteChannel.label = offerChannel?.label || "paillasse-sync-v1";
       remoteChannel.peer = offerChannel;
       if (offerChannel) offerChannel.peer = remoteChannel;
       queueMicrotask(() => this.dispatch("datachannel", { channel: remoteChannel }));
