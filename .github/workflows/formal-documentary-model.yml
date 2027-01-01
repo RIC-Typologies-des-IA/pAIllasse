@@ -1,0 +1,69 @@
+name: Formal documentary model
+
+on:
+  pull_request:
+    paths:
+      - "spec/DocumentaryLifecycle.tla"
+      - "spec/DocumentaryLifecycle.cfg"
+      - "spec/InferenceBroker.tla"
+      - "spec/InferenceBroker.cfg"
+      - "spec/HarnessPinning.tla"
+      - "spec/HarnessPinning.cfg"
+      - "spec/HarnessBundle.tla"
+      - "spec/HarnessBundle.cfg"
+      - ".github/workflows/formal-documentary-model.yml"
+  push:
+    branches: [main]
+    paths:
+      - "spec/DocumentaryLifecycle.tla"
+      - "spec/DocumentaryLifecycle.cfg"
+      - "spec/InferenceBroker.tla"
+      - "spec/InferenceBroker.cfg"
+      - "spec/HarnessPinning.tla"
+      - "spec/HarnessPinning.cfg"
+      - "spec/HarnessBundle.tla"
+      - "spec/HarnessBundle.cfg"
+      - ".github/workflows/formal-documentary-model.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  documentary-lifecycle:
+    name: Check documentary lifecycle invariants
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure Git SHA-256 object format
+        run: git config --global init.defaultObjectFormat sha256
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Download pinned TLA+ tools
+        run: |
+          curl --fail --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
+            --output /tmp/tla2tools.jar
+          echo "125b1b2e65ce3d6568a7a0d4b6305f3b64ecd23b  /tmp/tla2tools.jar" | sha1sum --check -
+      - name: Model-check documentary lifecycle
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/DocumentaryLifecycle.cfg \
+            spec/DocumentaryLifecycle.tla
+
+      - name: Model-check immutable harness pinning
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/HarnessPinning.cfg \
+            spec/HarnessPinning.tla
+
+      - name: Model-check harness dependency closure and sharing
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/HarnessBundle.cfg spec/HarnessBundle.tla
+      - name: Model-check group inference broker
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/InferenceBroker.cfg \
+            spec/InferenceBroker.tla
