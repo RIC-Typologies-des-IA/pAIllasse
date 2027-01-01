@@ -25,7 +25,8 @@ function createOperationId() {
 
 /** Open one product-scoped Yjs document and persist each update append-only. */
 export async function openSharedDocument({
-  database, productId, projectId, resourceId, onPersistenceError = () => {}
+  database, productId, projectId, resourceId, persistLocally = true,
+  onPersistenceError = () => {}
 } = {}) {
   if (!database || typeof database.transaction !== "function") {
     throw new TypeError("Une base pAIllasse ouverte est requise.");
@@ -39,11 +40,14 @@ export async function openSharedDocument({
   if (!validResourceId(resourceId)) {
     throw new TypeError("Identifiant de ressource collaborative invalide.");
   }
+  if (typeof persistLocally !== "boolean") {
+    throw new TypeError("persistLocally doit être booléen.");
+  }
   if (typeof onPersistenceError !== "function") {
     throw new TypeError("onPersistenceError doit être une fonction.");
   }
 
-  const records = await listOperations(database, productId, projectId);
+  const records = persistLocally ? await listOperations(database, productId, projectId) : [];
   const persistenceOrigin = Object.freeze({ kind: "paillasse-persistence" });
   const doc = new Y.Doc({ guid: projectId + ":" + resourceId });
   const history = records
@@ -98,7 +102,7 @@ export async function openSharedDocument({
   }
 
   function persistUpdate(update, origin) {
-    if (closed || origin === persistenceOrigin) return;
+    if (closed || !persistLocally || origin === persistenceOrigin) return;
     const bytes = updateBytes(update);
     if (!bytes.byteLength || bytes.byteLength > MAX_SHARED_UPDATE_BYTES) {
       persistenceError = new Error("La mise à jour collaborative dépasse la taille autorisée.");
@@ -135,6 +139,7 @@ export async function openSharedDocument({
 
   return {
     doc,
+    persistLocally,
     text: doc.getText("content"),
     metadata: doc.getMap("metadata"),
     applyRemoteUpdate(update, origin = null) {
@@ -145,14 +150,14 @@ export async function openSharedDocument({
       }
       Y.applyUpdate(doc, bytes, origin);
     },
-    applySnapshot(update, { persistLocally = true } = {}) {
+    applySnapshot(update, { persistLocally: persistSnapshotLocally = true } = {}) {
       if (closed) throw new Error("Le document collaboratif est fermé.");
-      if (typeof persistLocally !== "boolean") throw new TypeError("persistLocally doit être booléen.");
+      if (typeof persistSnapshotLocally !== "boolean") throw new TypeError("persistLocally doit être booléen.");
       const bytes = updateBytes(update);
       if (!bytes.byteLength || bytes.byteLength > MAX_SHARED_UPDATE_BYTES) {
         throw new TypeError("Snapshot collaboratif vide ou trop volumineux.");
       }
-      Y.applyUpdate(doc, bytes, persistLocally ? null : persistenceOrigin);
+      Y.applyUpdate(doc, bytes, persistSnapshotLocally ? null : persistenceOrigin);
     },
     encodeStateAsUpdate() {
       if (closed) throw new Error("Le document collaboratif est fermé.");
