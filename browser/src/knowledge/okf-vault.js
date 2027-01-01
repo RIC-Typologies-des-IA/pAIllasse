@@ -122,7 +122,7 @@ function renderRootIndex({ title, description, paths }) {
 }
 
 /** Build an OKF v0.3 directory bundle. Concepts remain ordinary Markdown files. */
-export function createOkfBundle({ title, description, concepts = [], generatedAt } = {}) {
+export function createOkfBundle({ title, description, concepts = [], assets = [], generatedAt } = {}) {
   const bundleTitle = requireText(title, "title", 240);
   const bundleDescription = requireText(description, "description", 1000);
   if (!Array.isArray(concepts)) throw new TypeError("concepts doit être un tableau.");
@@ -136,6 +136,14 @@ export function createOkfBundle({ title, description, concepts = [], generatedAt
     if (files.has(path)) throw new Error("Chemin de concept dupliqué : " + path);
     files.set(path, renderConcept({ ...concept, generatedAt }));
     paths.push(path);
+  }
+  if (!Array.isArray(assets)) throw new TypeError("assets doit être un tableau.");
+  for (const asset of assets) {
+    const path = normalizeVaultPath(asset.path);
+    if (path.endsWith(".md") || files.has(path) || typeof asset.content !== "string") {
+      throw new Error("Un asset doit être un fichier non-Markdown unique avec un contenu texte : " + path);
+    }
+    files.set(path, asset.content);
   }
   paths.sort();
   files.set("index.md", renderRootIndex({ title: bundleTitle, description: bundleDescription, paths }));
@@ -267,9 +275,10 @@ function conceptResourceId(concept) {
  */
 export async function planOkfVaultSync({ localConcepts = [], remoteResources = [], baseline = [] } = {}) {
   const baseById = new Map(baseline.map(item => [item.resourceId, item]));
+  const baseByPath = new Map(baseline.map(item => [item.path, item]));
   const localById = new Map();
   for (const concept of localConcepts) {
-    const id = conceptResourceId(concept);
+    const id = conceptResourceId(concept) || baseByPath.get(concept.path)?.resourceId;
     if (id) localById.set(id, { ...concept, resourceId: id, digest: await sha256Text(concept.content) });
   }
   const remoteById = new Map();
@@ -449,4 +458,144 @@ export async function syncOkfProject({ projectId, vault, project, stateStore } =
     applied,
     state: savedState
   });
+}
+
+
+function relativeAssetLink(fromPath, toPath) {
+  const from = fromPath.split("/").slice(0, -1);
+  const to = toPath.split("/");
+  while (from.length && to.length && from[0] === to[0]) { from.shift(); to.shift(); }
+  return [...from.map(() => ".."), ...to].join("/");
+}
+
+/** Project a caller-authorized resource set into an OKF knowledge bundle. */
+export async function createProjectOkfBundle({ project, resources = [], authorizePersonalResource } = {}) {
+  if (!isRecord(project) || typeof project.id !== "string" || !Array.isArray(resources)) {
+    throw new TypeError("Projet et ressources autorisées requis.");
+  }
+  const typeByKind = {
+    document: "Project Document",
+    conversation: "Conversation",
+    decision: "Project Decision",
+    experience: "Experiment",
+    harness: "Inference Harness",
+    run: "Inference Run",
+    trace: "Execution Trace"
+  };
+  const concepts = [];
+  const assets = [];
+  const excludedResources = [];
+  for (const resource of resources) {
+    if (!isRecord(resource) || typeof resource.id !== "string") throw new TypeError("Ressource projet invalide.");
+    if (resource.scope === "personal" || resource.visibility === "private") {
+      if (typeof authorizePersonalResource !== "function" ||
+          await authorizePersonalResource(resource) !== true) {
+        excludedResources.push(resource.id);
+        continue;
+      }
+    }
+    const kind = resource.kind || "document";
+    const type = resource.okfType || typeByKind[kind];
+    if (!type) throw new Error("Type de ressource non pris en charge pour l'export OKF : " + kind);
+    const path = normalizeVaultPath(resource.okfPath ||
+      kind + "s/" + resource.id.replace(/[^A-Za-z0-9._-]/g, "-") + ".md");
+    let body = typeof resource.markdown === "string" ? resource.markdown :
+      (typeof resource.summary === "string" ? resource.summary : "");
+    if (typeof resource.nativeContent === "string") {
+      const extension = (resource.nativeExtension || "json").replace(/[^A-Za-z0-9]/g, "");
+      const assetPath = normalizeVaultPath("data/" + kind + "/" +
+        resource.id.replace(/[^A-Za-z0-9._-]/g, "-") + "." + extension);
+      assets.push({ path: assetPath, content: resource.nativeContent });
+      body += (body ? "\n\n" : "") + "[Native " + kind + " data](" +
+        relativeAssetLink(path, assetPath) + ")\n";
+    }
+    concepts.push({
+      path, type, title: resource.title || resource.id,
+      description: resource.description || undefined,
+      resource: "urn:paillasse:project:" + encodeURIComponent(project.id) +
+        ":resource:" + encodeURIComponent(resource.id),
+      tags: Array.isArray(resource.tags) ? resource.tags : [],
+      projectId: project.id, resourceId: resource.id,
+      revisionId: resource.revisionId || undefined, body
+    });
+  }
+  const files = createOkfBundle({
+    title: project.title || project.name || project.id,
+    description: project.description || "Knowledge and selected resources for project " + project.id + ".",
+    concepts, assets
+  });
+  return Object.freeze({ files, excludedResources: Object.freeze(excludedResources) });
+}
+
+/** Add pAIllasse identity fields without reserializing or dropping existing YAML keys. */
+export function bindOkfConceptIdentity(markdown, { projectId, resourceId } = {}) {
+  const parsed = parseOkfFrontmatter(markdown);
+  if (!parsed) throw new Error("Le concept doit posséder un frontmatter OKF avant son association.");
+  const project = requireText(projectId, "projectId", 256);
+  const resource = requireText(resourceId, "resourceId", 256);
+  const existing = parsed.metadata["x-paillasse"];
+  if (existing && (!isRecord(existing) ||
+      (existing.project_id && existing.project_id !== project) ||
+      (existing.resource_id && existing.resource_id !== resource))) {
+    throw new Error("Le concept porte déjà une identité pAIllasse différente.");
+  }
+  if (existing?.project_id === project && existing?.resource_id === resource) return markdown;
+  const closing = markdown.match(/^---\r?\n[\s\S]*?\r?\n---/);
+  if (!closing) throw new Error("Frontmatter OKF introuvable.");
+  const block = [
+    "x-paillasse:",
+    "  project_id: " + quote(project),
+    "  resource_id: " + quote(resource)
+  ].join("\n");
+  const original = closing[0];
+  const next = existing
+    ? original.replace(/(^|\r?\n)x-paillasse:\r?\n([\s\S]*?)(?=\r?\n[^ ]|\r?\n?$)/, (whole, prefix, nested) => {
+        let updated = nested;
+        if (!/^\s+project_id:/m.test(updated)) updated += "\n  project_id: " + quote(project);
+        if (!/^\s+resource_id:/m.test(updated)) updated += "\n  resource_id: " + quote(resource);
+        return prefix + "x-paillasse:\n" + updated;
+      })
+    : original.replace(/\r?\n---$/, "\n" + block + "\n---");
+  return markdown.replace(original, next);
+}
+
+/** Import only concepts explicitly approved by the caller; retries use stable resource IDs. */
+export async function importOkfConcepts({ projectId, vault, project, authorizeImport } = {}) {
+  requireText(projectId, "projectId", 256);
+  if (!project || typeof project.createResource !== "function" ||
+      typeof authorizeImport !== "function") {
+    throw new TypeError("Un créateur de ressources et une autorisation explicite par concept sont requis.");
+  }
+  const scanned = await scanOkfVault(vault);
+  const imported = [];
+  const skipped = [];
+  for (const concept of scanned.concepts) {
+    if (concept.projectId === projectId && concept.resourceId) {
+      skipped.push({ path: concept.path, reason: "already-linked" });
+      continue;
+    }
+    if (await authorizeImport(concept) !== true) {
+      skipped.push({ path: concept.path, reason: "not-authorized" });
+      continue;
+    }
+    const contentDigest = await sha256Text(concept.content);
+    const resourceId = "okf:" + await sha256Text(projectId + "\n" + concept.path + "\n" + contentDigest);
+    const boundContent = bindOkfConceptIdentity(concept.content, { projectId, resourceId });
+    const boundDigest = await sha256Text(boundContent);
+    const result = await project.createResource({
+      projectId, resourceId, path: concept.path,
+      type: concept.metadata.type, title: concept.metadata.title || concept.conceptId,
+      content: boundContent,
+      requestId: "okf-import:" + resourceId
+    });
+    if (result?.resourceId !== resourceId || typeof result.revisionId !== "string") {
+      throw new Error("L'adaptateur projet n'a pas confirmé l'identifiant stable demandé.");
+    }
+    await vault.writeFile(concept.path, boundContent, { expectedDigest: contentDigest });
+    imported.push({
+      resourceId, path: concept.path, revisionId: result.revisionId,
+      localDigest: boundDigest, remoteDigest: result.digest || boundDigest
+    });
+  }
+  return Object.freeze({ imported, skipped });
 }
