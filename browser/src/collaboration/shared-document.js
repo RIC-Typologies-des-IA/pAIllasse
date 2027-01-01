@@ -28,7 +28,7 @@ export async function openSharedDocument({
   database, productId, projectId, resourceId, persistLocally = true,
   onPersistenceError = () => {}
 } = {}) {
-  if (!database || typeof database.transaction !== "function") {
+  if (persistLocally && (!database || typeof database.transaction !== "function")) {
     throw new TypeError("Une base pAIllasse ouverte est requise.");
   }
   if (!isNonEmptyString(productId) || productId.length > 128) {
