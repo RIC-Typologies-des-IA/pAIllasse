@@ -128,3 +128,8 @@ Une gateway n'est pas tenue de fournir l'inférence. Le runtime accepte désorma
 Le client ne transmet aucun paramètre de serveur de relais ni credential TURN choisi arbitrairement : les capacités réseau reçoivent une requête vide et dérivent leur résultat de l'identité authentifiée et du contexte de politique côté gateway. Les credentials TURN sont temporaires et bornés en durée. La découverte retourne des relais WSS validés.
 
 Un test runtime couvre maintenant une gateway personnelle « découverte seule », sans modèle d'inférence et sans TURN, depuis le pairing jusqu'à l'appel authentifié de la capacité.
+
+
+## Stockage de documents par gateway
+
+Le runtime peut exposer `document-storage` sans fournir d'inférence, de scoring ou de relais réseau. Dans la configuration de démarrage, `documentStorage` reçoit un `rootDirectory` et une fonction de politique `authorize`. La politique est appelée pour chaque lecture et écriture avec l'identité authentifiée et les identifiants de projet, ressource et révision. Les objets sont immuables et adressés par leur digest SHA-256 ; il n'existe pas d'opération de suppression dans ce contrat. Les données devraient être chiffrées côté client avant envoi si l'opérateur de la gateway ne doit pas pouvoir lire leur contenu.
