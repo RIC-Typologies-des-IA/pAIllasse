@@ -133,3 +133,24 @@ Un test runtime couvre maintenant une gateway personnelle « découverte seule �
 ## Stockage de documents par gateway
 
 Le runtime peut exposer `document-storage` sans fournir d'inférence, de scoring ou de relais réseau. Dans la configuration de démarrage, `documentStorage` reçoit un `rootDirectory` et une fonction de politique `authorize`. La politique est appelée pour chaque lecture et écriture avec l'identité authentifiée et les identifiants de projet, ressource et révision. Les objets sont immuables et adressés par leur digest SHA-256 ; il n'existe pas d'opération de suppression dans ce contrat. Les données devraient être chiffrées côté client avant envoi si l'opérateur de la gateway ne doit pas pouvoir lire leur contenu.
+
+
+Pour activer ce stockage dans la CLI, ajoutez une section `documentStorage` à `gateway.json` avec `directory` et des grants explicites : chaque grant associe un `projectId`, un `resourceId`, un `identityId` participant et une liste `permissions` contenant `read` et/ou `write`. Il n'existe aucun wildcard de projet, ressource ou identité. L'adaptateur de configuration refuse les grants trop larges ou mal formés. Exemple de forme :
+
+```json
+{
+  "documentStorage": {
+    "directory": "./data/documents",
+    "grants": [
+      {
+        "projectId": "project:lab",
+        "resourceId": "main-document",
+        "identityId": "participant:replace-with-real-id",
+        "permissions": ["read", "write"]
+      }
+    ]
+  }
+}
+```
+
+Le chemin est résolu relativement au fichier de configuration. L'ACL locale est un premier adaptateur explicite ; l'intégration ultérieure des grants de projet signés devra remplacer ou compléter cette politique sans accorder de droits implicites.
