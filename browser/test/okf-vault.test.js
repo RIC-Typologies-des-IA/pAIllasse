@@ -231,7 +231,7 @@ test("projects authorized resources into OKF and excludes private conversations 
   });
   assert.deepEqual(result.excludedResources, ["chat:private"]);
   assert.ok(result.files.has("documents/doc-one.md"));
-  assert.ok(result.files.has("harnesss/harness-one.md"));
+  assert.ok(result.files.has("harnesses/harness-one.md"));
   assert.ok(result.files.has("data/harness/harness-one.json"));
   assert.doesNotMatch(result.files.get("index.md"), /Private/);
 });
