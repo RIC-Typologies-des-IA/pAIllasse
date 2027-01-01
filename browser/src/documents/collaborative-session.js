@@ -46,9 +46,11 @@ export async function openCollaborativeBlockDocumentSession({
   verifiedLocalAccess,
   authorizePeer,
   initialDocument = null,
+  persistLocally = true,
   onPersistenceError = () => {},
   onPeerError = () => {}
 } = {}) {
+  if (typeof persistLocally !== "boolean") throw new TypeError("persistLocally doit être booléen.");
   const localPermissions = requireVerifiedLocalAccess(verifiedLocalAccess);
   const writable = localPermissions.includes("write");
   if (typeof authorizePeer !== "function") {
@@ -60,7 +62,7 @@ export async function openCollaborativeBlockDocumentSession({
   }
 
   const shared = await openSharedDocument({
-    database, productId, projectId, resourceId, onPersistenceError
+    database, productId, projectId, resourceId, persistLocally, onPersistenceError
   });
   try {
     const blockAdapter = createYjsBlockDocumentAdapter(shared.doc);
@@ -111,6 +113,7 @@ export async function openCollaborativeBlockDocumentSession({
       projectId,
       resourceId,
       permissions: Object.freeze(localPermissions),
+      persistLocally,
       blocks,
       comments,
       get peerIds() { return [...hub.peerIds]; },
