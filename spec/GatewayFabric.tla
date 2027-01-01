@@ -411,7 +411,6 @@ Next ==
   \/ CancelRequest
   \/ MarkRequestOutcomeUnknown
   \/ ResetRequest
-  \/ \E v \in Versions : ReadHistoricalVersion(v)
   \/ UNCHANGED vars
 
 TypeOK ==
