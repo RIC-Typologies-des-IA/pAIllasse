@@ -494,16 +494,12 @@ export async function openLocalProjectPresentationRoom(database, productId, proj
     throw new Error("L'invitation de présentation est expirée ou sans date d'expiration valide.");
   }
   const invitationRelays = normalizeProjectRelays(invitation.relays);
-  const projectRelays = normalizeProjectRelays(project.relays);
-  if (JSON.stringify(invitationRelays) !== JSON.stringify(projectRelays)) {
-    throw new Error("Les relais de l'invitation ne correspondent pas aux relais du projet.");
-  }
 
   const signalingSecret = invitation.secret.slice();
   let signaling;
   try {
     signaling = await createNostrSignalingSession({
-      relays: invitation.relays,
+      relays: invitationRelays,
       projectId,
       scope: "presentation",
       inviteSecret: signalingSecret,
