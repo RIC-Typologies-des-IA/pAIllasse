@@ -66,6 +66,10 @@ The browser module provides:
 - a File System Access API adapter selected by the user;
 - a three-way synchronization planner;
 - compare-and-swap application for non-conflicting pushes and pulls;
-- a baseline result that the caller can persist.
+- a baseline result that the caller can persist;
+- an IndexedDB cursor store with generation compare-and-swap;
+- a project-resource exporter that excludes personal/private resources unless a separate authorization callback approves them;
+- an explicit concept importer that assigns a stable resource ID and writes it into the extension frontmatter;
+- explicit local-wins or remote-wins conflict resolution with compare-and-swap.
 
-The scanner reads only the fields needed for identity and routing. It is not a complete YAML 1.2 parser or an OKF conformance validator. Production import must run the independent OKF validator before declaring a bundle conformant.
+The scanner parses YAML 1.2 frontmatter with the `yaml` library and retains the original Markdown bytes. It is not itself a complete OKF conformance validator. CI generates a representative bundle and validates it with the upstream OKF v0.3 validator pinned to commit `dfef2d1572aba0f9a1b7d305f6cf02836b62cce1`. Production import of an arbitrary third-party vault must run the same independent validator before declaring the bundle conformant.
