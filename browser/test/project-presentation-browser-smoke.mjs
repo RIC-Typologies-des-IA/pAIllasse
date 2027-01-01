@@ -30,6 +30,10 @@ const server = createServer(async (request, response) => {
 const relayEvents = [];
 const relayConnections = new Set();
 
+function safeRelaySend(socket, payload) {
+  try { socket.send(JSON.stringify(payload)); } catch {}
+}
+
 function matchesFilter(event, filter) {
   if (Array.isArray(filter.kinds) && !filter.kinds.includes(event.kind)) return false;
   if (Number.isSafeInteger(filter.since) && event.created_at < filter.since) return false;
@@ -53,21 +57,21 @@ async function installNostrRelay(context) {
         connection.subscriptions.set(message[1], filters);
         for (const event of relayEvents) {
           if (filters.some(filter => matchesFilter(event, filter))) {
-            socket.send(JSON.stringify(["EVENT", message[1], event]));
+            safeRelaySend(socket, ["EVENT", message[1], event]);
           }
         }
-        socket.send(JSON.stringify(["EOSE", message[1]]));
+        safeRelaySend(socket, ["EOSE", message[1]]);
       } else if (message[0] === "EVENT" && message[1]?.id) {
         const event = message[1];
         relayEvents.push(event);
         for (const subscriber of relayConnections) {
           for (const [subscriptionId, filters] of subscriber.subscriptions) {
             if (filters.some(filter => matchesFilter(event, filter))) {
-              try { subscriber.socket.send(JSON.stringify(["EVENT", subscriptionId, event])); } catch {}
+              safeRelaySend(subscriber.socket, ["EVENT", subscriptionId, event]);
             }
           }
         }
-        socket.send(JSON.stringify(["OK", event.id, true, "accepted by deterministic test relay"]));
+        safeRelaySend(socket, ["OK", event.id, true, "accepted by deterministic test relay"]);
       } else if (message[0] === "CLOSE" && typeof message[1] === "string") {
         connection.subscriptions.delete(message[1]);
       }
