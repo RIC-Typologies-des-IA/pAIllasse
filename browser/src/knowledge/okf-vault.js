@@ -116,7 +116,8 @@ function renderRootIndex({ title, description, paths }) {
   ];
   for (const path of paths) {
     const label = path.replace(/\.md$/, "").split("/").at(-1).replace(/[-_]/g, " ");
-    lines.push("* [" + label + "](" + path + ")");
+    const portablePath = path.split("/").map(segment => encodeURIComponent(segment)).join("/");
+    lines.push("* [" + label + "](" + portablePath + ")");
   }
   return lines.join("\n") + "\n";
 }
@@ -465,7 +466,7 @@ function relativeAssetLink(fromPath, toPath) {
   const from = fromPath.split("/").slice(0, -1);
   const to = toPath.split("/");
   while (from.length && to.length && from[0] === to[0]) { from.shift(); to.shift(); }
-  return [...from.map(() => ".."), ...to].join("/");
+  return [...from.map(() => ".."), ...to.map(segment => encodeURIComponent(segment))].join("/");
 }
 
 /** Project a caller-authorized resource set into an OKF knowledge bundle. */
