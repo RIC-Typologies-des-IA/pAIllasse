@@ -86,6 +86,6 @@ test("does not overwrite an existing content address", async t => {
   });
   await handler.invoke({ operation: "store-object", input, principal });
   await handler.invoke({ operation: "store-object", input, principal });
-  const stored = await readFile(join(rootDirectory, "project:lab", digest.slice(0, 2), digest.slice(2)));
+  const stored = await readFile(join(rootDirectory, "project:lab", "document:protocol", "revision:0001", digest.slice(0, 2), digest.slice(2)));
   assert.deepEqual(stored, bytes);
 });
