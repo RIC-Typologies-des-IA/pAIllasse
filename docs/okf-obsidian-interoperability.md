@@ -61,9 +61,8 @@ Importing a concept creates or links a documentary resource only after validatio
 
 The browser module provides:
 - a project-room export action for the main collaborative document, project-visible documents, project conversations, harness releases, and the project operation journal;
-
 - OKF concept and root-index generation;
-- a read-only metadata scanner that preserves original Markdown;
+- a YAML metadata scanner that preserves original Markdown;
 - a File System Access API adapter selected by the user;
 - a three-way synchronization planner;
 - compare-and-swap application for non-conflicting pushes and pulls;
