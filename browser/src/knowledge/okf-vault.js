@@ -538,14 +538,26 @@ export function bindOkfConceptIdentity(markdown, { projectId, resourceId } = {})
     "  resource_id: " + quote(resource)
   ].join("\n");
   const original = closing[0];
-  const next = existing
-    ? original.replace(/(^|\r?\n)x-paillasse:\r?\n([\s\S]*?)(?=\r?\n[^ ]|\r?\n?$)/, (whole, prefix, nested) => {
+  let next;
+  if (!existing) {
+    next = original.replace(/\r?\n---$/, "\n" + block + "\n---");
+  } else {
+    const inline = original.match(/^x-paillasse:\s*(\{.*\})\s*$/m);
+    if (inline) {
+      const entries = { ...existing, project_id: project, resource_id: resource };
+      const nested = Object.entries(entries).map(([key, value]) =>
+        "  " + key + ": " + (typeof value === "string" ? quote(value) : JSON.stringify(value))
+      ).join("\n");
+      next = original.replace(inline[0], "x-paillasse:\n" + nested);
+    } else {
+      next = original.replace(/(^|\r?\n)x-paillasse:\r?\n([\s\S]*?)(?=\r?\n[^ ]|\r?\n?$)/, (whole, prefix, nested) => {
         let updated = nested;
         if (!/^\s+project_id:/m.test(updated)) updated += "\n  project_id: " + quote(project);
         if (!/^\s+resource_id:/m.test(updated)) updated += "\n  resource_id: " + quote(resource);
         return prefix + "x-paillasse:\n" + updated;
-      })
-    : original.replace(/\r?\n---$/, "\n" + block + "\n---");
+      });
+    }
+  }
   return markdown.replace(original, next);
 }
 
