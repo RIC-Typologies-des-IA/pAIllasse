@@ -16,8 +16,7 @@ MachineOf(g) == IF g = GatewayA THEN MachineA
                 ELSE MachineB
 GatewayIdOf(g) == IF g = GatewayA THEN GatewayIdA
                   ELSE GatewayIdB
-Capabilities == {LLM, Transcription, Scoring, ProofAssistant,
-                 ModelVerifier, PeerDiscovery, TurnRelay, DocumentStorage}
+Capabilities == {LLM, Scoring, ProofAssistant, ModelVerifier, DocumentStorage}
 ModelCapabilities == {LLM, Scoring}
 Models == {ModelA, ModelB}
 Versions == {Version1, Version2}
