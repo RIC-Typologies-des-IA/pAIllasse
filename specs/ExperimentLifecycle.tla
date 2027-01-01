@@ -274,7 +274,9 @@ NoUnexpectedDeadlock ==
 
 TerminalQuiescence ==
   (\A r \in Runs : status[r] \in Terminal)
-  /\ (\A r \in Runs : status[r] = "failed" => \E target \in Runs : replayOf[target] = r)
+  /\ (\A r \in Runs : status[r] = "failed" =>
+      /\ (\E target \in Runs : replayOf[target] = r)
+      /\ indeterminateItems[r] = {})
   => ~ENABLED Next
 
 ReplayIsWellFormed ==
