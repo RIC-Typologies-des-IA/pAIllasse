@@ -573,28 +573,46 @@ function execute(state, command) {
     case "START_RUN": {
       const run = find(state.runs, command.runId, "Run");
       if (run.status !== "planned") throw new Error("Only a planned run can start.");
-      run.status = "running"; run.startedAt = now;
-      addProvenance(state, { id: command.provenanceId || run.id + ":started", activity: "start-run", used: [run.id], generated: [], agentId, at: now });
+      requireId(command.executionId, "run execution id");
+      run.status = "running"; run.startedAt = now; run.executionId = command.executionId;
+      addProvenance(state, { id: command.provenanceId || run.id + ":started:" + command.executionId, activity: "start-run", used: [run.id], generated: [], agentId, at: now });
+      return run;
+    }
+    case "START_RUN_ITEM": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "running" || run.executionId !== command.executionId) throw new Error("The Run execution lease is no longer active.");
+      if (run.inFlightItemId !== null) throw new Error("A Run item is already in flight.");
+      requireId(command.datasetItemId, "dataset item id");
+      requireId(command.executionId, "run execution id");
+      const dataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
+      if (!dataset.items.some(item => item.id === command.datasetItemId)) throw new Error("Run item is outside its frozen dataset.");
+      if (run.results.some(item => item.datasetItemId === command.datasetItemId)) throw new Error("A completed dataset item cannot be started again.");
+      if (run.indeterminateItemIds.includes(command.datasetItemId)) throw new Error("An indeterminate dataset item requires explicit retry authorization.");
+      run.inFlightItemId = command.datasetItemId;
+      addProvenance(state, { id: command.provenanceId || run.id + ":item-started:" + command.datasetItemId + ":" + command.executionId, activity: "start-run-item", used: [run.id, dataset.id], generated: [], agentId, at: now });
       return run;
     }
     case "APPEND_RUN_RESULT": {
       const run = find(state.runs, command.runId, "Run");
-      if (run.status !== "running") throw new Error("Only a running run can record an item result.");
+      if (run.status !== "running" || run.executionId !== command.executionId) throw new Error("The Run execution lease is no longer active.");
       const dataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
       if (!dataset.items.some(item => item.id === command.result?.datasetItemId)) throw new Error("Run result references an item outside its frozen dataset.");
+      if (run.inFlightItemId !== command.result.datasetItemId) throw new Error("Run result does not match the currently in-flight dataset item.");
       if (run.results.some(item => item.datasetItemId === command.result.datasetItemId)) throw new Error("A Run cannot record the same dataset item twice.");
       run.results.push(clone(command.result));
+      run.inFlightItemId = null;
       addProvenance(state, { id: command.provenanceId || run.id + ":item:" + command.result.datasetItemId, activity: "record-run-item", used: [run.id, dataset.id], generated: [], agentId, at: now });
       return run;
     }
     case "FINISH_RUN": {
       const run = find(state.runs, command.runId, "Run");
-      if (run.status !== "running") throw new Error("Only a running run can finish.");
+      if (run.status !== "running" || run.executionId !== command.executionId) throw new Error("The Run execution lease is no longer active.");
+      if (run.inFlightItemId !== null || run.indeterminateItemIds.length) throw new Error("A Run cannot finish while an item is in flight or indeterminate.");
       const dataset = find(state.datasetRevisions, run.datasetRevisionId, "Run dataset revision");
       if (run.checkpointVersion === 1 && (run.results.length !== dataset.items.length || dataset.items.some(item => !run.results.some(result => result.datasetItemId === item.id)))) {
         throw new Error("A Run cannot finish until every frozen dataset item has a recorded result.");
       }
-      run.status = "completed"; run.endedAt = now; run.checkpointVersion = 1;
+      run.status = "completed"; run.endedAt = now; run.checkpointVersion = 1; run.executionId = null;
       run.result = { ...clone(command.result || {}), itemCount: run.results.length, items: clone(run.results) };
       addProvenance(state, { id: command.provenanceId || run.id + ":completed", activity: "finish-run", used: [run.id], generated: command.resultArtifactIds || [], agentId, at: now });
       return run;
@@ -603,16 +621,29 @@ function execute(state, command) {
       const run = find(state.runs, command.runId, "Run");
       if (run.status !== "failed") throw new Error("Only a failed run can be resumed.");
       if (state.runs.some(candidate => candidate.replayOfRunId === run.id)) throw new Error("A Run referenced by a replay cannot be resumed; create a new replay instead.");
-      run.status = "running"; run.endedAt = null; run.error = null; run.checkpointVersion = 1;
-      addProvenance(state, { id: command.provenanceId || run.id + ":resumed:" + now, activity: "resume-run", used: [run.id], generated: [], agentId, at: now });
+      if (run.inFlightItemId !== null || run.indeterminateItemIds.length) throw new Error("Indeterminate Run items require explicit retry authorization before resuming.");
+      requireId(command.executionId, "run execution id");
+      run.status = "running"; run.endedAt = null; run.error = null; run.checkpointVersion = 1; run.executionId = command.executionId;
+      addProvenance(state, { id: command.provenanceId || run.id + ":resumed:" + command.executionId, activity: "resume-run", used: [run.id], generated: [], agentId, at: now });
       return run;
     }
     case "RECOVER_RUN": {
       const run = find(state.runs, command.runId, "Run");
-      if (run.status !== "running") throw new Error("Only a running run can be recovered.");
+      if (run.status !== "running" || run.executionId !== command.executionId) throw new Error("Only the current Run execution can be recovered.");
+      if (run.inFlightItemId && !run.indeterminateItemIds.includes(run.inFlightItemId)) run.indeterminateItemIds.push(run.inFlightItemId);
+      run.inFlightItemId = null;
+      run.executionId = null;
       run.status = "failed"; run.endedAt = now;
-      run.error = String(command.reason || "Execution interrupted; review partial results before resuming.");
+      run.error = String(command.reason || "Execution interrupted; review partial results before retrying uncertain items.");
       addProvenance(state, { id: command.provenanceId || run.id + ":recovered:" + now, activity: "recover-run", used: [run.id], generated: [], agentId, at: now });
+      return run;
+    }
+    case "RETRY_RUN_ITEM": {
+      const run = find(state.runs, command.runId, "Run");
+      if (run.status !== "failed") throw new Error("Only a failed Run can authorize an indeterminate item retry.");
+      if (!run.indeterminateItemIds.includes(command.datasetItemId)) throw new Error("The dataset item is not indeterminate for this Run.");
+      run.indeterminateItemIds = run.indeterminateItemIds.filter(id => id !== command.datasetItemId);
+      addProvenance(state, { id: command.provenanceId || run.id + ":retry-authorized:" + command.datasetItemId + ":" + now, activity: "authorize-run-item-retry", used: [run.id], generated: [], agentId, at: now });
       return run;
     }
     case "FAIL_RUN":
@@ -620,6 +651,10 @@ function execute(state, command) {
       const run = find(state.runs, command.runId, "Run");
       const allowed = command.type === "FAIL_RUN" ? run.status === "running" : ["planned", "running"].includes(run.status);
       if (!allowed) throw new Error("Illegal run terminal transition.");
+      if (run.status === "running" && run.executionId !== command.executionId) throw new Error("The Run execution lease is no longer active.");
+      if (run.inFlightItemId && !run.indeterminateItemIds.includes(run.inFlightItemId)) run.indeterminateItemIds.push(run.inFlightItemId);
+      run.inFlightItemId = null;
+      run.executionId = null;
       run.status = command.type === "FAIL_RUN" ? "failed" : "cancelled"; run.endedAt = now;
       if (command.error) run.error = String(command.error);
       addProvenance(state, { id: command.provenanceId || run.id + ":" + run.status, activity: run.status, used: [run.id], generated: [], agentId, at: now });
