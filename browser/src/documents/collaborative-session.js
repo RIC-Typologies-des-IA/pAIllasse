@@ -19,7 +19,9 @@ function requireVerifiedLocalAccess(value) {
 function readOnlyBlocks(adapter, ensureOpen) {
   return Object.freeze({
     snapshot: () => { ensureOpen(); return adapter.snapshot(); },
-    observe: listener => { ensureOpen(); return adapter.observe(listener); }
+    observe: listener => { ensureOpen(); return adapter.observe(listener); },
+    createRelativeTextSelection: (id, start, end) => { ensureOpen(); return adapter.createRelativeTextSelection(id, start, end); },
+    resolveRelativeTextSelection: (id, start, end) => { ensureOpen(); return adapter.resolveRelativeTextSelection(id, start, end); }
   });
 }
 
@@ -47,14 +49,17 @@ export async function openCollaborativeBlockDocumentSession({
   authorizePeer,
   initialDocument = null,
   onPersistenceError = () => {},
-  onPeerError = () => {}
+  onPeerError = () => {},
+  onPeerPresence = () => {}
 } = {}) {
   const localPermissions = requireVerifiedLocalAccess(verifiedLocalAccess);
   const writable = localPermissions.includes("write");
   if (typeof authorizePeer !== "function") {
     throw new TypeError("authorizePeer est obligatoire pour autoriser chaque pair distant.");
   }
-  if (typeof onPeerError !== "function") throw new TypeError("onPeerError doit être une fonction.");
+  if (typeof onPeerError !== "function" || typeof onPeerPresence !== "function") {
+    throw new TypeError("onPeerError et onPeerPresence doivent être des fonctions.");
+  }
   if (initialDocument && !writable) {
     throw new Error("Un participant en lecture seule ne peut pas initialiser le document partagé.");
   }
@@ -70,7 +75,8 @@ export async function openCollaborativeBlockDocumentSession({
       doc: shared.doc,
       localPermissions,
       authorizePeer,
-      onError: onPeerError
+      onError: onPeerError,
+      onPresence: onPeerPresence
     });
     let closed = false;
     let closePromise = null;
@@ -94,7 +100,9 @@ export async function openCollaborativeBlockDocumentSession({
       updateBlockText: invoke((id, index, deleteCount, text) => blockAdapter.updateBlockText(id, index, deleteCount, text)),
       replaceBlockText: invoke((id, text) => blockAdapter.replaceBlockText(id, text)),
       setBlockAttribute: invoke((id, key, value) => blockAdapter.setBlockAttribute(id, key, value)),
-      updateTableCell: invoke((id, row, cell, value) => blockAdapter.updateTableCell(id, row, cell, value))
+      updateTableCell: invoke((id, row, cell, value) => blockAdapter.updateTableCell(id, row, cell, value)),
+      createRelativeTextSelection: invoke((id, start, end) => blockAdapter.createRelativeTextSelection(id, start, end)),
+      resolveRelativeTextSelection: invoke((id, start, end) => blockAdapter.resolveRelativeTextSelection(id, start, end))
     }) : readOnlyBlocks(blockAdapter, ensureOpen);
 
     const comments = writable ? Object.freeze({
@@ -113,6 +121,8 @@ export async function openCollaborativeBlockDocumentSession({
       permissions: Object.freeze(localPermissions),
       blocks,
       comments,
+      publishPresence: invoke(value => hub.publishPresence(value)),
+      get peerPresence() { ensureOpen(); return hub.peerPresence; },
       get peerIds() { return [...hub.peerIds]; },
       attachDataChannel(peerId, channel, context) {
         ensureOpen();

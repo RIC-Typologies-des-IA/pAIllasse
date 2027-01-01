@@ -17,6 +17,7 @@ export async function openCollaborativeBlockDocumentRoom({
   initialDocument = null,
   onPersistenceError = () => {},
   onPeerState = () => {},
+  onPeerPresence = () => {},
   onError = () => {}
 } = {}) {
   if (typeof identityProofProvider !== "function") {
@@ -25,7 +26,7 @@ export async function openCollaborativeBlockDocumentRoom({
   if (typeof authorizePeer !== "function") {
     throw new TypeError("La politique d'autorisation des pairs est obligatoire.");
   }
-  if (typeof onPeerState !== "function" || typeof onError !== "function") {
+  if (typeof onPeerState !== "function" || typeof onPeerPresence !== "function" || typeof onError !== "function") {
     throw new TypeError("Les callbacks de session doivent être des fonctions.");
   }
 
@@ -39,6 +40,7 @@ export async function openCollaborativeBlockDocumentRoom({
     initialDocument,
     onPersistenceError,
     onPeerError: onError,
+    onPeerPresence,
     authorizePeer: async ({ peerId, context }) => {
       if (context?.source !== MESH_AUTHORIZATION_CONTEXT) {
         return { allowed: false, reason: "untrusted-channel-source" };
@@ -58,14 +60,15 @@ export async function openCollaborativeBlockDocumentRoom({
       authorizePeer,
       onPeerState,
       onError,
-      onDataChannel: async ({ peerId, channel, authorization }) => {
+      onDataChannel: async ({ peerId, channel, authorization, capabilities }) => {
         if (authorization?.allowed !== true) {
           throw new Error("Le maillage a transmis un canal sans autorisation vérifiée.");
         }
         verifiedPeers.set(peerId, authorization);
         try {
           const detach = await session.attachDataChannel(peerId, channel, {
-            source: MESH_AUTHORIZATION_CONTEXT
+            source: MESH_AUTHORIZATION_CONTEXT,
+            capabilities
           });
           return () => {
             verifiedPeers.delete(peerId);
@@ -98,6 +101,8 @@ export async function openCollaborativeBlockDocumentRoom({
     permissions: session.permissions,
     blocks: session.blocks,
     comments: session.comments,
+    publishPresence: value => { ensureOpen(); return session.publishPresence(value); },
+    get peerPresence() { ensureOpen(); return session.peerPresence; },
     get peerIds() { return [...mesh.peerIds]; },
     get connectedPeerIds() { return [...mesh.connectedPeerIds]; },
     closePeer(peerId) {

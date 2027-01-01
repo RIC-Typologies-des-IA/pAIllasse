@@ -146,6 +146,8 @@ test("uses a deterministic offerer and negotiates one DataChannel per authorized
     assert.equal(answerer.remoteDescription.type, "offer");
     assert.equal(leftChannels.length, 1);
     assert.equal(rightChannels.length, 1);
+    assert.ok(leftChannels[0].capabilities.includes("webrtc-ephemeral-text-presence-v1"));
+    assert.ok(rightChannels[0].capabilities.includes("webrtc-ephemeral-text-presence-v1"));
   } finally {
     left.close();
     right.close();

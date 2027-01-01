@@ -493,6 +493,42 @@ export function createYjsBlockDocumentAdapter(doc) {
     };
   }
 
+  function createRelativeTextSelection(blockId, start, end) {
+    const text = requireSharedBlock(blockId).get("text");
+    if (!(text instanceof Y.Text) || !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+        start < 0 || end < start || end > text.length) {
+      throw new RangeError("Sélection de texte collaborative invalide.");
+    }
+    return {
+      start: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, start, 0)),
+      end: Y.encodeRelativePosition(Y.createRelativePositionFromTypeIndex(text, end, 0))
+    };
+  }
+
+  function resolveRelativeTextSelection(blockId, startBytes, endBytes) {
+    requireBlockId(blockId);
+    const record = blocks.get(blockId);
+    if (!(record instanceof Y.Map)) return { status: "orphaned", reason: "block-deleted" };
+    const text = record.get("text");
+    if (!(text instanceof Y.Text)) return { status: "orphaned", reason: "text-block-deleted" };
+    if (!(startBytes instanceof Uint8Array) || !(endBytes instanceof Uint8Array)) {
+      throw new TypeError("Positions relatives Yjs invalides.");
+    }
+    const start = Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(startBytes), doc);
+    const end = Y.createAbsolutePositionFromRelativePosition(Y.decodeRelativePosition(endBytes), doc);
+    if (!start || !end || start.type !== text || end.type !== text) {
+      return { status: "orphaned", reason: "relative-position-deleted" };
+    }
+    if (!Number.isSafeInteger(start.index) || !Number.isSafeInteger(end.index) ||
+        start.index < 0 || end.index < start.index || end.index > text.length) {
+      return { status: "orphaned", reason: "invalid-range" };
+    }
+    return {
+      status: "resolved", blockId, start: start.index, end: end.index,
+      quote: text.toString().slice(start.index, end.index)
+    };
+  }
+
   function observe(listener) {
     if (typeof listener !== "function") throw new TypeError("Un observateur est requis.");
     const handler = (_update, origin) => {
@@ -519,6 +555,8 @@ export function createYjsBlockDocumentAdapter(doc) {
     deleteTableColumn,
     createRelativeTextAnchor,
     resolveRelativeTextAnchor,
+    createRelativeTextSelection,
+    resolveRelativeTextSelection,
     observe
   });
 }

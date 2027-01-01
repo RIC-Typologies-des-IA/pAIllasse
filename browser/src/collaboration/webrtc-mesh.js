@@ -1,4 +1,4 @@
-const SIGNAL_CAPABILITY = "webrtc-datachannel-sync-v1";
+import { WEBRTC_SYNC_CAPABILITY, WEBRTC_PRESENCE_CAPABILITY } from "./protocol.js";
 const PUBLIC_KEY_PATTERN = /^[0-9a-f]{64}$/i;
 
 function randomId() {
@@ -182,6 +182,7 @@ export function createWebRtcMesh({
       const peer = {
         peerId,
         authorization: decision,
+        capabilities: new Set(Array.isArray(envelope.payload?.capabilities) ? envelope.payload.capabilities : []),
         connectionId: null,
         role: null,
         pc: null,
@@ -224,7 +225,8 @@ export function createWebRtcMesh({
         connection: peer.pc,
         connectionId: peer.connectionId,
         role: peer.role,
-        authorization: peer.authorization
+        authorization: peer.authorization,
+        capabilities: [...peer.capabilities]
       });
       if (peer.closed) {
         if (typeof cleanup === "function") cleanup();
@@ -233,13 +235,14 @@ export function createWebRtcMesh({
       }
       if (typeof cleanup === "function") peer.cleanup = cleanup;
       channel.addEventListener("open", () => notify(peer.peerId, "datachannel-open", {
-        connectionId: peer.connectionId
+        connectionId: peer.connectionId,
+        capabilities: [...peer.capabilities]
       }));
       channel.addEventListener("close", () => notify(peer.peerId, "datachannel-closed", {
         connectionId: peer.connectionId
       }));
       if (channel.readyState === "open") {
-        notify(peer.peerId, "datachannel-open", { connectionId: peer.connectionId });
+        notify(peer.peerId, "datachannel-open", { connectionId: peer.connectionId, capabilities: [...peer.capabilities] });
       }
     } catch (error) {
       try { channel.close(); } catch {}
@@ -351,6 +354,7 @@ export function createWebRtcMesh({
       const sent = await sendSignal("offer", {
         connectionId: peer.connectionId,
         description: serializeDescription(pc.localDescription),
+        capabilities: [WEBRTC_SYNC_CAPABILITY, WEBRTC_PRESENCE_CAPABILITY],
         ...accessPayload
       }, peer.peerId);
       if (!sent) throw new Error("Impossible de publier l'offre WebRTC.");
@@ -373,9 +377,13 @@ export function createWebRtcMesh({
     const payload = envelope.payload;
     if (!payload || payload.protocolVersion !== 1 ||
         !Array.isArray(payload.capabilities) ||
-        !payload.capabilities.includes(SIGNAL_CAPABILITY)) return;
+        !payload.capabilities.includes(WEBRTC_SYNC_CAPABILITY)) return;
     const peer = await ensurePeer(peerId, envelope);
-    if (!peer || peer.pc || localPeerId >= peerId) return;
+    if (!peer) return;
+    for (const capability of payload.capabilities) {
+      if (typeof capability === "string" && capability.length <= 100) peer.capabilities.add(capability);
+    }
+    if (peer.pc || localPeerId >= peerId) return;
     await createOffer(peer);
   }
 
@@ -397,6 +405,11 @@ export function createWebRtcMesh({
     }
     const peer = await ensurePeer(peerId, envelope);
     if (!peer) return;
+    if (Array.isArray(payload.capabilities)) {
+      for (const capability of payload.capabilities) {
+        if (typeof capability === "string" && capability.length <= 100) peer.capabilities.add(capability);
+      }
+    }
     if (peer.answerPromise) return peer.answerPromise;
     if (peer.pc) {
       notify(peerId, "offer-ignored", { reason: "peer-connection-already-active" });
@@ -516,7 +529,7 @@ export function createWebRtcMesh({
     const accessPayload = await refreshLocalAccessPayload();
     return signaling.send("hello", {
       protocolVersion: 1,
-      capabilities: [SIGNAL_CAPABILITY],
+      capabilities: [WEBRTC_SYNC_CAPABILITY, WEBRTC_PRESENCE_CAPABILITY],
       ...accessPayload
     });
   }

@@ -316,3 +316,16 @@ textarea.project-field { min-height: 82px; resize: vertical; }
 .project-library-collection h4 { margin: 4px 0; color: #52657d; font-size: .9rem; }
 .project-library-item select.project-field { flex: 0 1 190px; min-width: 150px; }
 .project-library-create h4 { flex: 0 0 100%; margin: 8px 0 0; color: #52657d; }
+
+
+/* Ephemeral, Yjs-anchored collaborator selections */
+.project-remote-selection {
+  display: block;
+  margin: 6px 0 0;
+  padding: 6px 9px;
+  border-left: 3px solid #d5a928;
+  border-radius: 0 6px 6px 0;
+  color: #52657d;
+  background: #fff8df;
+  overflow-wrap: anywhere;
+}

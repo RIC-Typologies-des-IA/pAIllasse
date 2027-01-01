@@ -42,6 +42,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   let activeProject = null;
   let activeResourceId = PROJECT_CATALOG_RESOURCE_ID;
   const peerStates = new Map();
+  const peerSelections = new Map();
   let catalogListing = null;
   let unsubscribeBlocks = null;
   let unsubscribeComments = null;
@@ -265,6 +266,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     activeProject = project;
     activeResourceId = resourceId;
     peerStates.clear();
+    peerSelections.clear();
     const connecting = el("section", "project-room");
     connecting.append(el("h2", "", project.title), el("p", "", "Connexion à la salle documentaire sécurisée…"));
     detail.replaceChildren(connecting);
@@ -277,6 +279,11 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
         if (state.state === "closed" || state.state === "denied" || state.state === "datachannel-closed") peerStates.delete(state.peerId);
         else peerStates.set(state.peerId, state.state);
         renderRoomStatus(state);
+      },
+      onPeerPresence: ({ peerId, presence }) => {
+        if (presence === null) peerSelections.delete(peerId);
+        else peerSelections.set(peerId, presence);
+        if (activeResourceId !== PROJECT_CATALOG_RESOURCE_ID) refreshRemoteSelections();
       },
       onError: error => { status.textContent = error?.message || "Erreur de collaboration."; },
       onPersistenceError: error => {
@@ -378,6 +385,47 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     renderComments();
   }
 
+  function publishTextSelection(blockId, textarea) {
+    if (!room || !room.permissions.includes("read")) return;
+    try {
+      const selection = room.blocks.createRelativeTextSelection(
+        blockId, textarea.selectionStart, textarea.selectionEnd
+      );
+      room.publishPresence({
+        kind: "text-selection", blockId,
+        start: Array.from(selection.start), end: Array.from(selection.end)
+      });
+    } catch (error) {
+      status.textContent = error?.message || "Publication de la sélection impossible.";
+    }
+  }
+
+  function renderRemoteSelections(blockId, article) {
+    for (const [peerId, presence] of peerSelections) {
+      if (presence.blockId !== blockId) continue;
+      try {
+        const resolved = room.blocks.resolveRelativeTextSelection(
+          blockId, Uint8Array.from(presence.start), Uint8Array.from(presence.end)
+        );
+        if (resolved.status !== "resolved") continue;
+        const label = el("small", "project-remote-selection");
+        const quote = resolved.quote ? " sélectionne « " + resolved.quote.slice(0, 120) +
+          (resolved.quote.length > 120 ? "…" : "") + " »" : " positionne son curseur dans ce bloc";
+        label.textContent = "Participant " + String(peerId).slice(0, 12) + "…" + quote;
+        article.append(label);
+      } catch {}
+    }
+  }
+
+  function refreshRemoteSelections() {
+    const container = detail.querySelector(".project-document-blocks");
+    if (!container) return;
+    for (const article of container.querySelectorAll(".project-rich-block[data-block-id]")) {
+      for (const label of article.querySelectorAll(".project-remote-selection")) label.remove();
+      renderRemoteSelections(article.dataset.blockId, article);
+    }
+  }
+
   function renderDocument() {
     if (!room) return;
     let snapshot;
@@ -459,8 +507,16 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       if (block.type === "code") textarea.spellcheck = false;
       textarea.addEventListener("input", () => {
         if (room?.permissions.includes("write")) room.blocks.replaceBlockText(block.id, textarea.value);
+        publishTextSelection(block.id, textarea);
+      });
+      for (const eventName of ["select", "keyup", "mouseup", "focus"]) {
+        textarea.addEventListener(eventName, () => publishTextSelection(block.id, textarea));
+      }
+      textarea.addEventListener("blur", () => {
+        try { room?.publishPresence(null); } catch {}
       });
       wrapper.append(textarea); article.append(wrapper);
+      renderRemoteSelections(block.id, article);
       const askChat = button("Interroger le chat sur la sélection", "button button-secondary button-small", async () => {
         const start = textarea.selectionStart;
         const end = textarea.selectionEnd;
@@ -662,6 +718,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     unsubscribeComments?.();
     unsubscribeBlocks = null;
     unsubscribeComments = null;
+    peerSelections.clear();
     if (room) {
       const current = room;
       room = null;

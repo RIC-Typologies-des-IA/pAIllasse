@@ -86,3 +86,8 @@ Les projets disposent d'une bibliothèque documentaire partagée, d'une présenc
 ### Collections partagées
 
 La bibliothèque de projet permet de créer des collections et d'y classer les documents partagés. Les collections et les affectations sont conservées dans le catalogue Yjs ; déplacer un document ne modifie ni sa ressource documentaire ni son historique. Les documents existants restent dans « Sans collection » tant qu'un participant autorisé ne les classe pas.
+
+
+### Sélections collaboratives éphémères
+
+Les participants autorisés peuvent partager leur sélection textuelle ou leur curseur dans un bloc documentaire. Cette présence utilise une trame binaire distincte des mises à jour Yjs, une capacité optionnelle négociée lors du rendez-vous WebRTC et des positions relatives Yjs qui suivent les insertions concurrentes. Elle n'est ni enregistrée dans IndexedDB ni ajoutée au journal append-only ; elle est supprimée à la fermeture du canal. Les clients qui n'annoncent pas la capacité continuent à synchroniser les documents sans recevoir de trames de présence.
