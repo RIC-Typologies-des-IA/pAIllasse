@@ -358,16 +358,35 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
         }), "button button-secondary button-small"));
         row.append(evaluationForm);
       }
-      if (["planned", "failed"].includes(run.status) && configuration?.content?.inferenceProfile) {
-        row.append(action(run.status === "planned" ? "Exécuter" : "Reprendre", () => runOperation(() => executeRun(run, configuration, dataset, run.status === "failed")), "button button-primary button-small"));
+      if (run.indeterminateItemIds?.length) {
+        copy.append(node("small", "experiment-error", "Résultat(s) incertain(s) : " + run.indeterminateItemIds.join(", ") + ". Aucun nouvel appel ne sera lancé sans autorisation explicite."));
+        if (run.status === "failed" && configuration?.content?.inferenceProfile) {
+          for (const datasetItemId of run.indeterminateItemIds) {
+            row.append(action("Autoriser la relance de " + datasetItemId, () => runOperation(async () => {
+              if (!globalThis.confirm("L'appel précédent pour « " + datasetItemId + " » a peut-être été accepté par le fournisseur. Le relancer peut produire une réponse ou une facturation en double. Autoriser explicitement ce risque ?")) return;
+              await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "RETRY_RUN_ITEM", runId: run.id, datasetItemId });
+              const latest = await loadFormalExperimentState(database, productId, selectedProjectId);
+              const updated = latest.runs.find(item => item.id === run.id);
+              await refreshProject();
+              if (!updated.indeterminateItemIds.length) await executeRun(updated, configuration, dataset, true);
+            }), "button button-warning button-small"));
+          }
+        }
+      }
+      if (run.status === "planned" && configuration?.content?.inferenceProfile) {
+        row.append(action("Exécuter", () => runOperation(() => executeRun(run, configuration, dataset, false)), "button button-primary button-small"));
+      } else if (run.status === "failed" && !run.indeterminateItemIds?.length && configuration?.content?.inferenceProfile) {
+        row.append(action("Reprendre", () => runOperation(() => executeRun(run, configuration, dataset, true)), "button button-primary button-small"));
       } else if (run.status === "running") {
         const controller = activeRunControllers.get(run.id);
         if (controller) row.append(action("Annuler", () => controller.abort(), "button button-danger button-small"));
-        else row.append(action("Récupérer et reprendre", () => runOperation(async () => {
-          if (!globalThis.confirm("Ce Run semble interrompu. Un autre onglet pourrait encore l'exécuter. Confirmer sa récupération ?")) return;
-          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "RECOVER_RUN", runId: run.id, reason: "Récupéré explicitement après interruption du navigateur." });
+        else row.append(action("Récupérer le Run", () => runOperation(async () => {
+          if (!globalThis.confirm("Ce Run semble interrompu. Un autre onglet pourrait encore l'exécuter. Le récupérer invalidera son bail d'exécution ; tout appel en cours deviendra incertain. Continuer ?")) return;
+          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "RECOVER_RUN", runId: run.id, executionId: run.executionId, reason: "Récupéré explicitement après interruption du navigateur." });
+          const latest = await loadFormalExperimentState(database, productId, selectedProjectId);
+          const recovered = latest.runs.find(item => item.id === run.id);
           await refreshProject();
-          await executeRun(formalState.runs.find(item => item.id === run.id), configuration, dataset, true);
+          if (!recovered.indeterminateItemIds.length) await executeRun(recovered, configuration, dataset, true);
         }), "button button-secondary button-small"));
       } else if (run.status === "completed" && run.result?.itemCount !== undefined) row.append(node("small", "", run.result.itemCount + " élément(s) exécuté(s)"));
       else if (run.status === "cancelled" && run.results?.length) row.append(node("small", "", "Résultats partiels conservés ; créer un rejeu pour repartir."));
@@ -411,30 +430,50 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
 
   async function executeRun(run, configuration, dataset, resume) {
     const controller = new AbortController();
+    const executionId = localId();
     activeRunControllers.set(run.id, controller);
     try {
-      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: resume ? "RESUME_RUN" : "START_RUN", runId: run.id });
+      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+        type: resume ? "RESUME_RUN" : "START_RUN", runId: run.id, executionId
+      });
       await refreshProject();
       const current = (await loadFormalExperimentState(database, productId, selectedProjectId)).runs.find(item => item.id === run.id);
       const result = await executeExperimentDataset({
         configurationRevision: configuration, datasetRevision: dataset, effectiveParameters: run.effectiveParameters,
-        completedItems: current.results || [],
+        completedItems: current.results || [], executionId,
+        inFlightItemId: current.inFlightItemId, indeterminateItemIds: current.indeterminateItemIds || [],
+        onItemStart: async datasetItemId => {
+          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+            type: "START_RUN_ITEM", runId: run.id, executionId, datasetItemId
+          });
+        },
         onItemResult: async item => {
-          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "APPEND_RUN_RESULT", runId: run.id, result: item });
+          await dispatchFormalExperimentCommand(database, productId, selectedProjectId, {
+            type: "APPEND_RUN_RESULT", runId: run.id, executionId, result: item
+          });
           await refreshProject();
         },
         registry, resolveCredential: profile => credentialForProfile(database, productId, profile), signal: controller.signal
       });
-      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "FINISH_RUN", runId: run.id, result });
+      await dispatchFormalExperimentCommand(database, productId, selectedProjectId, { type: "FINISH_RUN", runId: run.id, executionId, result });
       status.textContent = "Run terminé : " + result.itemCount + " élément(s) exécuté(s).";
       status.dataset.kind = "success";
     } catch (error) {
       const latest = await loadFormalExperimentState(database, productId, selectedProjectId);
       const current = latest.runs.find(item => item.id === run.id);
-      if (current?.status === "running") await dispatchFormalExperimentCommand(database, productId, selectedProjectId,
-        controller.signal.aborted || error?.name === "AbortError" ? { type: "CANCEL_RUN", runId: run.id } : { type: "FAIL_RUN", runId: run.id, error: error?.message || String(error) });
-      status.textContent = controller.signal.aborted || error?.name === "AbortError" ? "Run annulé ; les résultats checkpointés sont conservés." : "Run interrompu : " + (error?.message || String(error)) + ". Les résultats checkpointés peuvent être repris.";
-      status.dataset.kind = controller.signal.aborted || error?.name === "AbortError" ? "success" : "error";
+      if (current?.status === "running" && current.executionId === executionId) {
+        await dispatchFormalExperimentCommand(database, productId, selectedProjectId,
+          controller.signal.aborted || error?.name === "AbortError"
+            ? { type: "CANCEL_RUN", runId: run.id, executionId }
+            : { type: "FAIL_RUN", runId: run.id, executionId, error: error?.message || String(error) });
+      }
+      const uncertain = current?.inFlightItemId || current?.indeterminateItemIds?.[0];
+      status.textContent = uncertain
+        ? "Run interrompu : le résultat de « " + uncertain + " » est incertain. Autorisez explicitement sa relance après examen du risque de doublon."
+        : controller.signal.aborted || error?.name === "AbortError"
+          ? "Run annulé ; les résultats checkpointés sont conservés."
+          : "Run interrompu : " + (error?.message || String(error)) + ". Les résultats checkpointés peuvent être repris.";
+      status.dataset.kind = uncertain ? "warning" : controller.signal.aborted || error?.name === "AbortError" ? "success" : "error";
     } finally {
       activeRunControllers.delete(run.id);
       await refreshProject();
