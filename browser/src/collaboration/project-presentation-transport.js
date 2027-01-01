@@ -376,7 +376,7 @@ export function createProjectPresentationTransport({
       lastSequence = -1;
       endedSessions.clear();
       const sessionId = randomId();
-      await mesh?.startDiscovery?.();
+      void mesh?.startDiscovery?.();
       session = createPresentationSession({
         sessionId,
         projectId: projectId,
