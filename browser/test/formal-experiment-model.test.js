@@ -17,6 +17,20 @@ function fixture() {
   return { get state() { return state; }, apply };
 }
 
+function startRun(f, runId, executionId = "execution-" + runId) {
+  f.apply({ type: "START_RUN", runId, executionId });
+  return executionId;
+}
+
+function checkpointRunItem(f, runId, executionId, datasetItemId, response = { ok: true }) {
+  f.apply({ type: "START_RUN_ITEM", runId, executionId, datasetItemId });
+  f.apply({ type: "APPEND_RUN_RESULT", runId, executionId, result: { datasetItemId, response } });
+}
+
+function finishRun(f, runId, executionId, result = {}) {
+  f.apply({ type: "FINISH_RUN", runId, executionId, result });
+}
+
 test("configuration revisions are append-only and do not rewrite previous snapshots", () => {
   const f = fixture();
   const before = structuredClone(f.state.configurationRevisions[0]);
@@ -108,9 +122,9 @@ test("replay creates an independent run and preserves the source run", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "run-original", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
   assert.throws(() => f.apply({ type: "REPLAY_RUN", sourceRunId: "run-original", runId: "run-too-early" }), /terminal run/);
-  f.apply({ type: "START_RUN", runId: "run-original" });
-  f.apply({ type: "APPEND_RUN_RESULT", runId: "run-original", result: { datasetItemId: "case-1", response: { answer: "original" } } });
-  f.apply({ type: "FINISH_RUN", runId: "run-original", result: { answer: "original" } });
+  const originalExecution = startRun(f, "run-original");
+  checkpointRunItem(f, "run-original", originalExecution, "case-1", { answer: "original" });
+  finishRun(f, "run-original", originalExecution, { answer: "original" });
   const original = structuredClone(f.state.runs[0]);
   f.apply({ type: "REPLAY_RUN", sourceRunId: "run-original", runId: "run-replay" });
   assert.deepEqual(f.state.runs[0], original);
@@ -131,9 +145,9 @@ test("run lifecycle rejects illegal transitions and terminal regression", () => 
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "run-1", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
   assert.throws(() => f.apply({ type: "FINISH_RUN", runId: "run-1", result: {} }), /Only a running run can finish/);
-  f.apply({ type: "START_RUN", runId: "run-1" });
-  f.apply({ type: "APPEND_RUN_RESULT", runId: "run-1", result: { datasetItemId: "case-1", response: { ok: true } } });
-  f.apply({ type: "FINISH_RUN", runId: "run-1", result: { ok: true } });
+  const executionId = startRun(f, "run-1");
+  checkpointRunItem(f, "run-1", executionId, "case-1", { ok: true });
+  finishRun(f, "run-1", executionId, { ok: true });
   assert.throws(() => f.apply({ type: "START_RUN", runId: "run-1" }), /Only a planned run can start/);
   assert.equal(f.state.runs[0].status, "completed");
 });
@@ -355,9 +369,9 @@ test("replays a complete protocol batch in parallel with explicit source-run lin
     ]
   });
   for (const runId of ["original-A", "original-B"]) {
-    f.apply({ type: "START_RUN", runId });
-    f.apply({ type: "APPEND_RUN_RESULT", runId, result: { datasetItemId: "case-1", response: { ok: true } } });
-    f.apply({ type: "FINISH_RUN", runId, result: { ok: true } });
+    const executionId = startRun(f, runId);
+    checkpointRunItem(f, runId, executionId, "case-1", { ok: true });
+    finishRun(f, runId, executionId, { ok: true });
   }
   f.apply({
     type: "REPLAY_PROTOCOL_RUNS", sourceBatchId: "batch-original", batchId: "batch-replay",
@@ -381,7 +395,7 @@ test("rejects a parallel batch replay while any source run is still active", () 
       { runId: "active-B", configurationRevisionId: "cfg-B-r1" }
     ]
   });
-  f.apply({ type: "START_RUN", runId: "active-A" });
+  startRun(f, "active-A");
   assert.throws(() => f.apply({
     type: "REPLAY_PROTOCOL_RUNS", sourceBatchId: "batch-active", batchId: "batch-replay-invalid",
     runs: [
@@ -395,12 +409,13 @@ test("rejects a parallel batch replay while any source run is still active", () 
 test("run checkpoints are unique and restricted to the frozen dataset", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "checkpoint-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
-  f.apply({ type: "START_RUN", runId: "checkpoint-run" });
+  const executionId = startRun(f, "checkpoint-run");
   const result = { datasetItemId: "case-1", response: { content: "ok" } };
-  f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", result });
-  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", result }), /same dataset item twice/);
-  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", result: { datasetItemId: "other", response: {} } }), /outside its frozen dataset/);
-  f.apply({ type: "FINISH_RUN", runId: "checkpoint-run", result: { completedAt: "now" } });
+  f.apply({ type: "START_RUN_ITEM", runId: "checkpoint-run", executionId, datasetItemId: "case-1" });
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", executionId, result });
+  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "checkpoint-run", executionId, result }), /currently in-flight dataset item/);
+  assert.throws(() => f.apply({ type: "START_RUN_ITEM", runId: "checkpoint-run", executionId, datasetItemId: "other" }), /outside its frozen dataset/);
+  finishRun(f, "checkpoint-run", executionId, { completedAt: "now" });
   assert.equal(f.state.runs[0].result.itemCount, 1);
   assert.equal(validateFormalExperimentState(f.state), true);
 });
@@ -408,13 +423,14 @@ test("run checkpoints are unique and restricted to the frozen dataset", () => {
 test("failed Runs resume from checkpoints and interrupted Runs require explicit recovery", () => {
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "resume-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
-  f.apply({ type: "START_RUN", runId: "resume-run" });
-  f.apply({ type: "APPEND_RUN_RESULT", runId: "resume-run", result: { datasetItemId: "case-1", response: { content: "saved" } } });
-  f.apply({ type: "FAIL_RUN", runId: "resume-run", error: "temporary provider error" });
-  f.apply({ type: "RESUME_RUN", runId: "resume-run" });
+  const firstExecution = startRun(f, "resume-run");
+  checkpointRunItem(f, "resume-run", firstExecution, "case-1", { content: "saved" });
+  f.apply({ type: "FAIL_RUN", runId: "resume-run", executionId: firstExecution, error: "temporary provider error" });
+  const secondExecution = "execution-resume-run-2";
+  f.apply({ type: "RESUME_RUN", runId: "resume-run", executionId: secondExecution });
   assert.equal(f.state.runs[0].status, "running");
   assert.equal(f.state.runs[0].results.length, 1);
-  f.apply({ type: "RECOVER_RUN", runId: "resume-run", reason: "browser closed" });
+  f.apply({ type: "RECOVER_RUN", runId: "resume-run", executionId: secondExecution, reason: "browser closed" });
   assert.equal(f.state.runs[0].status, "failed");
   assert.equal(f.state.runs[0].results.length, 1);
   assert.equal(validateFormalExperimentState(f.state), true);
@@ -433,9 +449,9 @@ test("evaluations are attached only to completed Runs and preserve the evaluator
   const f = fixture();
   f.apply({ type: "PLAN_RUN", runId: "evaluated-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
   assert.throws(() => f.apply({ type: "EVALUATE_RUN", runId: "evaluated-run", evaluationId: "early-eval", value: { score: 4 } }), /Only a completed run can be evaluated/);
-  f.apply({ type: "START_RUN", runId: "evaluated-run" });
-  f.apply({ type: "APPEND_RUN_RESULT", runId: "evaluated-run", result: { datasetItemId: "case-1", response: { content: "answer" } } });
-  f.apply({ type: "FINISH_RUN", runId: "evaluated-run", result: {} });
+  const executionId = startRun(f, "evaluated-run");
+  checkpointRunItem(f, "evaluated-run", executionId, "case-1", { content: "answer" });
+  finishRun(f, "evaluated-run", executionId, {});
   f.apply({ type: "EVALUATE_RUN", runId: "evaluated-run", evaluationId: "human-eval", method: "human", value: { score: 4.5, comment: "Bonne réponse" } });
   assert.deepEqual(f.state.evaluations[0].value, { score: 4.5, comment: "Bonne réponse" });
   assert.equal(validateFormalExperimentState(f.state), true);
