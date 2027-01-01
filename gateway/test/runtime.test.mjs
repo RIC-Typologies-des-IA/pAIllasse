@@ -1,4 +1,5 @@
 import test from "node:test";
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -220,4 +221,75 @@ test("personal gateway can expose TURN alone without discovery or inference", as
   const payload = await response.json();
   assert.equal(payload.status, "succeeded");
   assert.equal(payload.result.iceServers[0].username, "temporary-user");
+});
+
+test("personal gateway exposes document storage as an independently scoped capability", async t => {
+  const directory = await mkdtemp(join(tmpdir(), "paillasse-storage-gateway-"));
+  const runtime = await createPersonalGateway({
+    identity: {
+      machineId: MACHINE,
+      localId: "storage",
+      gatewayId: "gateway:" + MACHINE + ":storage",
+      ownerIdentityId: "participant:test",
+      name: "Storage gateway"
+    },
+    vaultPath: join(directory, "vault", "credentials.vault"),
+    vaultPassphrase: "a-very-long-test-passphrase",
+    initializeVault: true,
+    documentStorage: {
+      rootDirectory: join(directory, "objects"),
+      authorize: async ({ principal, operation, projectId }) => ({
+        allowed: principal.identityId === "participant:test" &&
+          projectId === "project:one" &&
+          ["store-object", "read-object"].includes(operation)
+      })
+    },
+    createIdentityProof: async challenge => ({ testOnly: true, nonce: challenge.nonce || null }),
+    allowedOrigins: [ORIGIN],
+    host: "127.0.0.1",
+    port: 0
+  });
+  t.after(async () => {
+    await runtime.close();
+    await rm(directory, { recursive: true, force: true });
+  });
+  assert.deepEqual(runtime.manifest.capabilities.map(item => item.id), ["document-storage"]);
+  const address = await runtime.start();
+  const base = "http://127.0.0.1:" + address.port;
+  const pairing = runtime.issuePairingCode({ origin: ORIGIN, scopes: ["document-storage"] });
+  const paired = await fetch(base + "/v1/local/pair", {
+    method: "POST",
+    headers: { Origin: ORIGIN, "Content-Type": "application/json" },
+    body: JSON.stringify({ code: pairing.code })
+  });
+  assert.equal(paired.status, 200);
+  const session = await paired.json();
+  const content = Buffer.from("opaque version bytes");
+  const digest = createHash("sha256").update(content).digest("hex");
+  const invoke = async (operation, input, requestId) => fetch(base + "/v1/capabilities/document-storage/invoke", {
+    method: "POST",
+    headers: {
+      Origin: ORIGIN,
+      Authorization: "Bearer " + session.sessionToken,
+      "Content-Type": "application/json",
+      "Idempotency-Key": requestId
+    },
+    body: JSON.stringify({
+      protocolVersion: 1, requestId, operation, contractVersion: "1.0.0",
+      manifestRevision: runtime.manifest.manifestRevision, input
+    })
+  });
+  const stored = await invoke("store-object", {
+    projectId: "project:one", resourceId: "document:one", revisionId: "revision:one",
+    digest, contentBase64: content.toString("base64")
+  }, "storage-write-0001");
+  assert.equal(stored.status, 200);
+  const payload = await stored.json();
+  assert.equal(payload.status, "succeeded");
+  assert.equal(payload.result.digest, digest);
+  const read = await invoke("read-object", {
+    projectId: "project:one", resourceId: "document:one", revisionId: "revision:one", digest
+  }, "storage-read-0001");
+  assert.equal(read.status, 200);
+  assert.equal(Buffer.from((await read.json()).result.contentBase64, "base64").toString(), content.toString());
 });
