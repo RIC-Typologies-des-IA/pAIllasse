@@ -140,7 +140,8 @@ RevokeCapability(g) ==
                  historicalReads, writeTrace>>
 
 RevokeGateway(g) ==
-  /\ g \in activeGateways
+  /\ g \in Gateways
+  /\ g \notin revokedGateways
   /\ activeGateways' = activeGateways \ {g}
   /\ revokedGateways' = revokedGateways \cup {g}
   /\ capabilityGrants' = {grant \in capabilityGrants : grant[1] # g}
