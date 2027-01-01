@@ -9,6 +9,7 @@ class FakeSignaling {
     this.listeners = new Set();
     this.peer = null;
     this.sessionId = "session-" + publicKey.slice(0, 4);
+    this.sent = [];
   }
   subscribe(listener) {
     this.listeners.add(listener);
@@ -16,6 +17,7 @@ class FakeSignaling {
   }
   async send(type, payload, { to = null } = {}) {
     const envelope = { type, payload, from: this.publicKey, to, sessionId: this.sessionId };
+    this.sent.push(envelope);
     queueMicrotask(() => {
       if (!this.peer) return;
       if (to && to !== this.peer.publicKey) return;
@@ -305,4 +307,22 @@ test("negotiates isolated document and presentation DataChannels for each author
     assert.ok(remoteCapabilities.every(values => values.includes(WEBRTC_PRESENTATION_CAPABILITY)));
     assert.ok(remoteCapabilities.every(values => !values.includes("webrtc-datachannel-sync-v1")));
   } finally { left.close(); right.close(); }
+});
+
+test("pauses and resumes peer discovery without closing the mesh", async () => {
+  FakePeerConnection.instances = [];
+  const [signal] = createPair();
+  const mesh = createWebRtcMesh({ signaling: signal, authorizePeer: allowPeer,
+    helloIntervalMs: 5, RTCPeerConnectionImpl: FakePeerConnection });
+  try {
+    await mesh.start();
+    const initialMessages = signal.sent.length;
+    assert.ok(initialMessages >= 1);
+    mesh.stopDiscovery();
+    await new Promise(resolve => setTimeout(resolve, 25));
+    assert.equal(signal.sent.length, initialMessages);
+    assert.equal(await mesh.startDiscovery(), true);
+    assert.ok(signal.sent.length > initialMessages);
+    mesh.stopDiscovery();
+  } finally { mesh.close(); }
 });
