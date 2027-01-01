@@ -96,7 +96,7 @@ export async function createPersonalGateway({
       ] : [])
     ];
     if (!Array.isArray(additionalCapabilities) ||
-        providerModels.length + additionalCapabilities.length + networkCapabilities.length === 0) {
+        providerModels.length + additionalCapabilities.length + networkCapabilities.length + (documentStorage ? 1 : 0) === 0) {
       throw new TypeError("La gateway doit exposer au moins une capacité configurée.");
     }
     const manifest = buildManifest(providerModels, [...additionalCapabilities, ...networkCapabilities]);
