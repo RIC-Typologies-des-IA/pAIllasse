@@ -493,7 +493,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
           status.textContent = error?.message || "Transmission au chat impossible.";
         }
       });
-      container.append(askChat); container.append(article);
+      article.append(askChat);
+      container.append(article);
       if (room.permissions.includes("write")) {
         const comment = button("Commenter la sélection", "button button-secondary button-small", () => {
           const start = textarea.selectionStart;
