@@ -2,7 +2,7 @@ name: Formal documentary model
 
 concurrency:
   group: formal-model-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 on:
   pull_request:
