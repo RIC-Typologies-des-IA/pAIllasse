@@ -456,3 +456,27 @@ test("evaluations are attached only to completed Runs and preserve the evaluator
   assert.deepEqual(f.state.evaluations[0].value, { score: 4.5, comment: "Bonne réponse" });
   assert.equal(validateFormalExperimentState(f.state), true);
 });
+
+test("recovery fences stale completions and requires explicit retry of an in-flight item", () => {
+  const f = fixture();
+  f.apply({ type: "PLAN_RUN", runId: "fenced-run", protocolRevisionId: "protocol-1-r1", configurationRevisionId: "cfg-A-r1" });
+  const firstExecution = startRun(f, "fenced-run");
+  f.apply({ type: "START_RUN_ITEM", runId: "fenced-run", executionId: firstExecution, datasetItemId: "case-1" });
+  f.apply({ type: "RECOVER_RUN", runId: "fenced-run", executionId: firstExecution, reason: "tab disappeared" });
+  assert.equal(f.state.runs[0].status, "failed");
+  assert.deepEqual(f.state.runs[0].indeterminateItemIds, ["case-1"]);
+  assert.equal(f.state.runs[0].executionId, null);
+  assert.throws(() => f.apply({ type: "RESUME_RUN", runId: "fenced-run", executionId: "unsafe-resume" }), /explicit retry authorization/);
+  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "fenced-run", executionId: firstExecution, result: { datasetItemId: "case-1", response: { content: "late" } } }), /execution lease is no longer active/);
+
+  f.apply({ type: "RETRY_RUN_ITEM", runId: "fenced-run", datasetItemId: "case-1" });
+  const secondExecution = "execution-fenced-run-2";
+  f.apply({ type: "RESUME_RUN", runId: "fenced-run", executionId: secondExecution });
+  f.apply({ type: "START_RUN_ITEM", runId: "fenced-run", executionId: secondExecution, datasetItemId: "case-1" });
+  assert.throws(() => f.apply({ type: "APPEND_RUN_RESULT", runId: "fenced-run", executionId: firstExecution, result: { datasetItemId: "case-1", response: { content: "stale" } } }), /execution lease is no longer active/);
+  f.apply({ type: "APPEND_RUN_RESULT", runId: "fenced-run", executionId: secondExecution, result: { datasetItemId: "case-1", response: { content: "retried" } } });
+  finishRun(f, "fenced-run", secondExecution, {});
+  assert.equal(f.state.runs[0].status, "completed");
+  assert.deepEqual(f.state.runs[0].indeterminateItemIds, []);
+  assert.equal(validateFormalExperimentState(f.state), true);
+});
