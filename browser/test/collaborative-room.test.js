@@ -130,21 +130,31 @@ class FakePeerConnection {
 
 class FakeNostrNetwork {
   constructor() { this.subscriptions = []; this.events = []; }
+  matches(subscription, event) {
+    if (!subscription.filter.kinds.includes(event.kind)) return false;
+    const topics = subscription.filter["#d"] || [];
+    return !topics.length || event.tags.some(tag => tag[0] === "d" && topics.includes(tag[1]));
+  }
   subscribe(relays, filter, params) {
     const subscription = { relays, filter, params, closed: false };
     this.subscriptions.push(subscription);
-    queueMicrotask(() => params.oneose?.());
+    queueMicrotask(() => {
+      if (subscription.closed) return;
+      for (const event of this.events) {
+        if (this.matches(subscription, event)) subscription.params.onevent(event);
+      }
+      subscription.params.oneose?.();
+    });
     return { close: () => { subscription.closed = true; } };
   }
   publish(event) {
     this.events.push(event);
     for (const subscription of this.subscriptions) {
-      if (subscription.closed || !subscription.filter.kinds.includes(event.kind)) continue;
-      const topics = subscription.filter["#d"] || [];
-      if (!event.tags.some(tag => tag[0] === "d" && topics.includes(tag[1]))) continue;
-      queueMicrotask(() => {
-        if (!subscription.closed) subscription.params.onevent(event);
-      });
+      if (!subscription.closed && this.matches(subscription, event)) {
+        queueMicrotask(() => {
+          if (!subscription.closed) subscription.params.onevent(event);
+        });
+      }
     }
   }
 }
