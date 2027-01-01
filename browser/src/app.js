@@ -71,7 +71,7 @@ async function start() {
       try {
         currentWorkspace = await renderProjectsWorkspace({
           root, product, storageState,
-          onBack: () => navigateTo("/chat")
+          onBack: context => navigateTo("/chat", context ? { documentContext: context } : {})
         });
         handles.set("/projects", currentWorkspace);
       } catch (error) {

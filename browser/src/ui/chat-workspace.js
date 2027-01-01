@@ -5,6 +5,7 @@ import {
   loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile
 } from "../inference/profile-store.js";
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import { normalizeDocumentContext, documentContextLabel, formatDocumentContextMessage } from "../chat/document-context.js";
 import { ensureMachineIdentity, inferenceEngineId, loadLinkedParticipantIdentity } from "../collaboration/machine-identity.js";
 import {
   createConversationRecord, listConversations, appendConversationMessage,
@@ -138,25 +139,11 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
   topbar.append(brand, navigation, element("span", "platform-label", "pAIllasse · Chat IA"));
   root.replaceChildren(topbar, shell);
 
-  function normalizeDocumentContext(value) {
-    if (!value || value.type !== "document-selection" ||
-        typeof value.documentId !== "string" || !value.documentId ||
-        typeof value.blockId !== "string" || !value.blockId ||
-        typeof value.quote !== "string" || !value.quote.trim() || value.quote.length > 20_000) return null;
-    return {
-      type: "document-selection",
-      documentId: value.documentId,
-      documentTitle: String(value.documentTitle || "Document sans titre").slice(0, 200),
-      blockId: value.blockId,
-      quote: value.quote
-    };
-  }
-
   function renderDocumentContext() {
     documentContextPanel.replaceChildren();
     documentContextPanel.hidden = !documentContext;
     if (!documentContext) return;
-    const heading = element("strong", "", "Passage documentaire joint · " + documentContext.documentTitle);
+    const heading = element("strong", "", documentContextLabel(documentContext));
     const quote = element("p", "chat-document-context-quote", documentContext.quote);
     const remove = button("Retirer", "button button-secondary button-small", () => {
       documentContext = null;
@@ -300,11 +287,7 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
     event.preventDefault();
     const text = textarea.value.trim();
     if (!text || busy || !activeConversation) return;
-    const messageContent = documentContext
-      ? "Demande :\n" + text + "\n\nContexte documentaire sélectionné (« " +
-        documentContext.documentTitle + " », document " + documentContext.documentId + ", bloc " +
-        documentContext.blockId + ") :\n" + documentContext.quote
-      : text;
+    const messageContent = formatDocumentContextMessage(text, documentContext);
     const profile = effectiveProfile();
     if (!profile || !profile.model) {
       setStatus("Choisissez un modèle dans la configuration du moteur.", "warning");

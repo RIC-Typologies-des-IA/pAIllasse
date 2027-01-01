@@ -40,7 +40,7 @@ Le chat propose un sélecteur de prompt par conversation. Les prompts intégrés
 
 Le bouton **Mes documents** ouvre un éditeur distinct du chat et des documents de produit. Les documents personnels utilisent un modèle à blocs stable : paragraphes, titres, citations, code, listes, séparateurs et tableaux. Les blocs peuvent être ajoutés, déplacés, modifiés et supprimés ; le document peut être exporté en Markdown.
 
-L'enregistrement est explicite et protégé par un contrôle de révision dans une transaction IndexedDB : si un autre onglet a enregistré une version plus récente, l'écriture obsolète est refusée. Les documents sont privés, isolés par produit et identité locale ; ils ne sont pas partagés automatiquement avec un projet. Une sélection textuelle peut être transmise explicitement au chat : le contexte documentaire est affiché avant envoi et reste modifiable ou retirable.
+L'enregistrement est explicite et protégé par un contrôle de révision dans une transaction IndexedDB : si un autre onglet a enregistré une version plus récente, l'écriture obsolète est refusée. Les documents sont privés, isolés par produit et identité locale ; ils ne sont pas partagés automatiquement avec un projet. Une sélection textuelle peut être transmise explicitement au chat : le contexte documentaire est affiché avant envoi et reste retirable. Depuis un document personnel ou un document partagé de projet, la sélection conserve sa provenance (identifiant du projet, ressource et bloc) dans le contexte présenté au modèle. Aucun contenu n'est envoyé automatiquement : l'utilisateur formule et valide sa demande dans le chat.
 
 ## Scoring des expériences
 
