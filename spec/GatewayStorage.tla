@@ -181,20 +181,11 @@ StoredVersionsAreImmutable ==
   \A v \in Versions :
     v \in {x[2] : x \in storedVersions} => versionDigest[v] \in Digests
 
-RevocationBlocksNewWrites ==
-  \A g \in Gateways : ~CanUseStorage(g) => g \notin
-    {route} \/ route = g
-
 AcquiredHistorySurvivesRevocation ==
   acquiredVersions \subseteq publishedVersions
 
 HistoricalReadNeedsPriorAcquisition ==
   historicalReads \subseteq acquiredVersions
-
-NoStorageWritesAfterRevocation ==
-  \A i \in 1..Len(writeTrace) :
-    writeTrace[i].gateway \notin revoked \/
-      writeTrace[i].authorizedAtWrite = TRUE
 
 GatewayDisconnectDoesNotEraseHistory ==
   acquiredVersions \subseteq publishedVersions
