@@ -459,7 +459,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
     const joinPresentation = button("Rejoindre la présentation", "button button-secondary", async () => {
       try {
         const transport = await ensurePresentation();
-        transport.join();
+        await transport.join();
         status.textContent = "Recherche d'une présentation active dans ce projet…";
       } catch (error) { status.textContent = error?.message || "Connexion à la présentation impossible."; }
     });
