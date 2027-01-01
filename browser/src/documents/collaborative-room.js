@@ -111,6 +111,14 @@ export async function openCollaborativeBlockDocumentRoom({
       ensureOpen();
       return mesh.closePeer(peerId);
     },
+    exportSnapshot() {
+      ensureOpen();
+      return session.exportSnapshot();
+    },
+    applySnapshot(update, options) {
+      ensureOpen();
+      session.applySnapshot(update, options);
+    },
     async flush() {
       ensureOpen();
       await session.flush();
