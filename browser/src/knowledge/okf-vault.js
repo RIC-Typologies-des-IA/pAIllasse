@@ -211,11 +211,30 @@ export async function pickOkfVault() {
   return createFileSystemVaultAdapter(handle);
 }
 
+export async function writeOkfBundle(vault, files, { prefix = "", overwrite = false } = {}) {
+  if (!vault || typeof vault.writeFile !== "function" || typeof vault.listFiles !== "function" || !(files instanceof Map)) {
+    throw new TypeError("Un adaptateur de coffre et un bundle de fichiers sont requis.");
+  }
+  const normalizedPrefix = prefix ? normalizeVaultPath(prefix) + "/" : "";
+  const existing = new Set(await vault.listFiles());
+  const written = [];
+  for (const [path, content] of files) {
+    const target = normalizeVaultPath(normalizedPrefix + path);
+    if (existing.has(target) && !overwrite) throw new Error("Le fichier existe déjà et ne sera pas écrasé : " + target);
+    const expectedDigest = existing.has(target) ? await sha256Text(await vault.readFile(target)) : null;
+    const result = await vault.writeFile(target, content, { expectedDigest });
+    written.push(result);
+  }
+  return Object.freeze(written);
+}
+
 export async function scanOkfVault(vault) {
   if (!vault || typeof vault.listFiles !== "function" || typeof vault.readFile !== "function") {
     throw new TypeError("Un adaptateur de coffre est requis.");
   }
-  const paths = (await vault.listFiles()).map(normalizeVaultPath);
+  const paths = (await vault.listFiles())
+    .filter(path => typeof path === "string" && !path.split("/").some(part => part.startsWith(".")))
+    .map(normalizeVaultPath);
   const root = paths.includes("index.md") ? parseOkfFrontmatter(await vault.readFile("index.md")) : null;
   const okfVersion = root?.metadata?.okf_version ?? null;
   const concepts = [];
@@ -269,7 +288,8 @@ export async function planOkfVaultSync({ localConcepts = [], remoteResources = [
     const remote = remoteById.get(resourceId);
     if (!base) {
       if (local && remote) {
-        actions.push({ kind: local.digest === remote.digest ? "adopt" : "unlinked-conflict", resourceId, path: local.path });
+        actions.push({ kind: local.digest === remote.digest ? "adopt" : "unlinked-conflict", resourceId, path: local.path,
+          localDigest: local.digest, remoteDigest: remote.digest, remoteRevision: remote.revisionId });
       } else if (local) actions.push({ kind: "link-required", resourceId: null, path: local.path, localDigest: local.digest });
       else if (remote) actions.push({ kind: "pull-new", resourceId, path: remote.path, remoteDigest: remote.digest, remoteRevision: remote.revisionId, content: remote.content });
       continue;
@@ -333,10 +353,12 @@ export async function applyOkfVaultSyncPlan({ plan, vault, project, baseline = [
       // The baseline can advance only when both sides contain the same bytes.
       if (action.kind !== "unchanged") {
         const digest = action.localDigest || action.remoteDigest;
-        const remote = action.resourceId;
-        const local = action.path;
-        const existing = next.get(remote);
-        if (existing) next.set(remote, { ...existing, path: local, localDigest: digest, remoteDigest: digest });
+        next.set(action.resourceId, {
+          ...(next.get(action.resourceId) || {}),
+          resourceId: action.resourceId, path: action.path,
+          localDigest: digest, remoteDigest: digest,
+          remoteRevision: action.remoteRevision || next.get(action.resourceId)?.remoteRevision || null
+        });
       }
       applied.push({ kind: action.kind, resourceId: action.resourceId || null });
     } else pending.push(action);
