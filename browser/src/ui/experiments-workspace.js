@@ -467,12 +467,15 @@ export async function renderExperimentsWorkspace({ root, product, storageState, 
             ? { type: "CANCEL_RUN", runId: run.id, executionId }
             : { type: "FAIL_RUN", runId: run.id, executionId, error: error?.message || String(error) });
       }
-      const uncertain = current?.inFlightItemId || current?.indeterminateItemIds?.[0];
+      const ownsExecution = current?.executionId === executionId;
+      const uncertain = current?.indeterminateItemIds?.[0] || (ownsExecution ? current?.inFlightItemId : null);
       status.textContent = uncertain
         ? "Run interrompu : le résultat de « " + uncertain + " » est incertain. Autorisez explicitement sa relance après examen du risque de doublon."
-        : controller.signal.aborted || error?.name === "AbortError"
-          ? "Run annulé ; les résultats checkpointés sont conservés."
-          : "Run interrompu : " + (error?.message || String(error)) + ". Les résultats checkpointés peuvent être repris.";
+        : current?.status === "running" && current.executionId && current.executionId !== executionId
+          ? "Cette exécution a été remplacée par une autre instance ; sa réponse tardive a été écartée."
+          : controller.signal.aborted || error?.name === "AbortError"
+            ? "Run annulé ; les résultats checkpointés sont conservés."
+            : "Run interrompu : " + (error?.message || String(error)) + ". Les résultats checkpointés peuvent être repris.";
       status.dataset.kind = uncertain ? "warning" : controller.signal.aborted || error?.name === "AbortError" ? "success" : "error";
     } finally {
       activeRunControllers.delete(run.id);
