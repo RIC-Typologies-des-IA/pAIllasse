@@ -324,6 +324,9 @@ export async function createNostrSignalingSession({
       content
     }, secretKey);
 
+    // Encryption is asynchronous: close() may have destroyed the pool while
+    // this send was preparing its event. Never publish after session closure.
+    if (closed) throw new Error("La session de signalisation est fermée.");
     activePublications++;
     let timer;
     try {
