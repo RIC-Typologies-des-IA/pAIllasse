@@ -220,3 +220,8 @@ Le modèle `spec/GatewayStorageAuthorization.tla` complète le cycle de vie par 
 ### Persistance distante sans IndexedDB
 
 `openSharedDocument` accepte maintenant `persistLocally: false` : il ne relit pas le journal IndexedDB, n'y ajoute aucune mise à jour et n'exige pas de base locale. `openCollaborativeBlockDocumentRoom` propage ce mode et accepte `gatewayStorage` ainsi qu'une référence de snapshot distante. Le snapshot initial est chargé avant le démarrage du maillage ; `room.publishRemoteSnapshot({ revisionId, requestId })` publie ensuite un nouvel état immuable. Le mode par défaut reste `persistLocally: true`, afin de préserver le comportement et les données existants. La publication distante est explicite : l'application appelante doit conserver la référence retournée dans le manifeste ou le registre de projet pour pouvoir la recharger.
+
+
+### Adaptateur de snapshots pour le routeur de capacités
+
+`browser/src/documents/gateway-storage-adapter.js` fournit maintenant `createGatewayDocumentStorageAdapter({ router })`. Il relie `putVersion` et `getVersion` au routage générique `document-storage`, calcule et vérifie SHA-256 côté client, encode les octets pour le protocole et contrôle de nouveau le digest après lecture. L'adaptateur ne manipule aucun jeton ni secret : l'identité de gateway, la session, le grant et l'endpoint restent sous la responsabilité du routeur. Les références retournées incluent le gatewayId lorsqu'il est disponible et doivent être persistées dans le manifeste de projet par le composant qui en est propriétaire.
