@@ -3,6 +3,7 @@ import { initializeProductStorage } from "./storage/initialize.js";
 import { renderChatWorkspace } from "./ui/chat-workspace.js";
 import { renderPersonalDocumentsWorkspace } from "./ui/documents-workspace.js";
 import { renderProjectsWorkspace } from "./ui/projects-workspace.js";
+import { renderExperimentsWorkspace } from "./ui/experiments-workspace.js";
 import { createPresentationWorkspaceControls } from "./collaboration/presentation-workspace.js";
 
 const root = document.querySelector("#app");
@@ -57,6 +58,7 @@ async function start() {
           root, product, storageState,
           onOpenDocuments: () => navigateTo("/documents"),
           onOpenProjects: () => navigateTo("/projects"),
+          onOpenExperiments: () => navigateTo("/experiments"),
           presentationControls: presentationControls.element,
           initialDocumentContext: documentContext
         });
@@ -74,6 +76,17 @@ async function start() {
           onBack: context => navigateTo("/chat", context ? { documentContext: context } : {})
         });
         handles.set("/projects", currentWorkspace);
+      } catch (error) {
+        showError(error);
+      }
+    };
+
+    const showExperiments = async () => {
+      try {
+        currentWorkspace = await renderExperimentsWorkspace({
+          root, product, storageState,
+          onBack: () => navigateTo("/chat")
+        });
       } catch (error) {
         showError(error);
       }
@@ -101,32 +114,35 @@ async function start() {
     }
 
     async function performNavigation(route, { fromPresentation = false, documentContext = null } = {}) {
-      if (route !== "/chat" && route !== "/documents" && route !== "/projects") return false;
+      if (route !== "/chat" && route !== "/documents" && route !== "/projects" && route !== "/experiments") return false;
+      if (route === "/experiments" && fromPresentation) return false;
       if (route === currentRoute) return true;
       if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
         return false;
       }
 
-      if (currentRoute === "/projects") {
+      if (currentRoute === "/projects" || currentRoute === "/experiments") {
         await currentWorkspace?.dispose?.();
-        handles.delete("/projects");
+        handles.delete(currentRoute);
       } else {
         views.set(currentRoute, [...root.childNodes]);
         handles.set(currentRoute, currentWorkspace);
       }
-      if (route !== "/projects" && views.has(route) && !(route === "/chat" && documentContext)) {
+      if (route !== "/projects" && route !== "/experiments" && views.has(route) && !(route === "/chat" && documentContext)) {
         root.replaceChildren(...views.get(route));
         currentWorkspace = handles.get(route);
       } else if (route === "/documents") {
         await showDocuments();
       } else if (route === "/projects") {
         await showProjects();
+      } else if (route === "/experiments") {
+        await showExperiments();
       } else {
         await showChat(documentContext);
       }
       currentRoute = route;
       attachPresentationControls();
-      if (!fromPresentation) presentationControls.publishNavigation(route);
+      if (!fromPresentation && route !== "/experiments") presentationControls.publishNavigation(route);
       return true;
     }
 
