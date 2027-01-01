@@ -239,8 +239,8 @@ RunningCallHasPinnedMode ==
     trace[Len(trace)].mode = requestMode
 
 AuditTraceMonotonic ==
-  [] (Len(trace') >= Len(trace) /\
-      \A i \in 1..Len(trace) : trace'[i] = trace[i])
+  [] [Len(trace') >= Len(trace) /\
+      \A i \in 1..Len(trace) : trace'[i] = trace[i]]_vars
 
 StateConstraint ==
   Len(trace) <= 2
