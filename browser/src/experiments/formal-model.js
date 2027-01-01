@@ -277,6 +277,7 @@ export function validateFormalExperimentState(value) {
       if (run.status !== "running" || !run.executionId) throw new Error("An in-flight Run item requires its active execution lease.");
     }
     if (run.status !== "running" && run.inFlightItemId !== null) throw new Error("Only a running Run can have an in-flight item.");
+    if (indeterminateItems.size && !["failed", "cancelled"].includes(run.status)) throw new Error("Only a failed or cancelled Run can contain indeterminate items.");
     if (run.status === "completed" && (indeterminateItems.size || run.inFlightItemId !== null)) throw new Error("A completed Run cannot contain uncertain items.");
     if (run.status === "completed" && run.checkpointVersion === 1 && recordedItems.size !== runDataset.items.length) throw new Error("A completed Run must contain one result for every dataset item.");
     if (run.status === "planned" && (run.startedAt || run.endedAt)) throw new Error("A planned run cannot have start or end timestamps.");
