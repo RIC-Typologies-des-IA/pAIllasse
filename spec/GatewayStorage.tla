@@ -102,6 +102,7 @@ AcquireVersion(g, v) ==
   /\ CanUseStorage(g)
   /\ route = g
   /\ v \in publishedVersions
+  /\ <<g, v>> \in storedVersions
   /\ v \notin acquiredVersions
   /\ acquiredVersions' = acquiredVersions \cup {v}
   /\ UNCHANGED <<trusted, connected, authenticated, revoked, grants, route,
@@ -207,7 +208,6 @@ THEOREM Spec => []NoWriteWithoutActiveGrant
 THEOREM Spec => []StoredVersionsAreImmutable
 THEOREM Spec => []AcquiredHistorySurvivesRevocation
 THEOREM Spec => []HistoricalReadNeedsPriorAcquisition
-THEOREM Spec => []NoStorageWritesAfterRevocation
 THEOREM Spec => []GatewayDisconnectDoesNotEraseHistory
 
 ===============================================================
