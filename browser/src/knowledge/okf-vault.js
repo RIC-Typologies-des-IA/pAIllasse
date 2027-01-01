@@ -482,6 +482,10 @@ export async function createProjectOkfBundle({ project, resources = [], authoriz
     run: "Inference Run",
     trace: "Execution Trace"
   };
+  const directoryByKind = {
+    document: "documents", conversation: "conversations", decision: "decisions",
+    experience: "experiences", harness: "harnesses", run: "runs", trace: "traces"
+  };
   const concepts = [];
   const assets = [];
   const excludedResources = [];
@@ -498,7 +502,7 @@ export async function createProjectOkfBundle({ project, resources = [], authoriz
     const type = resource.okfType || typeByKind[kind];
     if (!type) throw new Error("Type de ressource non pris en charge pour l'export OKF : " + kind);
     const path = normalizeVaultPath(resource.okfPath ||
-      kind + "s/" + resource.id.replace(/[^A-Za-z0-9._-]/g, "-") + ".md");
+      directoryByKind[kind] + "/" + resource.id.replace(/[^A-Za-z0-9._-]/g, "-") + ".md");
     let body = typeof resource.markdown === "string" ? resource.markdown :
       (typeof resource.summary === "string" ? resource.summary : "");
     if (typeof resource.nativeContent === "string") {
