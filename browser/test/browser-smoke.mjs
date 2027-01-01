@@ -55,8 +55,8 @@ try {
       }
     });
   };
-  await page.routeWebSocket("wss://relay.example", mockNostrRelay);
-  await page.routeWebSocket("wss://relay-two.example", mockNostrRelay);
+  await page.routeWebSocket(/^wss:\/\/relay\.example\/?$/, mockNostrRelay);
+  await page.routeWebSocket(/^wss:\/\/relay-two\.example\/?$/, mockNostrRelay);
   await page.route("http://127.0.0.1:11434/**", async route => {
     const request = route.request();
     const headers = {
