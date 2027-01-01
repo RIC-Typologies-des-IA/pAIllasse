@@ -106,6 +106,9 @@ export async function createPersonalGateway({
     const networkHandlers = hasDiscoveryProvider || hasTurnProvider
       ? createNetworkCapabilityHandlers({ getPeerDiscoveryRelays, issueTurnCredentials })
       : {};
+    const storageHandlers = documentStorage ? {
+      "document-storage": createDocumentStorageCapabilityHandler(documentStorage)
+    } : {};
     const capabilityHandlers = Object.create(null);
     for (const source of [providerHandlers, networkHandlers, storageHandlers, additionalCapabilityHandlers]) {
       for (const [capabilityId, handler] of Object.entries(source || {})) {
