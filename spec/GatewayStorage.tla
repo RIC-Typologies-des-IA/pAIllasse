@@ -201,15 +201,15 @@ StateConstraint ==
   /\ Cardinality(historicalReads) <= 2
   /\ Len(writeTrace) <= 2
 
-StoredVersionsAreMonotonic == [] (storedVersions \subseteq storedVersions')
+StoredVersionsAreMonotonic == [] [storedVersions \subseteq storedVersions']_vars
 VersionDigestsAreImmutable ==
   [] (\A v \in Versions : versionDigest[v] # NoDigest => versionDigest'[v] = versionDigest[v])
-PublishedVersionsAreMonotonic == [] (publishedVersions \subseteq publishedVersions')
-AcquiredVersionsAreMonotonic == [] (acquiredVersions \subseteq acquiredVersions')
-HistoricalReadsAreMonotonic == [] (historicalReads \subseteq historicalReads')
+PublishedVersionsAreMonotonic == [] [publishedVersions \subseteq publishedVersions']_vars
+AcquiredVersionsAreMonotonic == [] [acquiredVersions \subseteq acquiredVersions']_vars
+HistoricalReadsAreMonotonic == [] [historicalReads \subseteq historicalReads']_vars
 WriteTraceIsAppendOnly ==
-  [] (Len(writeTrace) <= Len(writeTrace')
-      /\ \A i \in 1..Len(writeTrace) : writeTrace[i] = writeTrace'[i])
+  [] [Len(writeTrace) <= Len(writeTrace')
+      /\ \A i \in 1..Len(writeTrace) : writeTrace[i] = writeTrace'[i]]_vars
 
 Spec == Init /\ [][Next]_vars
 
