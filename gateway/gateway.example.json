@@ -11,5 +11,6 @@
   "discoveryRelays": [
     "wss://relay.example.org"
   ],
-  "turn": null
+  "turn": null,
+  "documentStorage": null
 }
