@@ -200,3 +200,8 @@ Le modèle `spec/GatewayStorage.tla` couvre la confiance, la connexion, l'authen
 ### Adaptateur navigateur
 
 `browser/src/gateways/document-storage.js` fournit `createGatewayDocumentStorage(router)`, avec `putVersion` et `getVersion`. Il calcule et vérifie le digest SHA-256 dans le navigateur, puis passe par le routeur multi-capacité : le stockage suit donc la route `document-storage` choisie et sa session gateway. L'adaptateur accepte des octets opaques ; le chiffrement applicatif doit être fait en amont si l'on veut garantir que le serveur ne puisse pas lire les documents. Le contrat actuel limite un objet à 5 Mio et ne gère pas encore le découpage en chunks ni le basculement automatique des dépôts documentaires IndexedDB existants. Ces derniers restent inchangés à ce stade.
+
+
+### Snapshots collaboratifs de documents projet
+
+La couche documentaire expose maintenant `publishCollaborativeDocumentSnapshot` et `restoreCollaborativeDocumentSnapshot` dans `browser/src/documents/gateway-snapshots.js`. La publication attend le flush de la salle Yjs, encode un état cohérent, puis écrit une révision immuable via la capacité `document-storage`. La restauration exige une référence explicite portant le même couple projet/ressource et vérifie le digest avant d'appliquer le snapshot. Le choix `persistLocally` permet de charger un snapshot sans l'ajouter au journal IndexedDB local. Le journal collaboratif local reste toutefois le comportement courant par défaut : le mode de fonctionnement entièrement distant et le stockage de la référence de snapshot dans le manifeste de projet sont les étapes d'intégration suivantes.
