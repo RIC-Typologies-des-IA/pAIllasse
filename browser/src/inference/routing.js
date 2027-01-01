@@ -1,4 +1,5 @@
 import { INFERENCE_TASKS, normalizeInferenceTask } from "./contracts.js";
+import { machineResourceId } from "../identity/resource-ids.js";
 
 function normalizeCapabilities(value) {
   const source = Array.isArray(value) ? value : [];
@@ -25,16 +26,21 @@ export function createDefaultInferenceRouting() {
   };
 }
 
-export function normalizeInferenceRouting(value) {
+export function normalizeInferenceRouting(value, { machineId = null } = {}) {
   const defaults = createDefaultInferenceRouting();
   if (!value || typeof value !== "object" || Array.isArray(value)) return defaults;
   const gateways = Array.isArray(value.gateways) ? value.gateways.slice(0, 3).map((gateway, index) => {
     const id = String(gateway?.id ?? index + 1);
+    const ownerMachineId = gateway?.machineId || machineId;
     return {
       id,
       name: String(gateway?.name || "Gateway " + (index + 1)).slice(0, 80),
       baseUrl: String(gateway?.baseUrl || gateway?.url || ""),
-      capabilities: normalizeCapabilities(gateway?.capabilities)
+      capabilities: normalizeCapabilities(gateway?.capabilities),
+      ...(ownerMachineId ? {
+        machineId: ownerMachineId,
+        resourceId: machineResourceId(ownerMachineId, "gateway", id)
+      } : {})
     };
   }) : [];
   const routes = { ...defaults.routes };
@@ -53,9 +59,9 @@ export function normalizeInferenceRouting(value) {
   return { schemaVersion: 1, routes, gateways };
 }
 
-export function resolveInferenceRoute({ task, routing, profiles = [] } = {}) {
+export function resolveInferenceRoute({ task, routing, profiles = [], machineId = null } = {}) {
   const normalizedTask = normalizeInferenceTask(task);
-  const config = normalizeInferenceRouting(routing);
+  const config = normalizeInferenceRouting(routing, { machineId });
   const route = config.routes[normalizedTask];
   if (route.mode === "direct") {
     const profile = (profiles || []).find(item => item.task === normalizedTask && (!route.profileId || item.id === route.profileId));
@@ -81,6 +87,7 @@ export function resolveInferenceRoute({ task, routing, profiles = [] } = {}) {
     task: normalizedTask,
     mode: "gateway",
     gatewayId: gateway.id,
+    ...(gateway.machineId ? { machineId: gateway.machineId, resourceId: gateway.resourceId } : {}),
     baseUrl: validateEndpoint(gateway.baseUrl, "URL de la Gateway " + gateway.name),
     credentials: "include"
   });

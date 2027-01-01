@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { openPaillasseDatabase, getSetting } from "../src/storage/indexeddb.js";
 import {
   loadInferenceProfiles, saveInferenceProfile, removeInferenceProfile, credentialForProfile,
-  normalizeInferenceProfile, INFERENCE_PROFILES_KEY
+  normalizeInferenceProfile, INFERENCE_PROFILES_KEY, loadLocalInferenceEngineCatalog
 } from "../src/inference/profile-store.js";
 
 async function withDatabase(run) {
@@ -34,6 +34,23 @@ test("stores provider profiles without embedding API secrets", async () => {
     const profiles = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
     assert.equal(JSON.stringify(profiles).includes("sk-test-secret"), false);
     assert.equal(profiles[0].model, "gpt-test");
+  });
+});
+
+test("binds profiles and credential references to the owning machine", async () => {
+  await withDatabase(async (db, productId) => {
+    const machineA = "machine:" + "a".repeat(64);
+    const machineB = "machine:" + "b".repeat(64);
+    const profile = await saveInferenceProfile(db, productId, {
+      id: "local-engine", task: "llm", provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:1234/v1", model: "local-model", credentialRef: null
+    }, { machineId: machineA, secret: "machine-secret" });
+    assert.equal(profile.machineId, machineA);
+    assert.equal(profile.engineId, "engine:" + machineA + ":local-engine");
+    assert.equal(profile.credentialRef, "provider-key:" + profile.engineId);
+    assert.equal((await loadInferenceProfiles(db, { id: productId }, { machineId: machineA }))[0].engineId, profile.engineId);
+    assert.deepEqual(await loadInferenceProfiles(db, { id: productId }, { machineId: machineB }), []);
+    assert.equal(await credentialForProfile(db, productId, profile), "machine-secret");
   });
 });
 
@@ -73,4 +90,19 @@ test("rejects insecure remote endpoints and malformed profiles", () => {
     id: "bad", task: "unknown", provider: "openai-compatible",
     baseUrl: "https://api.example.com/v1", model: "m"
   }), /Profil d'inférence invalide/);
+});
+
+test("loads local inference engines under globally machine-qualified ids", async () => {
+  await withDatabase(async (db, productId) => {
+    const machineId = "machine:" + "9".repeat(64);
+    await saveInferenceProfile(db, productId, {
+      id: "local-llm", task: "llm", provider: "openai-compatible",
+      baseUrl: "http://127.0.0.1:1234/v1", model: "qwen"
+    }, { machineId });
+    const catalog = await loadLocalInferenceEngineCatalog(db, { id: productId }, { machineId, observedAt: 123 });
+    assert.equal(catalog.length, 1);
+    assert.equal(catalog[0].engineId, "engine:" + machineId + ":local-llm");
+    assert.equal(catalog[0].machineId, machineId);
+    assert.equal(catalog[0].status, "configured");
+  });
 });

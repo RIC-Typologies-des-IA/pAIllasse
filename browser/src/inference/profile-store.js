@@ -1,13 +1,15 @@
 import { getSetting, putSetting } from "../storage/indexeddb.js";
 import { normalizeApiBase } from "./http.js";
 import { saveCredential, loadCredential, deleteCredential } from "../security/credential-vault.js";
+import { inferenceEngineId } from "../identity/resource-ids.js";
+import { localProfilesToEngineCatalog } from "./engine-catalog.js";
 
 export const INFERENCE_PROFILES_KEY = "inference:profiles:v1";
 const ID_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,119}$/;
 const TASKS = new Set(["llm", "transcription", "scoring"]);
 const PROVIDERS = new Set(["openai-compatible", "anthropic", "lemonade", "http-scoring"]);
 
-export function normalizeInferenceProfile(value) {
+export function normalizeInferenceProfile(value, { machineId = value?.machineId || null } = {}) {
   if (!value || typeof value !== "object" || Array.isArray(value) ||
       typeof value.id !== "string" || !ID_PATTERN.test(value.id) ||
       !TASKS.has(value.task) || !PROVIDERS.has(value.provider) ||
@@ -25,43 +27,45 @@ export function normalizeInferenceProfile(value) {
     presetId: typeof value.presetId === "string" ? value.presetId : null,
     baseUrl: normalizeApiBase(value.baseUrl),
     model: value.model.trim(),
-    credentialRef: value.credentialRef || null
+    credentialRef: value.credentialRef || null,
+    ...(machineId ? { machineId, engineId: inferenceEngineId(machineId, value.id) } : {})
   });
 }
 
-export async function loadInferenceProfiles(db, product) {
+export async function loadInferenceProfiles(db, product, { machineId = null } = {}) {
   const saved = await getSetting(db, product.id, INFERENCE_PROFILES_KEY);
   const source = Array.isArray(saved) ? saved : (product.inference?.profiles || []);
   const ids = new Set();
   return source.map(value => {
-    const profile = normalizeInferenceProfile(value);
+    const profile = normalizeInferenceProfile(value, { machineId: value.machineId || machineId });
+    if (machineId && profile.machineId && profile.machineId !== machineId) return null;
     if (ids.has(profile.id)) throw new Error("Identifiant de profil d'inférence dupliqué : " + profile.id);
     ids.add(profile.id);
     return profile;
-  });
+  }).filter(Boolean);
 }
 
-export async function saveInferenceProfile(db, productId, input, { secret = "", defaultProfiles = [] } = {}) {
+export async function saveInferenceProfile(db, productId, input, { secret = "", defaultProfiles = [], machineId = input?.machineId || null } = {}) {
   const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
   const current = Array.isArray(stored) ? stored : defaultProfiles;
-  const profile = normalizeInferenceProfile(input);
+  const profile = normalizeInferenceProfile(input, { machineId });
   let credentialRef = profile.credentialRef;
   if (secret) {
-    credentialRef = "provider-key:" + profile.id;
+    credentialRef = "provider-key:" + (profile.engineId || profile.id);
     await saveCredential(db, productId, credentialRef, secret);
   }
   const savedProfile = { ...profile, credentialRef };
-  const next = [...current.filter(item => item.id !== profile.id), savedProfile];
+  const next = [...current.filter(item => !(item.id === profile.id && (!machineId || !item.machineId || item.machineId === machineId))), savedProfile];
   await putSetting(db, productId, INFERENCE_PROFILES_KEY, next);
   return normalizeInferenceProfile(savedProfile);
 }
 
-export async function removeInferenceProfile(db, productId, profileId, { defaultProfiles = [] } = {}) {
+export async function removeInferenceProfile(db, productId, profileId, { defaultProfiles = [], machineId = null } = {}) {
   const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
   const current = Array.isArray(stored) ? stored : defaultProfiles;
-  const target = current.find(item => item.id === profileId);
+  const target = current.find(item => item.id === profileId && (!machineId || !item.machineId || item.machineId === machineId));
   if (!target) return false;
-  await putSetting(db, productId, INFERENCE_PROFILES_KEY, current.filter(item => item.id !== profileId));
+  await putSetting(db, productId, INFERENCE_PROFILES_KEY, current.filter(item => !(item.id === profileId && (!machineId || !item.machineId || item.machineId === machineId))));
   if (target.credentialRef) await deleteCredential(db, productId, target.credentialRef);
   return true;
 }
@@ -69,4 +73,12 @@ export async function removeInferenceProfile(db, productId, profileId, { default
 export async function credentialForProfile(db, productId, profile) {
   if (!profile?.credentialRef) return "";
   return loadCredential(db, productId, profile.credentialRef);
+}
+
+export async function loadLocalInferenceEngineCatalog(db, product, { machineId, observedAt = Date.now() } = {}) {
+  if (typeof machineId !== "string" || !/^machine:[a-f0-9]{64}$/.test(machineId)) {
+    throw new TypeError("Une identité de machine est requise pour construire le catalogue local des moteurs.");
+  }
+  const profiles = await loadInferenceProfiles(db, product, { machineId });
+  return localProfilesToEngineCatalog(profiles, machineId, { observedAt });
 }
