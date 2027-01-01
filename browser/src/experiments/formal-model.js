@@ -34,6 +34,9 @@ export function createFormalExperimentState(value = {}) {
     if (run.checkpointVersion === undefined) run.checkpointVersion = run.status === "completed" ? 0 : 1;
     // Keep legacy aggregate results opaque; only checkpointVersion 1 uses the item-level contract.
     if (run.results === undefined) run.results = [];
+    if (run.executionId === undefined) run.executionId = null;
+    if (run.inFlightItemId === undefined) run.inFlightItemId = null;
+    if (run.indeterminateItemIds === undefined) run.indeterminateItemIds = [];
   }
   return state;
 }
