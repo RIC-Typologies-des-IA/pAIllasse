@@ -296,7 +296,7 @@ StartProviderCall(c) ==
   /\ auditTrace' = Append(auditTrace, [kind |-> "started", capability |-> c,
                                       provider |-> ProviderFor(c), model |-> ModelFor(c),
                                       secretVersion |-> secretVersion[ProviderFor(c)]])
-  /\ UNCHANGED <<bindMode, tlsEnabled, allowedOrigins, pairedOrigins, pairingChallenges,
+  /\ UNCHANGED <<gatewayState, bindMode, tlsEnabled, allowedOrigins, pairedOrigins, pairingChallenges,
                  sessionActive, sessionOrigin, sessionScopes, sessionExpires,
                  secretState, secretVersion, vaultSecretRefs, browserSecretRefs,
                  modelCatalog>>
