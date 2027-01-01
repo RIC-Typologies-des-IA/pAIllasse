@@ -192,8 +192,16 @@ try {
   await presenterPage.getByRole("button", { name: "Suivre", exact: true }).click();
 
   const peerSelect = ownerPage.locator(".project-presentation-peer-select");
-  await waitFor(async () => await peerSelect.locator("option").count() === 1,
-    "Le présentateur distant autorisé n'apparaît pas dans la liste des pairs.");
+  try {
+    await waitFor(async () => await peerSelect.locator("option").count() === 1,
+      "Le présentateur distant autorisé n'apparaît pas dans la liste des pairs.");
+  } catch {
+    const peers = await peerSelect.evaluate(select => ({ hidden: select.hidden, options: [...select.options].map(option => option.value) }));
+    const ownerPresentation = await ownerPage.locator(".project-presentation-status").textContent();
+    const ownerStatus = await ownerPage.locator(".project-status").textContent();
+    const presenterStatus = await presenterPage.locator(".project-status").textContent();
+    throw new Error("Pairs présentateurs absents : " + JSON.stringify({ peers, ownerPresentation, ownerStatus, presenterStatus }));
+  }
   const peerId = await peerSelect.locator("option").first().getAttribute("value");
   await peerSelect.selectOption(peerId);
   await ownerPage.getByRole("button", { name: "Inviter comme co-présentateur" }).click();
