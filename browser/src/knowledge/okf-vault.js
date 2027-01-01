@@ -436,7 +436,7 @@ export async function syncOkfProject({ projectId, vault, project, stateStore } =
   const applied = await applyOkfVaultSyncPlan({
     plan, vault, project, baseline: state.baseline || []
   });
-  const changed = applied.applied.some(item => ["push-local", "pull-local", "pull-new"].includes(item.kind));
+  const changed = applied.applied.some(item => item.kind !== "unchanged");
   let savedState = state;
   if (changed) {
     savedState = await stateStore.save(projectId, applied.nextBaseline, {
