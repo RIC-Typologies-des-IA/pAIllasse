@@ -1,9 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { IDBFactory } from "fake-indexeddb";
 import {
   createOkfBundle, parseOkfFrontmatter, scanOkfVault, planOkfVaultSync,
   applyOkfVaultSyncPlan, normalizeVaultPath, writeOkfBundle, syncOkfProject, sha256Text,
-  createProjectOkfBundle, importOkfConcepts, resolveOkfSyncConflict
+  createProjectOkfBundle, importOkfConcepts, resolveOkfSyncConflict, createOkfSyncStateStore
 } from "../src/knowledge/okf-vault.js";
 
 function memoryVault(initial = {}) {
@@ -305,4 +306,26 @@ test("resolves a conflict only through an explicit choice and compare-and-swap",
   assert.equal(keepRemote.choice, "remote");
   assert.equal(vault.files.get("notes/a.md"), remoteContent);
   await assert.rejects(resolveOkfSyncConflict({ action, choice: "overwrite", vault, project: {} }), /choix explicite/);
+});
+
+
+test("stores vault cursors in the existing settings store with generation compare-and-swap", async () => {
+  const factory = new IDBFactory();
+  const database = await new Promise((resolve, reject) => {
+    const request = factory.open("okf-sync-test", 1);
+    request.onupgradeneeded = () => request.result.createObjectStore("settings", { keyPath: ["productId", "key"] });
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+  const store = createOkfSyncStateStore(database, "paillasse");
+  const initial = await store.load("project:one");
+  assert.equal(initial.generation, 0);
+  const saved = await store.save("project:one", [{
+    resourceId: "document:one", path: "documents/one.md",
+    localDigest: "a".repeat(64), remoteDigest: "a".repeat(64), remoteRevision: "r1"
+  }], { expectedGeneration: 0 });
+  assert.equal(saved.generation, 1);
+  assert.equal((await store.load("project:one")).baseline.length, 1);
+  await assert.rejects(store.save("project:one", [], { expectedGeneration: 0 }), /autre onglet/);
+  database.close();
 });
