@@ -1,6 +1,6 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
 import { createBlock, createBlockDocument } from "../documents/block-model.js";
-import { createProjectCatalogEntry, listProjectCatalogEntries, renameProjectCatalogEntry, archiveProjectCatalogEntry } from "../documents/project-catalog.js";
+import { createProjectCatalogEntry, createProjectCatalogCollection, listProjectCatalogEntries, listProjectCatalogCollections, renameProjectCatalogEntry, archiveProjectCatalogEntry, moveProjectCatalogEntry } from "../documents/project-catalog.js";
 import {
   createLocalProject, listLocalProjects, createProjectSharePackage,
   createProjectRoomInvitation, acceptProjectSharePackage, openLocalProjectRoom,
@@ -523,6 +523,18 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
   function renderCatalogRoom(panel) {
     const intro = el("p", "", "Bibliothèque collaborative : les entrées sont synchronisées dans le catalogue partagé du projet.");
     const createPanel = el("section", "project-library-create");
+    const collectionTitleInput = input("Nom de la collection", "Nom de la collection");
+    const createCollection = button("Créer une collection", "button button-secondary", () => {
+      if (!room?.permissions.includes("write")) return;
+      try {
+        const collectionId = "collection-" + crypto.randomUUID();
+        room.blocks.insertBlock(createProjectCatalogCollection({ collectionId, title: collectionTitleInput.value }));
+        collectionTitleInput.value = "";
+        renderCatalog();
+        status.textContent = "Collection créée dans le catalogue partagé.";
+      } catch (error) { status.textContent = error?.message || "Création de la collection impossible."; }
+    });
+    createCollection.disabled = !room.permissions.includes("write");
     const titleInput = input("Nom du nouveau document", "Nom du nouveau document");
     const create = button("Créer un document", "button button-primary", async () => {
       if (!room?.permissions.includes("write")) return;
@@ -535,7 +547,8 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       catch (error) { status.textContent = error?.message || "Création du document impossible."; }
     });
     create.disabled = !room.permissions.includes("write");
-    createPanel.append(titleInput, create);
+    createPanel.append(el("h4", "", "Collections"), collectionTitleInput, createCollection,
+      el("h4", "", "Nouveau document"), titleInput, create);
     panel.append(intro, createPanel, el("h3", "", "Documents du projet"));
     catalogListing = el("div", "project-library-list");
     panel.append(catalogListing);
@@ -559,28 +572,55 @@ export async function renderProjectsWorkspace({ root, product, storageState, onB
       return;
     }
     const entries = listProjectCatalogEntries(snapshot);
+    const collections = listProjectCatalogCollections(snapshot);
     catalogListing.replaceChildren();
-    if (!entries.length) catalogListing.append(el("p", "project-empty", "Aucun document dans ce projet."));
-    for (const entry of entries) {
-      const row = el("article", "project-library-item");
-      row.append(el("strong", "", entry.title),
-        button("Ouvrir", "button button-secondary", async () => {
-          try {
-            await openDocument(entry.resourceId, entry.title,
-              room.permissions.includes("write") && entry.resourceId !== activeProject.documentResourceId);
-          } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
-        }));
-      if (room.permissions.includes("write")) {
-        row.append(button("Renommer", "button button-small button-secondary", () => {
-          const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.title);
-          if (nextTitle === null || !nextTitle.trim()) return;
-          renameProjectCatalogEntry(room.blocks, entry.id, nextTitle);
-        }), button("Archiver", "button button-small button-secondary", () => {
-          archiveProjectCatalogEntry(room.blocks, entry.id);
-        }));
+    const groups = [{ id: null, title: "Sans collection" },
+      ...collections.map(collection => ({ id: collection.collectionId, title: collection.title }))];
+    for (const group of groups) {
+      const groupEntries = entries.filter(entry => (entry.collectionId || null) === group.id);
+      if (!groupEntries.length && group.id !== null) continue;
+      const section = el("section", "project-library-collection");
+      section.dataset.collectionId = group.id || "";
+      section.append(el("h4", "", group.title));
+      for (const entry of groupEntries) {
+        const row = el("article", "project-library-item");
+        row.append(el("strong", "", entry.title),
+          button("Ouvrir", "button button-secondary", async () => {
+            try {
+              await openDocument(entry.resourceId, entry.title,
+                room.permissions.includes("write") && entry.resourceId !== activeProject.documentResourceId);
+            } catch (error) { status.textContent = error?.message || "Ouverture du document impossible."; }
+          }));
+        if (room.permissions.includes("write")) {
+          const collectionSelect = el("select", "project-field");
+          collectionSelect.setAttribute("aria-label", "Collection du document " + entry.title);
+          const unfiled = el("option", "", "Sans collection");
+          unfiled.value = "";
+          collectionSelect.append(unfiled);
+          for (const collection of collections) {
+            const option = el("option", "", collection.title);
+            option.value = collection.collectionId;
+            collectionSelect.append(option);
+          }
+          collectionSelect.value = entry.collectionId || "";
+          collectionSelect.addEventListener("change", () => {
+            try { moveProjectCatalogEntry(room.blocks, entry.id, collectionSelect.value || null); }
+            catch (error) { status.textContent = error?.message || "Déplacement impossible."; }
+          });
+          row.append(collectionSelect,
+            button("Renommer", "button button-small button-secondary", () => {
+              const nextTitle = globalThis.prompt("Nouveau titre du document :", entry.title);
+              if (nextTitle === null || !nextTitle.trim()) return;
+              renameProjectCatalogEntry(room.blocks, entry.id, nextTitle);
+            }), button("Archiver", "button button-small button-secondary", () => {
+              archiveProjectCatalogEntry(room.blocks, entry.id);
+            }));
+        }
+        section.append(row);
       }
-      catalogListing.append(row);
+      catalogListing.append(section);
     }
+    if (!entries.length) catalogListing.append(el("p", "project-empty", "Aucun document dans ce projet."));
   }
 
   async function leaveRoom() {
