@@ -253,7 +253,9 @@ CompletedRunHasAllResults ==
 RunItemAttemptStateValid ==
   \A r \in Runs :
     /\ (inFlightItem[r] = "none" \/ inFlightItem[r] \in DatasetItemsByRevision[runDataset[r]])
+    /\ (inFlightItem[r] = "none" \/ status[r] = "running")
     /\ indeterminateItems[r] \subseteq DatasetItemsByRevision[runDataset[r]]
+    /\ (indeterminateItems[r] = {} \/ status[r] \in {"failed", "cancelled"})
     /\ inFlightItem[r] \notin runResults[r]
     /\ indeterminateItems[r] \cap runResults[r] = {}
     /\ (inFlightItem[r] = "none" \/ inFlightItem[r] \notin indeterminateItems[r])
