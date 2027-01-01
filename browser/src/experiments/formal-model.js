@@ -575,6 +575,7 @@ function execute(state, command) {
       const run = find(state.runs, command.runId, "Run");
       if (run.status !== "planned") throw new Error("Only a planned run can start.");
       requireId(command.executionId, "run execution id");
+      if (state.runs.some(candidate => candidate.id !== run.id && candidate.executionId === command.executionId)) throw new Error("Run execution ids must be unique.");
       run.status = "running"; run.startedAt = now; run.executionId = command.executionId;
       addProvenance(state, { id: command.provenanceId || run.id + ":started:" + command.executionId, activity: "start-run", used: [run.id], generated: [], agentId, at: now });
       return run;
@@ -625,6 +626,7 @@ function execute(state, command) {
       if (state.runs.some(candidate => candidate.replayOfRunId === run.id)) throw new Error("A Run referenced by a replay cannot be resumed; create a new replay instead.");
       if (run.inFlightItemId !== null || run.indeterminateItemIds.length) throw new Error("Indeterminate Run items require explicit retry authorization before resuming.");
       requireId(command.executionId, "run execution id");
+      if (state.runs.some(candidate => candidate.id !== run.id && candidate.executionId === command.executionId)) throw new Error("Run execution ids must be unique.");
       run.status = "running"; run.endedAt = null; run.error = null; run.checkpointVersion = 1; run.executionId = command.executionId;
       addProvenance(state, { id: command.provenanceId || run.id + ":resumed:" + command.executionId, activity: "resume-run", used: [run.id], generated: [], agentId, at: now });
       return run;
@@ -659,7 +661,7 @@ function execute(state, command) {
       run.executionId = null;
       run.status = command.type === "FAIL_RUN" ? "failed" : "cancelled"; run.endedAt = now;
       if (command.error) run.error = String(command.error);
-      addProvenance(state, { id: command.provenanceId || run.id + ":" + run.status, activity: run.status, used: [run.id], generated: [], agentId, at: now });
+      addProvenance(state, { id: command.provenanceId || run.id + ":" + run.status + ":" + (command.executionId || now), activity: run.status, used: [run.id], generated: [], agentId, at: now });
       return run;
     }
     case "EVALUATE_RUN": {
