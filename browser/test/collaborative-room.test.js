@@ -228,10 +228,26 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       assert.equal(rebasedSelection.start, 6);
       left.publishPresence(null);
       await waitFor(() => rightPresence.some(state => state.peerId === leftSignal.publicKey && state.presence === null));
+      const caret = left.blocks.createRelativeTextSelection("p-1", 6, 6);
+      left.publishPresence({ kind: "text-selection", blockId: "p-1",
+        start: Array.from(caret.start), end: Array.from(caret.end) });
+      await waitFor(() => rightPresence.some(state => state.presence?.start?.join(",") === Array.from(caret.start).join(",") &&
+        state.presence?.end?.join(",") === Array.from(caret.end).join(",")));
+      const receivedCaret = rightPresence.find(state => state.presence?.start?.join(",") === Array.from(caret.start).join(",") &&
+        state.presence?.end?.join(",") === Array.from(caret.end).join(",")).presence;
+      left.blocks.updateBlockText("p-1", 6, 0, "X");
+      await waitFor(() => right.blocks.snapshot().blocks[0].text.includes("Avant XTexte"));
+      const movedCaret = right.blocks.resolveRelativeTextSelection(
+        "p-1", Uint8Array.from(receivedCaret.start), Uint8Array.from(receivedCaret.end)
+      );
+      assert.equal(movedCaret.start, movedCaret.end);
+      assert.equal(movedCaret.start, 7);
+      left.publishPresence(null);
+      await waitFor(() => rightPresence.filter(state => state.peerId === leftSignal.publicKey && state.presence === null).length >= 2);
       left.blocks.setTitle("Guide mis à jour en direct");
       await waitFor(() => right.blocks.snapshot().title === "Guide mis à jour en direct");
       left.comments.createComment({
-        blockId: "p-1", start: 0, end: 5, body: "Commentaire synchronisé.", authorId: "owner-a", id: "shared-thread"
+        blockId: "p-1", start: 7, end: 12, body: "Commentaire synchronisé.", authorId: "owner-a", id: "shared-thread"
       });
       await waitFor(() => right.comments.listComments().some(thread => thread.id === "shared-thread"));
       assert.equal(right.comments.resolveCommentAnchor("shared-thread").quote, "Texte");
