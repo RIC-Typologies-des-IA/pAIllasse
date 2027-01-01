@@ -33,7 +33,7 @@ The File System Access API adapter requires the user to select a directory with 
 
 Bundle export writes only the requested bundle paths. It refuses to overwrite an existing file unless the caller explicitly opts in. An overwrite uses a content digest check to avoid replacing a file that changed after inspection.
 
-The first adapter exposes list, read, and write operations. It does not claim to watch filesystem changes continuously. A caller can rerun synchronization on demand or after a supported external change notification. The current project-room UI exposes the export path. Import and three-way sync are available as core APIs, but concrete adapters for writing each native project resource and a user-facing conflict-resolution panel remain to be integrated.
+The first adapter exposes list, read, and write operations. It does not claim to watch filesystem changes continuously. A caller can rerun synchronization on demand or after a supported external change notification. The current project-room UI exports the main collaborative document, project-visible documents, project conversations, harness releases, and the project operation journal. Personal conversations are excluded by default. The user can opt in to include all of their personal conversations, including conversations unrelated to the selected project. Import and three-way sync are available as core APIs, but concrete adapters for writing each native project resource and a user-facing conflict-resolution panel remain to be integrated.
 
 ## Three-way synchronization
 
