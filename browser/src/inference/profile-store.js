@@ -28,6 +28,7 @@ export function normalizeInferenceProfile(value, { machineId = value?.machineId 
     baseUrl: normalizeApiBase(value.baseUrl),
     model: value.model.trim(),
     credentialRef: value.credentialRef || null,
+    browserCredentialExposureAcknowledged: value.browserCredentialExposureAcknowledged === true,
     ...(machineId ? { machineId, engineId: inferenceEngineId(machineId, value.id) } : {})
   });
 }
@@ -50,6 +51,9 @@ export async function saveInferenceProfile(db, productId, input, { secret = "", 
   const current = Array.isArray(stored) ? stored : defaultProfiles;
   const profile = normalizeInferenceProfile(input, { machineId });
   let credentialRef = profile.credentialRef;
+  if (secret && input?.browserCredentialExposureAcknowledged !== true) {
+    throw new Error("Une confirmation explicite est requise avant de conserver une clé fournisseur dans le navigateur. Préférez une gateway personnelle.");
+  }
   if (secret) {
     credentialRef = "provider-key:" + (profile.engineId || profile.id);
     await saveCredential(db, productId, credentialRef, secret);
@@ -70,8 +74,26 @@ export async function removeInferenceProfile(db, productId, profileId, { default
   return true;
 }
 
+export async function revokeInferenceProfileBrowserCredentialConsent(db, productId, profileId, {
+  defaultProfiles = [], machineId = null
+} = {}) {
+  const stored = await getSetting(db, productId, INFERENCE_PROFILES_KEY);
+  const current = Array.isArray(stored) ? stored : defaultProfiles;
+  const target = current.find(item => item.id === profileId &&
+    (!machineId || !item.machineId || item.machineId === machineId));
+  if (!target || target.browserCredentialExposureAcknowledged !== true) return false;
+  const next = current.map(item => item === target
+    ? { ...item, browserCredentialExposureAcknowledged: false }
+    : item);
+  await putSetting(db, productId, INFERENCE_PROFILES_KEY, next);
+  return normalizeInferenceProfile({ ...target, browserCredentialExposureAcknowledged: false }, { machineId });
+}
+
 export async function credentialForProfile(db, productId, profile) {
   if (!profile?.credentialRef) return "";
+  if (profile.browserCredentialExposureAcknowledged !== true) {
+    throw new Error("Accès au credential direct refusé sans confirmation explicite de son exposition au navigateur.");
+  }
   return loadCredential(db, productId, profile.credentialRef);
 }
 

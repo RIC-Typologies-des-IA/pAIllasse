@@ -62,3 +62,34 @@ test("rejects invalid identifiers before reading or writing IndexedDB", async ()
     await assert.rejects(() => openSharedDocument({ database: db, productId, projectId: "project-a", resourceId: "../guide" }), /Identifiant de ressource/);
   });
 });
+
+test("supports a remote-only Yjs document without reading or writing IndexedDB", async () => {
+  const source = await openSharedDocument({
+    database: null,
+    productId: "org.ric.remote-test",
+    projectId: "project-remote",
+    resourceId: "document-remote",
+    persistLocally: false
+  });
+  const restored = await openSharedDocument({
+    database: null,
+    productId: "org.ric.remote-test",
+    projectId: "project-remote",
+    resourceId: "document-remote",
+    persistLocally: false
+  });
+  try {
+    source.text.insert(0, "Version conservée sur la gateway.");
+    source.metadata.set("storage", "remote");
+    await source.flush();
+    const snapshot = source.encodeStateAsUpdate();
+    restored.applySnapshot(snapshot, { persistLocally: false });
+    assert.equal(restored.text.toString(), "Version conservée sur la gateway.");
+    assert.equal(restored.metadata.get("storage"), "remote");
+    restored.text.insert(restored.text.length, " Mise à jour distante.");
+    await restored.flush();
+    assert.equal(restored.persistLocally, false);
+  } finally {
+    await Promise.all([source.close(), restored.close()]);
+  }
+});

@@ -54,6 +54,32 @@ test("creates a local project and issues a signed, identity-bound invitation pac
   });
 });
 
+
+test("creates a project from a gateway-discovered Nostr relay catalogue", async () => {
+  await withDatabases(async ([ownerDb], productId) => {
+    const seen = [];
+    const gatewayRouter = {
+      async invoke(capabilityId, request) {
+        seen.push({ capabilityId, request });
+        assert.equal(capabilityId, "peer-discovery");
+        assert.equal(request.operation, "get-relays");
+        assert.deepEqual(request.input, {});
+        return {
+          protocol: "nostr",
+          relays: ["wss://relay-one.example", "wss://relay-two.example"],
+          expiresAt: Date.now() + 60_000
+        };
+      }
+    };
+    const project = await createLocalProject(ownerDb, productId, {
+      title: "Projet avec découverte gateway",
+      gatewayRouter
+    });
+    assert.deepEqual(project.relays, ["wss://relay-one.example", "wss://relay-two.example"]);
+    assert.equal(seen.length, 1);
+  });
+});
+
 test("accepts only a valid grant addressed to the local identity and never stores bearer invitation secrets", async () => {
   await withDatabases(async ([ownerDb, guestDb], productId) => {
     const guestIdentity = await createLocalParticipantIdentity(guestDb, productId);

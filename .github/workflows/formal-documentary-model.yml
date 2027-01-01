@@ -1,5 +1,9 @@
 name: Formal documentary model
 
+concurrency:
+  group: formal-model-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   pull_request:
     paths:
@@ -11,6 +15,18 @@ on:
       - "spec/HarnessPinning.cfg"
       - "spec/HarnessBundle.tla"
       - "spec/HarnessBundle.cfg"
+      - "spec/GatewayFabric.tla"
+      - "spec/GatewayFabric.cfg"
+      - "spec/GatewayNetwork.tla"
+      - "spec/GatewayNetwork.cfg"
+      - "spec/GatewayStorage.tla"
+      - "spec/GatewayStorage.cfg"
+      - "spec/GatewayStorageAuthorization.tla"
+      - "spec/GatewayStorageAuthorization.cfg"
+      - "spec/GatewayCredentialVault.tla"
+      - "spec/GatewayCredentialVault.cfg"
+      - "spec/GatewayCredentialExposure.tla"
+      - "spec/GatewayCredentialExposure.cfg"
       - ".github/workflows/formal-documentary-model.yml"
   push:
     branches: [main]
@@ -23,6 +39,18 @@ on:
       - "spec/HarnessPinning.cfg"
       - "spec/HarnessBundle.tla"
       - "spec/HarnessBundle.cfg"
+      - "spec/GatewayFabric.tla"
+      - "spec/GatewayFabric.cfg"
+      - "spec/GatewayNetwork.tla"
+      - "spec/GatewayNetwork.cfg"
+      - "spec/GatewayStorage.tla"
+      - "spec/GatewayStorage.cfg"
+      - "spec/GatewayStorageAuthorization.tla"
+      - "spec/GatewayStorageAuthorization.cfg"
+      - "spec/GatewayCredentialVault.tla"
+      - "spec/GatewayCredentialVault.cfg"
+      - "spec/GatewayCredentialExposure.tla"
+      - "spec/GatewayCredentialExposure.cfg"
       - ".github/workflows/formal-documentary-model.yml"
 
 permissions:
@@ -32,6 +60,7 @@ jobs:
   documentary-lifecycle:
     name: Check documentary lifecycle invariants
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Configure Git SHA-256 object format
         run: git config --global init.defaultObjectFormat sha256
@@ -67,3 +96,33 @@ jobs:
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/InferenceBroker.cfg \
             spec/InferenceBroker.tla
+
+      - name: Model-check multi-gateway capability fabric
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayFabric.cfg \
+            spec/GatewayFabric.tla
+
+      - name: Model-check peer discovery and TURN relay lifecycle
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayNetwork.cfg \
+            spec/GatewayNetwork.tla
+
+      - name: Model-check immutable document storage and revocation
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/GatewayStorage.cfg spec/GatewayStorage.tla
+
+      - name: Model-check exact project and resource storage authorization
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/GatewayStorageAuthorization.cfg spec/GatewayStorageAuthorization.tla
+
+      - name: Model-check local gateway credential vault and browser isolation
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayCredentialVault.cfg \
+            spec/GatewayCredentialVault.tla
+
+      - name: Model-check explicit browser credential exposure opt-in
+        run: |
+          java -cp /tmp/tla2tools.jar tlc2.TLC \
+            -config spec/GatewayCredentialExposure.cfg \
+            spec/GatewayCredentialExposure.tla

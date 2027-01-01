@@ -19,3 +19,4 @@ export {
   approveMachineLinkRequest, acceptMachineLinkCertificate,
   loadLinkedParticipantIdentity, createMachineIdentityProof, verifyMachineIdentityProof
 } from "./machine-identity.js";
+export { createGatewayBackedNostrSignalingSession, createGatewayBackedWebRtcMesh } from "./gateway-network.js";

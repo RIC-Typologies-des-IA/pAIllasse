@@ -52,6 +52,7 @@ function normalizeIceServers(iceServers) {
 export function createWebRtcMesh({
   signaling,
   iceServers = [],
+  iceServersProvider = null,
   authorizePeer,
   projectId = null,
   identityProofProvider = null,
@@ -68,6 +69,9 @@ export function createWebRtcMesh({
       typeof signaling.publicKey !== "string" ||
       !PUBLIC_KEY_PATTERN.test(signaling.publicKey)) {
     throw new TypeError("Une session de signalisation Nostr active est requise.");
+  }
+  if (iceServersProvider !== null && typeof iceServersProvider !== "function") {
+    throw new TypeError("iceServersProvider doit être une fonction.");
   }
   if (typeof authorizePeer !== "function") {
     throw new TypeError("authorizePeer est obligatoire ; les pairs sont refusés par défaut.");
@@ -263,8 +267,13 @@ export function createWebRtcMesh({
     }
   }
 
-  function createPeerConnection(peer, role) {
-    const pc = new RTCPeerConnectionImpl({ iceServers: iceConfiguration });
+  async function createPeerConnection(peer, role) {
+    const suppliedIceServers = iceServersProvider ? await iceServersProvider({
+      peerId: peer.peerId, connectionId: peer.connectionId, role
+    }) : iceConfiguration;
+    const currentIceConfiguration = normalizeIceServers(suppliedIceServers);
+    if (peer.closed || closed) throw new Error("La session WebRTC a été fermée pendant la préparation ICE.");
+    const pc = new RTCPeerConnectionImpl({ iceServers: currentIceConfiguration });
     peer.pc = pc;
     peer.role = role;
     peer.remoteDescriptionSet = false;
@@ -342,7 +351,7 @@ export function createWebRtcMesh({
     if (peer.pc || peer.closed) return;
     peer.offerPromise = (async () => {
       peer.connectionId = randomId();
-      const pc = createPeerConnection(peer, "offerer");
+      const pc = await createPeerConnection(peer, "offerer");
       const channel = pc.createDataChannel("paillasse-sync-v1", { ordered: true });
       await attachDataChannel(peer, channel);
       const offer = await pc.createOffer();
@@ -406,7 +415,7 @@ export function createWebRtcMesh({
     peer.connectionId = payload.connectionId;
     peer.pendingRemoteCandidates.push(...takeQueuedCandidates(peerId, peer.connectionId));
     peer.answerPromise = (async () => {
-      const pc = createPeerConnection(peer, "answerer");
+      const pc = await createPeerConnection(peer, "answerer");
       await pc.setRemoteDescription(payload.description);
       peer.remoteDescriptionSet = true;
       notify(peerId, "remote-description-set", {

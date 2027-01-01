@@ -1,0 +1,16 @@
+{
+  "localId": "personal",
+  "name": "Gateway personnelle",
+  "host": "127.0.0.1",
+  "port": 43821,
+  "basePath": "",
+  "allowedOrigins": [
+    "https://ric-typologies-des-ia.github.io"
+  ],
+  "providerModels": [],
+  "discoveryRelays": [
+    "wss://relay.example.org"
+  ],
+  "turn": null,
+  "documentStorage": null
+}
