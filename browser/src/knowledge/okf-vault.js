@@ -604,3 +604,35 @@ export async function importOkfConcepts({ projectId, vault, project, authorizeIm
   }
   return Object.freeze({ imported, skipped });
 }
+
+
+/** Resolve one planned conflict only after the user chooses the authoritative side. */
+export async function resolveOkfSyncConflict({ action, choice, vault, project } = {}) {
+  if (action?.kind !== "conflict" || !["local", "remote"].includes(choice)) {
+    throw new TypeError("Un conflit OKF et un choix explicite local ou remote sont requis.");
+  }
+  if (choice === "local") {
+    if (!project || typeof project.writeResource !== "function") throw new TypeError("L'adaptateur projet est requis.");
+    const result = await project.writeResource({
+      resourceId: action.resourceId,
+      content: action.localContent,
+      expectedRevision: action.remoteRevision,
+      requestId: "okf-conflict-local:" + action.resourceId + ":" + action.localDigest
+    });
+    const revisionId = requireText(result?.revisionId, "revisionId");
+    return Object.freeze({
+      resourceId: action.resourceId, path: action.path,
+      localDigest: action.localDigest, remoteDigest: result.digest || action.localDigest,
+      remoteRevision: revisionId, choice
+    });
+  }
+  if (!vault || typeof vault.writeFile !== "function") throw new TypeError("L'adaptateur coffre est requis.");
+  await vault.writeFile(action.path, action.remoteContent, {
+    expectedDigest: action.expectedLocalDigest
+  });
+  return Object.freeze({
+    resourceId: action.resourceId, path: action.path,
+    localDigest: action.remoteDigest, remoteDigest: action.remoteDigest,
+    remoteRevision: action.remoteRevision, choice
+  });
+}
