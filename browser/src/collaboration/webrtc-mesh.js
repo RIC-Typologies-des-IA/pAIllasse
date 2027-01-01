@@ -525,17 +525,29 @@ export function createWebRtcMesh({
     });
   }
 
+  function startDiscovery() {
+    if (closed) throw new Error("Le maillage WebRTC est fermé.");
+    if (helloTimer !== null) return;
+    helloTimer = setInterval(() => { void sendHello().catch(error => report(error)); }, helloIntervalMs);
+    void sendHello().catch(error => report(error));
+  }
+
+  function stopDiscovery() {
+    if (helloTimer !== null) clearInterval(helloTimer);
+    helloTimer = null;
+  }
+
   return {
     async start() {
       if (closed) throw new Error("Le maillage WebRTC est fermé.");
       if (started) return;
       unsubscribe = signaling.subscribe(listener => handleMessage(listener));
       started = true;
-      helloTimer = setInterval(() => { void sendHello().catch(error => report(error)); }, helloIntervalMs);
-      try { await sendHello(); }
-      catch (error) { report(error); }
+      startDiscovery();
     },
     closePeer,
+    startDiscovery,
+    stopDiscovery,
     get peerIds() { return [...peers.keys()]; },
     get connectedPeerIds() {
       return [...peers.values()]
@@ -546,8 +558,7 @@ export function createWebRtcMesh({
       if (closed) return;
       for (const peerId of [...peers.keys()]) closePeerInternal(peerId, "mesh-closed");
       closed = true;
-      if (helloTimer !== null) clearInterval(helloTimer);
-      helloTimer = null;
+      stopDiscovery();
       try { unsubscribe?.(); } catch {}
       unsubscribe = null;
       pendingCandidates.clear();

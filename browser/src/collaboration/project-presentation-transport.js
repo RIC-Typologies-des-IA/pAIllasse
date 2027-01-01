@@ -376,6 +376,7 @@ export function createProjectPresentationTransport({
       lastSequence = -1;
       endedSessions.clear();
       const sessionId = randomId();
+      await mesh?.startDiscovery?.();
       session = createPresentationSession({
         sessionId,
         projectId: projectId,
@@ -492,6 +493,7 @@ export function createProjectPresentationTransport({
         session.end(localParticipantId);
         broadcast("ended", { epoch: snapshot.epoch });
         publishSnapshot();
+        mesh?.stopDiscovery?.();
       } else if (!send(snapshot.coordinatorId, "end-intent", {
         actorId: localParticipantId, epoch: snapshot.epoch
       })) throw new Error("Le séquenceur de présentation n'est pas joignable.");
