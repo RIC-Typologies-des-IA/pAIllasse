@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   createOkfBundle, parseOkfFrontmatter, scanOkfVault, planOkfVaultSync,
-  applyOkfVaultSyncPlan, normalizeVaultPath
+  applyOkfVaultSyncPlan, normalizeVaultPath, writeOkfBundle, syncOkfProject, sha256Text
 } from "../src/knowledge/okf-vault.js";
 
 function memoryVault(initial = {}) {
@@ -134,4 +134,85 @@ test("leaves conflicts and missing files pending without deleting remote history
   });
   const result = await applyOkfVaultSyncPlan({ plan, vault: memoryVault(), project: {}, baseline: [] });
   assert.equal(result.pending[0].kind, "local-missing");
+});
+
+
+test("writes a bundle into a subdirectory without touching existing Obsidian configuration", async () => {
+  const vault = memoryVault({ ".obsidian/app.json": "{\"theme\":\"dark\"}" });
+  const bundle = createOkfBundle({
+    title: "Vault", description: "Test bundle.",
+    concepts: [{ path: "notes/a.md", type: "Note", title: "A", body: "Body." }]
+  });
+  await writeOkfBundle(vault, bundle, { prefix: "paillasse-project" });
+  assert.equal(vault.files.get(".obsidian/app.json"), "{\"theme\":\"dark\"}");
+  assert.ok(vault.files.has("paillasse-project/index.md"));
+  assert.ok(vault.files.has("paillasse-project/notes/a.md"));
+  await assert.rejects(writeOkfBundle(vault, bundle, { prefix: "paillasse-project" }), /existe déjà/);
+});
+
+test("sync orchestrator pushes a local edit and persists the next generation", async () => {
+  const { createOkfBundle } = await import("../src/knowledge/okf-vault.js");
+  const original = '---\ntype: Project Document\ntitle: "Protocol"\nx-paillasse:\n  project_id: "project:one"\n  resource_id: "document:one"\n  revision_id: "r1"\n---\n\nOld\n';
+  const updated = original.replace("Old", "New");
+  const vault = memoryVault({
+    "index.md": '---\nokf_version: "0.3"\ntitle: "Project"\n---\n\n# Project\n',
+    "documents/protocol.md": updated
+  });
+  const oldDigest = await sha256Text(original);
+  const state = {
+    generation: 3,
+    baseline: [{ resourceId: "document:one", path: "documents/protocol.md",
+      localDigest: oldDigest, remoteDigest: oldDigest, remoteRevision: "r1" }]
+  };
+  let saved = null;
+  const stateStore = {
+    async load() { return state; },
+    async save(projectId, baseline, options) {
+      saved = { projectId, baseline, options };
+      return { generation: options.expectedGeneration + 1, baseline };
+    }
+  };
+  const writes = [];
+  const result = await syncOkfProject({
+    projectId: "project:one", vault, stateStore,
+    project: {
+      async listResources() {
+        return [{ resourceId: "document:one", path: "documents/protocol.md", content: original, revisionId: "r1" }];
+      },
+      async writeResource(input) {
+        writes.push(input);
+        return { revisionId: "r2", digest: await sha256Text(input.content) };
+      }
+    }
+  });
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].expectedRevision, "r1");
+  assert.match(writes[0].requestId, /^okf-sync:document:one:/);
+  assert.equal(saved.projectId, "project:one");
+  assert.equal(saved.options.expectedGeneration, 3);
+  assert.equal(result.state.generation, 4);
+});
+
+test("sync orchestrator keeps a missing local note pending and never deletes its remote resource", async () => {
+  const vault = memoryVault({
+    "index.md": '---\nokf_version: "0.3"\ntitle: "Project"\n---\n\n# Project\n'
+  });
+  const state = {
+    generation: 1,
+    baseline: [{ resourceId: "document:gone", path: "documents/gone.md",
+      localDigest: "0".repeat(64), remoteDigest: "0".repeat(64), remoteRevision: "r1" }]
+  };
+  let writes = 0;
+  let saves = 0;
+  const result = await syncOkfProject({
+    projectId: "project:one", vault,
+    stateStore: { async load() { return state; }, async save() { saves++; } },
+    project: { async listResources() {
+      return [{ resourceId: "document:gone", path: "documents/gone.md", content: "still here", revisionId: "r2" }];
+    }, async writeResource() { writes++; } }
+  });
+  assert.equal(result.plan.actions[0].kind, "local-missing");
+  assert.equal(result.applied.pending.length, 1);
+  assert.equal(writes, 0);
+  assert.equal(saves, 0);
 });
