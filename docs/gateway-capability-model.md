@@ -190,7 +190,7 @@ La CLI sait maintenant configurer `turn-relay` avec un secret partagé coturn st
 
 ## Stockage documentaire par gateway
 
-La capacité `document-storage` est maintenant disponible comme capacité indépendante du runtime personnel. Elle expose deux opérations, `store-object` et `read-object`, sur des objets adressés par leur digest SHA-256. Le stockage est immuable : un contenu déjà présent à cette adresse n'est jamais remplacé. Les identifiants projet, ressource et révision sont validés avant tout accès au système de fichiers.
+La capacité `document-storage` est maintenant disponible comme capacité indépendante du runtime personnel. Elle expose deux opérations, `store-object` et `read-object`, sur des objets adressés par leur digest SHA-256 et physiquement cloisonnés par projet, ressource et révision. Connaître le digest d'un autre document ne permet donc pas de lire son objet sous une ressource autorisée différente. Le stockage est immuable : un contenu déjà présent à cette adresse n'est jamais remplacé. Les identifiants projet, ressource et révision sont validés avant tout accès au système de fichiers.
 
 L'adaptateur exige une politique `authorize` fournie par l'intégrateur et l'applique séparément à chaque lecture et écriture, avec l'identité authentifiée et le contexte projet/ressource/révision. Il ne propose aucune opération de suppression. Les octets sont opaques ; le modèle recommandé est de chiffrer côté client avant envoi afin que la gateway de stockage ne détienne pas les clés de déchiffrement. La PWA peut ainsi choisir cette gateway pour le stockage sans lui confier la logique métier documentaire.
 
