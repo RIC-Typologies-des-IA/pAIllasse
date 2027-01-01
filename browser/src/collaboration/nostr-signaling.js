@@ -1,7 +1,22 @@
-import { SimplePool } from "nostr-tools/pool";
+import { SimplePool, useWebSocketImplementation } from "nostr-tools/pool";
 import {
   finalizeEvent, generateSecretKey, getPublicKey, verifyEvent
 } from "nostr-tools/pure";
+
+// nostr-tools 2.x can queue a WebSocket.send() on its connection promise and
+// execute it after the socket has entered CLOSING. A final CLOSE frame in that
+// state is already moot; ignore it at the browser boundary instead of leaking
+// an InvalidStateError into the application.
+const NativeWebSocket = globalThis.WebSocket;
+if (typeof NativeWebSocket === "function") {
+  class ClosingSafeWebSocket extends NativeWebSocket {
+    send(data) {
+      if (this.readyState >= NativeWebSocket.CLOSING) return;
+      return super.send(data);
+    }
+  }
+  useWebSocketImplementation(ClosingSafeWebSocket);
+}
 
 export const NOSTR_SIGNAL_KIND = 20000;
 export const NOSTR_SIGNAL_PROTOCOL = "paillasse-collaboration-v1";
