@@ -329,3 +329,18 @@ test("stores vault cursors in the existing settings store with generation compar
   await assert.rejects(store.save("project:one", [], { expectedGeneration: 0 }), /autre onglet/);
   database.close();
 });
+
+
+test("reads YAML 1.2 flow collections and rejects duplicate frontmatter keys", () => {
+  const parsed = parseOkfFrontmatter([
+    "---", "type: Reference", "title: Flow style",
+    "tags: [research, \"portable format\"]",
+    "x-paillasse: { project_id: \"project:one\", resource_id: \"document:one\" }",
+    "---", "", "Body"
+  ].join("\n"));
+  assert.deepEqual(parsed.metadata.tags, ["research", "portable format"]);
+  assert.equal(parsed.metadata["x-paillasse"].resource_id, "document:one");
+  assert.throws(() => parseOkfFrontmatter([
+    "---", "type: Reference", "type: Duplicate", "---", "", "Body"
+  ].join("\n")), /duplicate|unique|already set/i);
+});
