@@ -203,7 +203,7 @@ StateConstraint ==
 
 StoredVersionsAreMonotonic == [] [storedVersions \subseteq storedVersions']_vars
 VersionDigestsAreImmutable ==
-  [] (\A v \in Versions : versionDigest[v] # NoDigest => versionDigest'[v] = versionDigest[v])
+  [] [\A v \in Versions : versionDigest[v] # NoDigest => versionDigest'[v] = versionDigest[v]]_vars
 PublishedVersionsAreMonotonic == [] [publishedVersions \subseteq publishedVersions']_vars
 AcquiredVersionsAreMonotonic == [] [acquiredVersions \subseteq acquiredVersions']_vars
 HistoricalReadsAreMonotonic == [] [historicalReads \subseteq historicalReads']_vars
