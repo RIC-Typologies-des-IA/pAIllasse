@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { createHmac } from "node:crypto";
 import { readFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
 import { createEncryptedSecretVault } from "../src/secret-vault.mjs";
 import {
   createGatewayMachineLinkRequest,
@@ -67,8 +68,42 @@ async function withUnlockedVault(filePath, run) {
   finally { vault.lock(); }
 }
 
+function buildDocumentStorageConfig(config, configDirectory) {
+  if (config === undefined || config === null) return null;
+  if (!config || typeof config !== "object" || Array.isArray(config) ||
+      typeof config.directory !== "string" || !config.directory.trim() ||
+      !Array.isArray(config.grants) || config.grants.length < 1 || config.grants.length > 10_000) {
+    throw new Error("documentStorage doit déclarer un répertoire et une liste explicite de grants.");
+  }
+  const grants = config.grants.map(grant => {
+    if (!grant || typeof grant !== "object" || Array.isArray(grant) ||
+        typeof grant.projectId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/.test(grant.projectId) ||
+        typeof grant.resourceId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/.test(grant.resourceId) ||
+        typeof grant.identityId !== "string" || !grant.identityId.trim() || grant.identityId.length > 256 ||
+        !Array.isArray(grant.permissions) || grant.permissions.length < 1 ||
+        grant.permissions.some(permission => !["read", "write"].includes(permission)) ||
+        new Set(grant.permissions).size !== grant.permissions.length) {
+      throw new Error("Grant documentStorage invalide : projet, ressource, identité et permissions read/write sont requis.");
+    }
+    return Object.freeze({
+      projectId: grant.projectId, resourceId: grant.resourceId,
+      identityId: grant.identityId, permissions: Object.freeze([...grant.permissions])
+    });
+  });
+  return {
+    rootDirectory: resolve(configDirectory, config.directory),
+    authorize: async ({ principal, projectId, resourceId, operation }) => {
+      const permission = operation === "store-object" ? "write" : operation === "read-object" ? "read" : null;
+      return grants.some(grant => grant.projectId === projectId &&
+        grant.resourceId === resourceId && grant.identityId === principal.identityId &&
+        permission && grant.permissions.includes(permission));
+    }
+  };
+}
+
 async function startGateway(vaultPath, configPath) {
   const config = JSON.parse(await readFile(configPath, "utf8"));
+  const documentStorage = buildDocumentStorageConfig(config.documentStorage, dirname(resolve(configPath)));
   if (!Array.isArray(config.allowedOrigins) || config.allowedOrigins.length < 1 ||
       typeof config.localId !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$/.test(config.localId) ||
       typeof config.name !== "string" || !config.name.trim() ||
@@ -105,6 +140,7 @@ async function startGateway(vaultPath, configPath) {
       createIdentityProof: payload => signer.createIdentityProof(payload),
       allowedOrigins: config.allowedOrigins,
       providerModels: config.providerModels || [],
+      documentStorage,
       host: config.host || "127.0.0.1",
       port: Number.isInteger(config.port) ? config.port : 43821,
       allowedHosts: config.allowedHosts,
