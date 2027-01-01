@@ -2,7 +2,7 @@ import * as Y from "yjs";
 import { assertBlockDocument } from "./block-model.js";
 
 const SCHEMA = "paillasse/yjs-block-document";
-const VERSION = 1;
+const VERSION = 2;
 const META_KEY = "paillasse.block-document.meta.v1";
 const ORDER_KEY = "paillasse.block-document.order.v1";
 const BLOCKS_KEY = "paillasse.block-document.blocks.v1";
@@ -115,6 +115,54 @@ export function createYjsBlockDocumentAdapter(doc) {
   const order = doc.getArray(ORDER_KEY);
   const blocks = doc.getMap(BLOCKS_KEY);
   const versions = doc.getMap(VERSIONS_KEY);
+
+  // Version 1 stored table rows as arrays of Y.Text cells. Version 2 uses
+  // stable column IDs and row maps so concurrent column edits stay rectangular.
+  // Upgrade persisted documents before exposing snapshots or write operations.
+  if (meta.get("schema") === SCHEMA && meta.get("version") !== VERSION) {
+    if (meta.get("version") !== 1) throw new Error("Version de document Yjs non prise en charge.");
+    const migrations = [];
+    for (const [blockId, record] of blocks.entries()) {
+      if (!(record instanceof Y.Map) || record.get("type") !== "table") continue;
+      const columns = record.get("columns");
+      const rows = record.get("rows");
+      if (columns instanceof Y.Array && rows instanceof Y.Array &&
+          rows.toArray().every(row => row instanceof Y.Map)) continue;
+      if (columns !== undefined || !(rows instanceof Y.Array)) {
+        throw new Error("Structure de tableau historique invalide : " + blockId);
+      }
+      const legacyRows = rows.toArray();
+      if (!legacyRows.length || legacyRows.some(row => !(row instanceof Y.Array))) {
+        throw new Error("Lignes de tableau historique invalides : " + blockId);
+      }
+      const values = legacyRows.map(row => row.toArray().map(cell => {
+        if (!(cell instanceof Y.Text)) throw new Error("Cellule de tableau historique invalide : " + blockId);
+        return cell.toString();
+      }));
+      const width = values[0].length;
+      if (!width || values.some(row => row.length !== width)) {
+        throw new Error("Tableau historique non rectangulaire : " + blockId);
+      }
+      migrations.push({ record, values, columnIds: Array.from({ length: width }, (_, index) => "column-" + index) });
+    }
+    doc.transact(() => {
+      for (const migration of migrations) {
+        const columns = new Y.Array();
+        columns.insert(0, migration.columnIds);
+        const rows = new Y.Array();
+        rows.insert(0, migration.values.map(values => {
+          const row = new Y.Map();
+          migration.columnIds.forEach((columnId, index) => row.set(columnId, sharedText(values[index])));
+          return row;
+        }));
+        migration.record.set("columns", columns);
+        migration.record.set("rows", rows);
+      }
+      meta.set("version", VERSION);
+      const clientKey = String(doc.clientID);
+      versions.set(clientKey, (versions.get(clientKey) || 0) + 1);
+    }, ORIGIN);
+  }
 
   function assertReady() {
     if (meta.get("schema") !== SCHEMA || meta.get("version") !== VERSION) {
