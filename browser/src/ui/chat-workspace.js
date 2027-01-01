@@ -673,6 +673,34 @@ export async function renderChatWorkspace({ root, product, storageState, onOpenD
         const caps = (gateway.manifest?.capabilities || []).map(item => item.id).join(", ") || "Manifeste indisponible";
         row.append(element("span", "", gateway.name + " · " + gateway.connectionStatus + " · " + caps));
         for (const capability of gateway.manifest?.capabilities || []) {
+          const selection = await getGatewayRouteSelection(database, productId, capability.id);
+          const modelSelect = element("select");
+          modelSelect.setAttribute("aria-label", "Modèle pour " + capability.id + " via " + gateway.name);
+          for (const model of capability.models || []) {
+            const option = element("option", "", model.label || model.id);
+            option.value = model.id;
+            modelSelect.append(option);
+          }
+          if (capability.models?.length) {
+            const selected = selection.mode === "gateway" && selection.gatewayId === gateway.gatewayId
+              ? selection.selectedModelId : capability.models[0].id;
+            modelSelect.value = capability.models.some(model => model.id === selected)
+              ? selected : capability.models[0].id;
+            row.append(modelSelect);
+          }
+          const hasGrant = (gateway.grants || []).some(grant => grant.capabilityId === capability.id);
+          const canRoute = hasGrant && gatewaySessions.has(gateway.gatewayId) &&
+            gateway.connectionStatus === "authenticated" && gateway.trustStatus === "trusted";
+          const useButton = button("Utiliser cette gateway pour " + capability.id, "button button-small button-primary", async () => {
+            const selectedModelId = capability.models?.length ? modelSelect.value : null;
+            await setGatewayRoute(database, productId, capability.id, {
+              mode: "gateway", gatewayId: gateway.gatewayId, selectedModelId
+            });
+            await refreshKnownGateways();
+            setStatus("Capacité " + capability.id + " routée vers " + gateway.name + ".", "success");
+          });
+          useButton.disabled = !canRoute;
+          row.append(useButton);
           row.append(button("Passer " + capability.id + " en direct", "button button-small", async () => {
             await setGatewayRoute(database, productId, capability.id, { mode: "direct" });
             await refreshKnownGateways();
