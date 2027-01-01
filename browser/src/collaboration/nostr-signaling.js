@@ -188,7 +188,7 @@ export async function createNostrSignalingSession({
   let subscription = null;
   let closed = false;
   let activePublications = 0;
-  let destroyPoolWhenIdle = false;
+  let closeResourcesWhenIdle = false;
   let readySettled = false;
   let readyTimer = null;
   let resolveReady, rejectReady;
@@ -286,6 +286,14 @@ export async function createNostrSignalingSession({
     throw error;
   }
 
+  function closeRelayResources() {
+    try { subscription?.close("pAIllasse signaling session closed"); } catch {}
+    subscription = null;
+    if (ownsPool) {
+      try { pool.destroy(); } catch {}
+    }
+  }
+
   async function send(type, payload, { to = null } = {}) {
     if (closed) throw new Error("La session de signalisation est fermée.");
     if (!MESSAGE_TYPES.has(type)) throw new TypeError("Type de signalisation inconnu.");
@@ -333,9 +341,7 @@ export async function createNostrSignalingSession({
     } finally {
       if (timer !== undefined) clearTimeout(timer);
       activePublications--;
-      if (destroyPoolWhenIdle && activePublications === 0 && ownsPool) {
-        try { pool.destroy(); } catch {}
-      }
+      if (closeResourcesWhenIdle && activePublications === 0) closeRelayResources();
     }
   }
 
@@ -354,15 +360,12 @@ export async function createNostrSignalingSession({
     close() {
       if (closed) return;
       closed = true;
-      try { subscription?.close("pAIllasse signaling session closed"); } catch {}
-      if (ownsPool) {
-        if (activePublications === 0) {
-          try { pool.destroy(); } catch {}
-        } else {
-          // SimplePool may share relay sockets between subscriptions and
-          // publications. Let in-flight publishes settle before destroying it.
-          destroyPoolWhenIdle = true;
-        }
+      if (activePublications === 0) {
+        closeRelayResources();
+      } else {
+        // SimplePool may share relay sockets between subscriptions and
+        // publications. Closing either side can invalidate an in-flight send.
+        closeResourcesWhenIdle = true;
       }
       invitationSecret.fill(0);
       secretKey.fill(0);
