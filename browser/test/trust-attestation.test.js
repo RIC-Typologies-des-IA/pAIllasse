@@ -73,6 +73,10 @@ test("rejects session substitution, expired attestations and tampering", async (
     })).reason, "session-key-required");
     assert.equal((await verifyTrustAttestation(attestation, {
       projectId: "project-a", ownerPublicKey: owner.publicKey,
+      sessionPublicKey: challenge.sessionPublicKey, now, maxFutureSkewMs: -1
+    })).reason, "invalid-clock-skew");
+    assert.equal((await verifyTrustAttestation(attestation, {
+      projectId: "project-a", ownerPublicKey: owner.publicKey,
       sessionPublicKey: challenge.sessionPublicKey, now: now + 2000
     })).reason, "invalid-attestation-fields");
     const tampered = { ...attestation, method: "video-call" };
