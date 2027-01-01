@@ -253,7 +253,11 @@ try {
       presenterStatus === "Aucune présentation active.";
   }, "La fin de session n'a pas été propagée aux deux contextes.");
 
-  if (errors.length) throw new Error("Erreurs navigateur : " + errors.join(" | "));
+  if (errors.length) {
+    const bundle = (await readFile(path.join(root, "app.bundle.js"), "utf8")).split("\n");
+    console.error("Bundle source around WebSocket.send:", bundle[11]?.slice(75800, 76400));
+    throw new Error("Erreurs navigateur : " + errors.join(" | "));
+  }
   console.log("Project presentation browser smoke passed: two independent BrowserContexts, real WebRTC DataChannels, isolated Nostr scopes, signed presenter grant, co-presentation, accepted handoff, sequenced scroll command and session end.");
 
   // The assertions above cover the complete user-visible lifecycle. Detach the
