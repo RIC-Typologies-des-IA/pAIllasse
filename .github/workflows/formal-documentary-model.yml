@@ -103,7 +103,7 @@ jobs:
             -config spec/GatewayNetwork.cfg \
             spec/GatewayNetwork.tla
 
-      - name: Model-check local gateway credential vault and browser isolation
+      - name: Model-check immutable document storage and revocation\n        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/GatewayStorage.cfg spec/GatewayStorage.tla\n\n      - name: Model-check local gateway credential vault and browser isolation
         run: |
           java -cp /tmp/tla2tools.jar tlc2.TLC \
             -config spec/GatewayCredentialVault.cfg \
