@@ -138,6 +138,30 @@ DetectConcurrentConflict ==
                  revoked, acquiredHistory, historyReadable, syncCount,
                  syncCountAtRevocation>>
 
+ResolveKeepLocal ==
+  /\ conflict /\ connected /\ authorized /\ ~revoked
+  /\ remoteRevision' = localRevision
+  /\ baseLocalRevision' = localRevision
+  /\ baseRemoteRevision' = localRevision
+  /\ conflict' = FALSE
+  /\ syncCount' = syncCount + 1
+  /\ lastOperation' = "push"
+  /\ UNCHANGED <<localPresent, remotePresent, localRevision, connected,
+                 authorized, revoked, acquiredHistory, historyReadable,
+                 syncCountAtRevocation>>
+
+ResolveKeepRemote ==
+  /\ conflict /\ connected /\ authorized /\ ~revoked
+  /\ localRevision' = remoteRevision
+  /\ baseLocalRevision' = remoteRevision
+  /\ baseRemoteRevision' = remoteRevision
+  /\ conflict' = FALSE
+  /\ syncCount' = syncCount + 1
+  /\ lastOperation' = "pull"
+  /\ UNCHANGED <<localPresent, remotePresent, remoteRevision, connected,
+                 authorized, revoked, acquiredHistory, historyReadable,
+                 syncCountAtRevocation>>
+
 RemoveLocalFile ==
   /\ localPresent
   /\ localPresent' = FALSE
@@ -157,6 +181,8 @@ Next ==
   \/ PushLocalChange
   \/ PullRemoteChange
   \/ DetectConcurrentConflict
+  \/ ResolveKeepLocal
+  \/ ResolveKeepRemote
   \/ RemoveLocalFile
   \/ UNCHANGED vars
 
