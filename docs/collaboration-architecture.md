@@ -40,7 +40,7 @@ Les méthodes de vérification ont des garanties différentes et restent explici
 
 Le parcours standard masque le jargon cryptographique. Il présente le nom déclaré comme non vérifié, explique le projet et les permissions, montre l'étape en cours et laisse le choix d'une méthode adaptée. La reconnaissance de la personne et l'octroi de permissions sont deux décisions séparées. Des alternatives accessibles sont prévues si caméra, audio, smartphone ou biométrie ne sont pas disponibles.
 
-Aucune vidéo ni donnée biométrique n'est conservée par défaut. Les défis sont frais, liés à la session et à usage unique.
+Aucune vidéo ni donnée biométrique n'est conservée par défaut. Les défis doivent être frais et liés à la session ; leur consommation unique doit être garantie par un registre anti-rejeu persistant, qui reste à livrer.
 
 ## Autorisation, révocation et fonctionnement hors ligne
 
