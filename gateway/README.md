@@ -7,7 +7,10 @@ This package contains a runnable personal gateway service and its enrollment too
 - src/secret-vault.mjs: encrypted AES-256-GCM vault, scrypt key derivation, atomic writes, private file permissions, idle lock.
 - src/local-server.mjs: exact-origin and exact-host HTTP boundary, loopback HTTP / LAN HTTPS enforcement, one-time pairing codes, scoped short-lived sessions, self-revocation.
 - src/provider-adapter.mjs: server-side alias-to-provider resolution; injects credentials from the vault and rejects client-supplied secrets or upstream destinations.
-- src/runtime.mjs: composes the vault, shared pAIllasse gateway protocol, local session authority and provider adapters.
+- src/network-capability-handlers.mjs: authenticated NOSTR discovery and short-lived TURN credential issuance.
+- src/document-storage.mjs: immutable SHA-256 content-addressed document objects with per-operation authorization.
+- src/document-storage-config.mjs: strict project/resource/participant ACL parsing for the CLI.
+- src/runtime.mjs: composes the vault, shared pAIllasse gateway protocol, local session authority and independently advertised provider, network and storage capabilities.
 - scripts/vault.mjs: terminal-only vault initialization, credential provisioning, removal and metadata listing.
 - src/machine-identity.mjs: machine-key enrollment request, participant-signed certificate validation and browser-compatible proof signing.
 - scripts/gateway.mjs: identity enrollment and loopback gateway service launcher.
@@ -112,3 +115,28 @@ See docs/personal-gateway.md and docs/gateway-protocol.md for the architecture a
 Le client appelle le point well-known, vérifie les métadonnées publiques, demande une preuve cryptographique fraîche et vérifie que celle-ci lie le nonce, l'endpoint, le gatewayId, le machineId et l'identité propriétaire. Ce n'est qu'après cette vérification qu'il consomme le code d'appairage. Il vérifie ensuite le manifeste signé avant de rendre les capacités éligibles.
 
 Aucun grant n'est créé automatiquement. L'utilisateur doit autoriser chaque capacité annoncée, puis la route correspondante est enregistrée. Un nouvel appairage pour la même origine invalide les anciennes sessions de cette origine. La déconnexion révoque le jeton courant et marque la gateway déconnectée ; les grants historiques restent conservés mais ne permettent plus de dispatch tant que la connexion et le manifeste ne sont pas de nouveau valides.
+
+
+## Optional document storage capability
+
+A gateway can expose document storage without configuring any inference or network service. Add this optional section to the gateway configuration:
+
+```json
+{
+  "documentStorage": {
+    "directory": "./data/documents",
+    "grants": [
+      {
+        "projectId": "project:lab",
+        "resourceId": "main-document",
+        "identityId": "participant:replace-with-real-id",
+        "permissions": ["read", "write"]
+      }
+    ]
+  }
+}
+```
+
+The directory is resolved relative to the configuration file. Each grant is exact: no project, resource or identity wildcard is accepted. `store-object` requires `write`; `read-object` requires `read`. Stored objects are immutable and addressed by SHA-256. There is no delete operation. The gateway treats bytes as opaque; encrypt them in the PWA before upload if the gateway operator must not be able to read document contents.
+
+The PWA exports `createGatewayDocumentStorage(router)`. Collaborative rooms expose `exportSnapshot()` and `applySnapshot()`, and `publishCollaborativeDocumentSnapshot` / `restoreCollaborativeDocumentSnapshot` publish or restore explicit Yjs snapshots through the selected storage route. The existing IndexedDB update journal remains the default; full remote-only persistence and automatic storage-reference management in project manifests are still being integrated.
