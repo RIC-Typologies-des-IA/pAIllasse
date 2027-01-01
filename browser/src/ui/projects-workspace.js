@@ -1,4 +1,5 @@
 import { createLocalParticipantIdentity } from "../collaboration/identity-vault.js";
+import { createPresentationFollower } from "../collaboration/presentation.js";
 import { createBlock, createBlockDocument } from "../documents/block-model.js";
 import { createProjectCatalogEntry, createProjectCatalogCollection, listProjectCatalogEntries, listProjectCatalogCollections, renameProjectCatalogEntry, archiveProjectCatalogEntry, moveProjectCatalogEntry } from "../documents/project-catalog.js";
 import {
