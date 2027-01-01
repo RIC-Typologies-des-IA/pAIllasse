@@ -44,8 +44,8 @@ jobs:
           java-version: "21"
       - name: Download official TLA+ tools with release digest verification
         run: |
-          curl --fail --location --retry 3 \\
-            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \\
+          curl --fail --location --retry 3 \
+            https://github.com/tlaplus/tlaplus/releases/download/v1.8.0/tla2tools.jar \
             --output /tmp/tla2tools.jar
           echo "31fe0a81bb10c68f42b1a3fbfb9b3134122e866bfe6191869291b4d41a55191c  /tmp/tla2tools.jar" | sha256sum --check -
       - name: Model-check documentary lifecycle
