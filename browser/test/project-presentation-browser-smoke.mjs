@@ -110,6 +110,19 @@ try {
   const errors = [];
   const pageErrorHandlers = new Map();
   for (const page of [ownerPage, presenterPage]) {
+    await page.addInitScript(() => {
+      const originalSend = WebSocket.prototype.send;
+      WebSocket.prototype.send = function (data) {
+        try { return originalSend.call(this, data); }
+        catch (error) {
+          console.error("WS_SEND_FAIL", this.url, this.readyState, new Error().stack, error.message);
+          throw error;
+        }
+      };
+    });
+    page.on("console", message => {
+      if (message.type() === "error" && message.text().includes("WS_SEND_FAIL")) errors.push(message.text());
+    });
     const handler = error => errors.push(error.stack || error.message);
     pageErrorHandlers.set(page, handler);
     page.on("pageerror", handler);
