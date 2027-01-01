@@ -323,7 +323,7 @@ export async function renderProjectsWorkspace({ root, product, storageState, gat
 
         const projectDocuments = (await listDocuments(database, productId))
           .filter(record => record.projectId === activeProject.id && record.scope === "project" &&
-            record.visibility !== "private" && record.document &&
+            record.visibility === "project" && record.document &&
             record.id !== activeProject.documentResourceId);
         for (const record of projectDocuments) {
           resources.push({
