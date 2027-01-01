@@ -23,10 +23,12 @@ Terminal == {"completed", "failed", "cancelled"}
 ImmutableTerminal == {"completed", "cancelled"}
 
 VARIABLES status, runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
-          configProductContext, runProductContext, replayOf, runResults
+          configProductContext, runProductContext, replayOf, runResults, executionId,
+          inFlightItem, indeterminateItems
 
 vars == <<status, runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
-          configProductContext, runProductContext, replayOf, runResults>>
+          configProductContext, runProductContext, replayOf, runResults, executionId,
+          inFlightItem, indeterminateItems>>
 
 Init ==
   /\ status = [r \in Runs |-> "absent"]
@@ -39,6 +41,9 @@ Init ==
   /\ runProductContext = [r \in Runs |-> configProductContext[runConfig[r]]]
   /\ replayOf = [r \in Runs |-> "none"]
   /\ runResults = [r \in Runs |-> {}]
+  /\ executionId = [r \in Runs |-> "none"]
+  /\ inFlightItem = [r \in Runs |-> "none"]
+  /\ indeterminateItems = [r \in Runs |-> {}]
 
 PlanRun(r, p, c, d) ==
   /\ r \in Runs
@@ -53,6 +58,9 @@ PlanRun(r, p, c, d) ==
   /\ runProductContext' = [runProductContext EXCEPT ![r] = configProductContext[c]]
   /\ replayOf' = [replayOf EXCEPT ![r] = "none"]
   /\ runResults' = [runResults EXCEPT ![r] = {}]
+  /\ executionId' = [executionId EXCEPT ![r] = "none"]
+  /\ inFlightItem' = [inFlightItem EXCEPT ![r] = "none"]
+  /\ indeterminateItems' = [indeterminateItems EXCEPT ![r] = {}]
   /\ UNCHANGED <<protocolConfig, protocolDataset, configProductContext>>
 
 ReplayRun(source, target) ==
@@ -68,51 +76,96 @@ ReplayRun(source, target) ==
   /\ runProductContext' = [runProductContext EXCEPT ![target] = runProductContext[source]]
   /\ replayOf' = [replayOf EXCEPT ![target] = source]
   /\ runResults' = [runResults EXCEPT ![target] = {}]
+  /\ executionId' = [executionId EXCEPT ![target] = "none"]
+  /\ inFlightItem' = [inFlightItem EXCEPT ![target] = "none"]
+  /\ indeterminateItems' = [indeterminateItems EXCEPT ![target] = {}]
   /\ UNCHANGED <<protocolConfig, protocolDataset, configProductContext>>
 
-Start(r) ==
+Start(r, execution) ==
   /\ r \in Runs
+  /\ execution \in Runs
   /\ status[r] = "planned"
   /\ status' = [status EXCEPT ![r] = "running"]
+  /\ executionId' = [executionId EXCEPT ![r] = execution]
   /\ UNCHANGED <<runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
-                  configProductContext, runProductContext, replayOf, runResults>>
+                  configProductContext, runProductContext, replayOf, runResults, inFlightItem, indeterminateItems>>
 
-AppendResult(r, item) ==
+StartItem(r, item) ==
   /\ r \in Runs
   /\ status[r] = "running"
+  /\ inFlightItem[r] = "none"
+  /\ item \in DatasetItemsByRevision[runDataset[r]]
+  /\ item \notin runResults[r]
+  /\ item \notin indeterminateItems[r]
+  /\ inFlightItem' = [inFlightItem EXCEPT ![r] = item]
+  /\ UNCHANGED <<status, runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
+                  configProductContext, runProductContext, replayOf, runResults, executionId, indeterminateItems>>
+
+AppendResult(r, item, execution) ==
+  /\ r \in Runs
+  /\ status[r] = "running"
+  /\ executionId[r] = execution
+  /\ inFlightItem[r] = item
   /\ item \in DatasetItemsByRevision[runDataset[r]]
   /\ item \notin runResults[r]
   /\ runResults' = [runResults EXCEPT ![r] = @ \cup {item}]
+  /\ inFlightItem' = [inFlightItem EXCEPT ![r] = "none"]
   /\ UNCHANGED <<status, runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
-                  configProductContext, runProductContext, replayOf>>
+                  configProductContext, runProductContext, replayOf, executionId, indeterminateItems>>
 
-Complete(r) ==
+Complete(r, execution) ==
   /\ r \in Runs
   /\ status[r] = "running"
+  /\ executionId[r] = execution
+  /\ inFlightItem[r] = "none"
+  /\ indeterminateItems[r] = {}
   /\ runResults[r] = DatasetItemsByRevision[runDataset[r]]
   /\ status' = [status EXCEPT ![r] = "completed"]
+  /\ executionId' = [executionId EXCEPT ![r] = "none"]
   /\ UNCHANGED <<runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
-                  configProductContext, runProductContext, replayOf, runResults>>
+                  configProductContext, runProductContext, replayOf, runResults, inFlightItem, indeterminateItems>>
 
-Fail(r) ==
+Fail(r, execution) ==
   /\ r \in Runs
   /\ status[r] = "running"
+  /\ executionId[r] = execution
   /\ status' = [status EXCEPT ![r] = "failed"]
+  /\ indeterminateItems' = [indeterminateItems EXCEPT ![r] = IF inFlightItem[r] = "none" THEN @ ELSE @ \cup {inFlightItem[r]}]
+  /\ inFlightItem' = [inFlightItem EXCEPT ![r] = "none"]
+  /\ executionId' = [executionId EXCEPT ![r] = "none"]
   /\ UNCHANGED <<runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
                   configProductContext, runProductContext, replayOf, runResults>>
 
-Resume(r) ==
+Recover(r, execution) == Fail(r, execution)
+
+Resume(r, execution) ==
   /\ r \in Runs
+  /\ execution \in Runs
   /\ status[r] = "failed"
+  /\ inFlightItem[r] = "none"
+  /\ indeterminateItems[r] = {}
   /\ ~(\E target \in Runs : replayOf[target] = r)
   /\ status' = [status EXCEPT ![r] = "running"]
+  /\ executionId' = [executionId EXCEPT ![r] = execution]
   /\ UNCHANGED <<runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
-                  configProductContext, runProductContext, replayOf, runResults>>
+                  configProductContext, runProductContext, replayOf, runResults, inFlightItem, indeterminateItems>>
 
-Cancel(r) ==
+RetryItem(r, item) ==
   /\ r \in Runs
-  /\ status[r] \in {"planned", "running"}
+  /\ status[r] = "failed"
+  /\ item \in indeterminateItems[r]
+  /\ indeterminateItems' = [indeterminateItems EXCEPT ![r] = @ \ {item}]
+  /\ UNCHANGED <<status, runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
+                  configProductContext, runProductContext, replayOf, runResults, executionId, inFlightItem>>
+
+Cancel(r, execution) ==
+  /\ r \in Runs
+  /\ status[r] = "running"
+  /\ executionId[r] = execution
   /\ status' = [status EXCEPT ![r] = "cancelled"]
+  /\ indeterminateItems' = [indeterminateItems EXCEPT ![r] = IF inFlightItem[r] = "none" THEN @ ELSE @ \cup {inFlightItem[r]}]
+  /\ inFlightItem' = [inFlightItem EXCEPT ![r] = "none"]
+  /\ executionId' = [executionId EXCEPT ![r] = "none"]
   /\ UNCHANGED <<runConfig, runDataset, runProtocol, protocolConfig, protocolDataset,
                   configProductContext, runProductContext, replayOf, runResults>>
 
@@ -129,6 +182,9 @@ PlanProtocolRuns(targets, p, configByRun) ==
   /\ runProductContext' = [r \in Runs |-> IF r \in targets THEN configProductContext[configByRun[r]] ELSE runProductContext[r]]
   /\ replayOf' = [r \in Runs |-> IF r \in targets THEN "none" ELSE replayOf[r]]
   /\ runResults' = [r \in Runs |-> IF r \in targets THEN {} ELSE runResults[r]]
+  /\ executionId' = [r \in Runs |-> IF r \in targets THEN "none" ELSE executionId[r]]
+  /\ inFlightItem' = [r \in Runs |-> IF r \in targets THEN "none" ELSE inFlightItem[r]]
+  /\ indeterminateItems' = [r \in Runs |-> IF r \in targets THEN {} ELSE indeterminateItems[r]]
   /\ UNCHANGED <<protocolConfig, protocolDataset, configProductContext>>
 
 PlanAny ==
@@ -141,11 +197,19 @@ PlanAny ==
 ReplayAny ==
   \E source \in Runs, target \in Runs : ReplayRun(source, target)
 
+StartItemAny ==
+  \E r \in Runs, item \in DatasetItems : StartItem(r, item)
+
 CheckpointAny ==
-  \E r \in Runs, item \in DatasetItems : AppendResult(r, item)
+  \E r \in Runs, item \in DatasetItems, execution \in Runs : AppendResult(r, item, execution)
+
+RetryAny ==
+  \E r \in Runs, item \in DatasetItems : RetryItem(r, item)
 
 LifecycleNext ==
-  \E r \in Runs : Start(r) \/ Complete(r) \/ Fail(r) \/ Resume(r) \/ Cancel(r)
+  \E r \in Runs, execution \in Runs :
+    Start(r, execution) \/ Complete(r, execution) \/ Fail(r, execution)
+    \/ Recover(r, execution) \/ Resume(r, execution) \/ Cancel(r, execution)
 
 NoTerminalRegression ==
   \A r \in Runs : status[r] \in ImmutableTerminal => status'[r] = status[r]
@@ -159,7 +223,7 @@ NoRunBindingMutation ==
     /\ replayOf'[r] = replayOf[r]
 
 Next ==
-  (PlanAny \/ ReplayAny \/ CheckpointAny \/ LifecycleNext)
+  (PlanAny \/ ReplayAny \/ StartItemAny \/ CheckpointAny \/ RetryAny \/ LifecycleNext)
   /\ NoTerminalRegression
   /\ NoRunBindingMutation
 
@@ -185,6 +249,23 @@ RunResultsWithinDataset ==
 
 CompletedRunHasAllResults ==
   \A r \in Runs : status[r] = "completed" => runResults[r] = DatasetItemsByRevision[runDataset[r]]
+
+RunItemAttemptStateValid ==
+  \A r \in Runs :
+    /\ (inFlightItem[r] = "none" \/ inFlightItem[r] \in DatasetItemsByRevision[runDataset[r]])
+    /\ indeterminateItems[r] \subseteq DatasetItemsByRevision[runDataset[r]]
+    /\ inFlightItem[r] \notin runResults[r]
+    /\ indeterminateItems[r] \cap runResults[r] = {}
+    /\ (inFlightItem[r] = "none" \/ inFlightItem[r] \notin indeterminateItems[r])
+
+ExecutionLeaseMatchesStatus ==
+  \A r \in Runs :
+    IF status[r] = "running" THEN executionId[r] \in Runs ELSE executionId[r] = "none"
+
+CompletedRunHasNoUncertainItems ==
+  \A r \in Runs : status[r] = "completed" =>
+    /\ inFlightItem[r] = "none"
+    /\ indeterminateItems[r] = {}
 
 NoUnexpectedDeadlock ==
   (\E r \in Runs : status[r] \notin Terminal) => ENABLED Next
