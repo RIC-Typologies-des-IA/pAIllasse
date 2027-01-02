@@ -62,7 +62,7 @@ export function createGatewayDocumentStorageAdapter({ router } = {}) {
     throw new TypeError("Un routeur de capacités pAIllasse est requis.");
   }
   return Object.freeze({
-    async putVersion({ projectId, resourceId, revisionId, content, requestId } = {}) {
+    async putVersion({ projectId, resourceId, revisionId, content, requestId, gatewayId = null } = {}) {
       const project = requireId(projectId, "projectId");
       const resource = requireId(resourceId, "resourceId");
       const revision = requireId(revisionId, "revisionId");
@@ -72,11 +72,15 @@ export function createGatewayDocumentStorageAdapter({ router } = {}) {
       const response = await router.invoke("document-storage", {
         operation: "store-object",
         requestId: request,
+        gatewayId,
         input: {
           projectId: project, resourceId: resource, revisionId: revision,
           digest, contentBase64: encodeBase64(bytes)
         }
       });
+      if (gatewayId && response?.gatewayId !== gatewayId) {
+        throw new Error("La gateway de publication ne correspond pas à l'identité demandée.");
+      }
       const result = response?.result;
       if (!result || result.digest !== digest || result.immutable !== true) {
         throw new Error("La gateway n'a pas confirmé l'immuabilité du snapshot.");
@@ -88,7 +92,7 @@ export function createGatewayDocumentStorageAdapter({ router } = {}) {
         ...(typeof response.machineId === "string" ? { machineId: response.machineId } : {})
       });
     },
-    async getVersion({ projectId, resourceId, revisionId, digest, requestId } = {}) {
+    async getVersion({ projectId, resourceId, revisionId, digest, requestId, gatewayId = null, machineId = null } = {}) {
       const project = requireId(projectId, "projectId");
       const resource = requireId(resourceId, "resourceId");
       const revision = requireId(revisionId, "revisionId");
@@ -96,8 +100,15 @@ export function createGatewayDocumentStorageAdapter({ router } = {}) {
       const response = await router.invoke("document-storage", {
         operation: "read-object",
         requestId: requireRequestId(requestId),
+        gatewayId,
         input: { projectId: project, resourceId: resource, revisionId: revision, digest }
       });
+      if (gatewayId && response?.gatewayId !== gatewayId) {
+        throw new Error("La lecture a été routée vers une autre gateway que celle du snapshot.");
+      }
+      if (machineId && response?.machineId !== machineId) {
+        throw new Error("La machine de stockage ne correspond pas à l'identité historique du snapshot.");
+      }
       const result = response?.result;
       if (!result || result.digest !== digest) {
         throw new Error("La gateway a renvoyé un snapshot d'une autre adresse de contenu.");
