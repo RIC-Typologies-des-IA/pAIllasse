@@ -155,6 +155,14 @@ export async function openCollaborativeBlockDocumentRoom({
       ensureOpen();
       session.applySnapshot(update, options);
     },
+    listSnapshotReferences() {
+      ensureOpen();
+      return session.listSnapshotReferences();
+    },
+    findSnapshotReference(revisionId) {
+      ensureOpen();
+      return session.findSnapshotReference(revisionId);
+    },
     async publishRemoteSnapshot({ revisionId, requestId } = {}) {
       ensureOpen();
       if (!gatewayStorage) throw new Error("Aucune gateway de stockage n'est configurée pour cette salle.");
