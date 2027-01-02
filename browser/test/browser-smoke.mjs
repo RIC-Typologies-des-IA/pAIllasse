@@ -33,8 +33,7 @@ const address = server.address();
 const origin = "http://127.0.0.1:" + address.port;
 let completionBody = null;
 let sawAuthorization = false;
-let sawNostrSubscription = false;
-let sawNostrPublication = false;
+let failedSecondExperimentItem = false;
 const browser = await chromium.launch({ headless: true });
 try {
   const context = await browser.newContext();
@@ -42,21 +41,6 @@ try {
   const pageErrors = [];
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") pageErrors.push(message.text()); });
-  const mockNostrRelay = socket => {
-    socket.onMessage(message => {
-      let frame;
-      try { frame = JSON.parse(String(message)); } catch { return; }
-      if (frame[0] === "REQ" && typeof frame[1] === "string") {
-        sawNostrSubscription = true;
-        socket.send(JSON.stringify(["EOSE", frame[1]]));
-      } else if (frame[0] === "EVENT" && frame[1]?.id) {
-        sawNostrPublication = true;
-        socket.send(JSON.stringify(["OK", frame[1].id, true, "accepted by deterministic smoke relay"]));
-      }
-    });
-  };
-  await page.routeWebSocket(/^wss:\/\/relay\.example\/?$/, mockNostrRelay);
-  await page.routeWebSocket(/^wss:\/\/relay-two\.example\/?$/, mockNostrRelay);
   await page.route("http://127.0.0.1:11434/**", async route => {
     const request = route.request();
     const headers = {
@@ -82,6 +66,12 @@ try {
     if (request.url().endsWith("/v1/chat/completions")) {
       completionBody = request.postDataJSON();
       sawAuthorization = request.headers().authorization === "Bearer local-test-secret";
+      const messages = completionBody.messages || [];
+      if (!failedSecondExperimentItem && messages.some(message => message.content === "deuxième élément")) {
+        failedSecondExperimentItem = true;
+        await route.fulfill({ status: 503, headers: { ...headers, "content-type": "application/json" }, body: JSON.stringify({ error: { message: "temporary smoke failure" } }) });
+        return;
+      }
       await route.fulfill({
         status: 200, headers: { ...headers, "content-type": "application/json" },
         body: JSON.stringify({ choices: [{ message: { role: "assistant", content: "Bonjour depuis le modèle local." } }] })
@@ -161,40 +151,6 @@ try {
   await page.locator(".block-textarea").fill("Bloc conservé après rechargement.");
   await page.getByRole("button", { name: "Enregistrer" }).click();
   await page.getByText(/Enregistré · révision 1/).waitFor({ timeout: 10000 });
-  const documentBlock = page.locator(".block-textarea");
-  await documentBlock.evaluate(node => {
-    node.focus();
-    node.setSelectionRange(0, 4);
-    node.dispatchEvent(new Event("select", { bubbles: true }));
-  });
-  await page.getByRole("button", { name: "Interroger le chat sur la sélection" }).click();
-  await page.getByText(/Passage documentaire joint · Notes de test/).waitFor({ timeout: 5000 });
-  await page.locator(".chat-input").fill("Explique ce passage.");
-  await page.getByRole("button", { name: "Envoyer" }).click();
-  const contextualMessage = page.locator(".chat-message.message-user").filter({ hasText: "Explique ce passage." }).last();
-  await contextualMessage.waitFor({ timeout: 5000 });
-  const contextualMessageText = await contextualMessage.locator(".message-content").textContent();
-  if (!contextualMessageText.includes("Notes de test") || !contextualMessageText.includes("\nBloc")) {
-    throw new Error("Le contexte documentaire sélectionné n'a pas été joint au message utilisateur.");
-  }
-  await page.waitForFunction(() => document.querySelectorAll(".chat-message.message-assistant").length >= 2);
-  await page.getByRole("button", { name: "Mes documents", exact: true }).click();
-  await page.getByRole("button", { name: "Notes de test", exact: true }).click();
-  await page.locator(".block-textarea").waitFor();
-  await documentBlock.click();
-  await documentBlock.press("Home");
-  await documentBlock.press("Shift+ArrowRight");
-  await documentBlock.press("Shift+ArrowRight");
-  await documentBlock.press("Shift+ArrowRight");
-  await documentBlock.press("Shift+ArrowRight");
-  await page.evaluate(() => { window.prompt = () => "À préciser dans ce passage."; });
-  await page.getByRole("button", { name: "Commenter la sélection" }).click();
-  await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
-  await page.evaluate(() => { window.prompt = () => "Je complète la remarque."; });
-  await page.getByRole("button", { name: "Répondre" }).click();
-  await page.getByText("Je complète la remarque.", { exact: true }).waitFor({ timeout: 5000 });
-  await page.getByRole("button", { name: "Résoudre" }).click();
-  await page.getByText(/Résolu/).waitFor({ timeout: 5000 });
   await page.reload({ waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Mes documents", exact: true }).click();
   await page.getByRole("button", { name: "Notes de test", exact: true }).click();
@@ -202,124 +158,231 @@ try {
   if (await page.locator(".block-textarea").inputValue() !== "Bloc conservé après rechargement.") {
     throw new Error("Le document personnel à blocs n'a pas été restauré.");
   }
-  await page.getByText("À préciser dans ce passage.", { exact: true }).waitFor({ timeout: 5000 });
-  await page.getByText("Je complète la remarque.", { exact: true }).waitFor({ timeout: 5000 });
-  await page.getByText(/Résolu/).waitFor({ timeout: 5000 });
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Exporter Markdown" }).click();
   const download = await downloadPromise;
   if (download.suggestedFilename() !== "notes-de-test.md") throw new Error("Nom d'export Markdown inattendu.");
 
 
+  // Exercise real workspaces, co-presentation and handoff across independent tabs.
   await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Projets", exact: true }).click();
-  await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
-  await page.getByRole("textbox", { name: "Nom du projet" }).fill("Projet navigateur");
-  await page.getByRole("textbox", { name: "Description du projet" }).fill("Projet créé pendant le smoke test.");
-  await page.getByRole("textbox", { name: "Relais Nostr sécurisés" }).fill("wss://relay.example,wss://relay-two.example");
-  await page.getByRole("button", { name: "Créer le projet" }).click();
-  await page.getByRole("heading", { name: "Projet navigateur", exact: true }).waitFor();
-  await page.getByRole("heading", { name: "Inviter un participant", exact: true }).waitFor();
-  const participantPublicKey = await page.evaluate(async () => {
+  await page.getByRole("button", { name: "Présenter", exact: true }).click();
+  const appSessionCode = await page.locator(".presentation-session-code").inputValue();
+
+  const appFollowerPage = await context.newPage();
+  await appFollowerPage.goto(origin + "/", { waitUntil: "networkidle" });
+  await appFollowerPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await appFollowerPage.getByRole("button", { name: "+ Nouveau", exact: true }).click();
+  await appFollowerPage.locator(".document-title-input").fill("Brouillon local préservé");
+  await appFollowerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
+  await appFollowerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
+  await appFollowerPage.locator(".presentation-session-code").fill(appSessionCode);
+  await appFollowerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
+  await appFollowerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
+  await appFollowerPage.getByRole("button", { name: "Suivre", exact: true }).click();
+  await appFollowerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+
+  const observerPage = await context.newPage();
+  await observerPage.goto(origin + "/", { waitUntil: "networkidle" });
+  await observerPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await observerPage.getByRole("button", { name: "+ Nouveau", exact: true }).click();
+  await observerPage.locator(".document-title-input").fill("Brouillon local préservé");
+  await observerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
+  await observerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
+  await observerPage.getByRole("button", { name: "Chat", exact: true }).click();
+  await observerPage.locator(".presentation-session-code").fill(appSessionCode);
+  await observerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
+  await observerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
+  await observerPage.getByRole("button", { name: "Suivre", exact: true }).click();
+  await observerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+
+  // Promote one of the two participants, whichever is first in the coordinator roster.
+  await page.locator(".presentation-participant-select").selectOption({ index: 0 });
+  await page.getByRole("button", { name: "Inviter co-présentateur", exact: true }).click();
+  let promotedPage = null;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    if (await appFollowerPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).isVisible()) {
+      promotedPage = appFollowerPage;
+      break;
+    }
+    if (await observerPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).isVisible()) {
+      promotedPage = observerPage;
+      break;
+    }
+    await page.waitForTimeout(100);
+  }
+  if (!promotedPage) throw new Error("L'invitation de co-présentation n'a été reçue par aucun participant.");
+  const otherFollowerPage = promotedPage === appFollowerPage ? observerPage : appFollowerPage;
+  await promotedPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).click();
+  const promotedInitialRoute = promotedPage === appFollowerPage ? "documents" : "chat";
+  await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).click();
+  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  if (promotedInitialRoute === "documents" &&
+      await promotedPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
+    throw new Error("Le contexte personnel du co-présentateur n'a pas été restauré après le suivi.");
+  }
+  await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).click();
+  await promotedPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+
+  // Transfer the lead role to the co-presenter, then verify their navigation is sequenced
+  // by the original coordinator and applied by the other follower.
+  await page.locator(".presentation-participant-select").selectOption({ index: 0 });
+  await page.getByRole("button", { name: "Donner la main", exact: true }).click();
+  await promotedPage.getByRole("button", { name: "Accepter la main", exact: true }).waitFor({ timeout: 5000 });
+  await promotedPage.getByRole("button", { name: "Accepter la main", exact: true }).click();
+  await promotedPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+  await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
+  await otherFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
+  await promotedPage.getByRole("button", { name: "Terminer", exact: true }).click();
+  const otherInitialRoute = otherFollowerPage === appFollowerPage ? "documents" : "chat";
+  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  await otherFollowerPage.locator(otherInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  for (const [participantPage, initialRoute] of [
+    [promotedPage, promotedInitialRoute], [otherFollowerPage, otherInitialRoute]
+  ]) {
+    if (initialRoute === "chat") await participantPage.getByRole("button", { name: "Mes documents", exact: true }).click();
+    if (await participantPage.locator(".block-textarea").inputValue() !== "Modification non enregistrée conservée pendant le suivi.") {
+      throw new Error("Le brouillon personnel a été perdu après le transfert ou la fin de présentation.");
+    }
+  }
+  await appFollowerPage.close();
+  await observerPage.close();
+  console.log("Real workspace presentation smoke passed: opt-in, leave/resume, co-presenter promotion, handoff, sequenced co-presenter navigation, and restoration of unsaved personal state.");
+
+  await page.goto(origin + "/", { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet smoke");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByLabel("Titre de l'expérience").fill("Expérience smoke");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByLabel("Nom de la configuration").fill("Configuration smoke");
+  await page.getByLabel("Profil d'inférence de la configuration").selectOption({ index: 1 });
+  await page.getByLabel("Contenu JSON de la configuration").fill('{"systemPrompt":"Version A"}');
+  await page.getByRole("button", { name: "Créer une configuration" }).click();
+  await page.getByText("Configuration smoke", { exact: true }).waitFor();
+  await page.getByLabel("Contenu JSON de la variante pour Configuration smoke").fill('{"prompt":"Version B"}');
+  await page.getByRole("button", { name: "Créer une variante" }).click();
+  await page.getByText("2 révision(s)", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Démarrer une session" }).click();
+  await page.getByText("Session active", { exact: true }).waitFor();
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"premier élément"}');
+  await page.getByRole("button", { name: "Capturer l'élément" }).click();
+  await page.getByText("1 élément(s) capturé(s)", { exact: false }).waitFor();
+  await page.getByLabel("Élément JSON à capturer dans la session").fill('{"input":"deuxième élément"}');
+  await page.getByRole("button", { name: "Capturer l'élément" }).click();
+  await page.getByText("2 élément(s) capturé(s)", { exact: false }).waitFor();
+  await page.getByRole("button", { name: "Clôturer", exact: true }).click();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Créer un Dataset depuis cette session" }).click();
+  await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du protocole").fill("Protocole smoke");
+  await page.getByRole("button", { name: "Créer un protocole" }).click();
+  await page.getByText("Protocole smoke", { exact: true }).waitFor();
+  await page.getByRole("button", { name: /Planifier un batch/ }).click();
+  await page.getByText("Run planifié", { exact: true }).first().waitFor();
+  if (await page.getByText("Run planifié", { exact: true }).count() !== 2) {
+    throw new Error("Le protocole doit planifier un Run par révision de configuration.");
+  }
+  await page.getByRole("button", { name: "Exécuter", exact: true }).first().click();
+  await page.getByText("Run en échec", { exact: true }).waitFor();
+  await page.getByText("1/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
+  await page.getByRole("button", { name: "Reprendre", exact: true }).click();
+  await page.getByText("Run terminé", { exact: true }).waitFor();
+  await page.getByText("2/2 élément(s) checkpointé(s)", { exact: true }).waitFor();
+  if (!failedSecondExperimentItem) throw new Error("Le scénario d'échec fournisseur n'a pas été exercé.");
+  await page.locator('input[aria-label^="Note humaine sur 5 pour"]').first().fill("4.5");
+  await page.getByRole("button", { name: "Enregistrer l'évaluation", exact: true }).first().click();
+  await page.getByText("1 évaluation(s)", { exact: true }).waitFor();
+  await page.locator("details.experiment-comparison").locator("summary").waitFor();
+  await page.reload({ waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Expériences", exact: true }).click();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  await page.getByText("Session clôturée", { exact: true }).waitFor();
+  await page.getByText(/Dataset créé :/).waitFor();
+  await page.getByLabel("Nom du nouveau projet").fill("Projet isolé");
+  await page.getByRole("button", { name: "Créer un projet" }).click();
+  await page.getByText("Aucune expérience dans ce projet.", { exact: true }).waitFor();
+  await page.getByLabel("Projet des expériences").selectOption({ label: "Projet smoke" });
+  await page.getByText("Expérience smoke", { exact: true }).waitFor();
+  console.log("Experiment workspace smoke passed: explicit projects, experience lifecycle, session closure and project isolation.");
+
+  await page.getByLabel("Titre de l'expérience").fill("Migration cible");
+  await page.getByRole("button", { name: "Créer une expérience" }).click();
+  await page.getByText("Migration cible", { exact: true }).waitFor();
+  const migrationProjectId = await page.getByLabel("Projet des expériences").inputValue();
+  const migrationFixture = await page.evaluate(async projectId => {
     const db = await new Promise((resolve, reject) => {
       const request = indexedDB.open("paillasse-browser");
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
     try {
-      return await new Promise((resolve, reject) => {
+      const settings = await new Promise((resolve, reject) => {
         const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
-        request.onsuccess = () => {
-          const identity = request.result.find(item => item.key === "identity:participant:v1");
-          resolve(identity?.value?.publicKey || null);
-        };
-        request.onerror = () => reject(request.error);
-      });
-    } finally { db.close(); }
-  });
-  if (!participantPublicKey) throw new Error("L'identité participante locale n'a pas été créée.");
-  await page.getByRole("textbox", { name: "Clé publique du participant" }).fill(JSON.stringify(participantPublicKey));
-  await page.getByRole("button", { name: "Générer le paquet d'invitation" }).click();
-  await page.waitForFunction(() => {
-    const output = document.querySelector('textarea[aria-label="Paquet d\'invitation"]');
-    const status = document.querySelector(".project-status");
-    return Boolean(output?.value) || status?.dataset.kind === "error";
-  });
-  const invitationPackageText = await page.getByRole("textbox", { name: "Paquet d'invitation", exact: true }).inputValue();
-  if (!invitationPackageText) {
-    throw new Error("La création du paquet d'invitation a échoué : " + await page.locator(".project-status").textContent());
-  }
-  const invitationPackage = JSON.parse(invitationPackageText);
-  if (!invitationPackage.invitationUrl.includes("#paillasse-invite=") ||
-      invitationPackage.accessGrant.roleId !== "editor" ||
-      !invitationPackage.accessGrant.signature) {
-    throw new Error("Le paquet d'invitation signé n'a pas été généré correctement.");
-  }
-  await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
-  await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
-  await page.getByText("Éditeur · active", { exact: true }).waitFor();
-  page.once("dialog", dialog => dialog.accept());
-  await page.getByRole("button", { name: "Révoquer l'accès" }).click();
-  await page.getByText("Éditeur · revoked", { exact: true }).waitFor();
-
-  await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
-  try {
-    await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor({ timeout: 8000 });
-  } catch {
-    throw new Error("Ouverture de la bibliothèque impossible : " + await page.locator(".project-status").textContent());
-  }
-  await page.getByText(/Présence en direct/).waitFor();
-  await page.getByRole("textbox", { name: "Nom du nouveau document" }).fill("Doc secondaire");
-  await page.getByRole("button", { name: "Créer un document" }).click();
-  await page.getByRole("textbox", { name: "Titre du document partagé" }).waitFor();
-  const sharedBlock = page.getByRole("textbox", { name: "Bloc documentaire" }).first();
-  await sharedBlock.fill("Passage partagé à interroger dans le chat.");
-  await sharedBlock.evaluate(element => {
-    element.focus();
-    element.setSelectionRange(0, 15);
-  });
-  await page.getByRole("button", { name: "Interroger le chat sur la sélection" }).click();
-  await page.getByText("Passage documentaire joint · Projet Projet navigateur · Doc secondaire", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "Retirer", exact: true }).click();
-  await page.getByRole("button", { name: "Projets", exact: true }).click();
-  await page.getByRole("heading", { name: "Mes projets", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Ouvrir", exact: true }).click();
-  await page.getByRole("heading", { name: "Membres et accès", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Ouvrir la bibliothèque documentaire" }).click();
-  await page.getByRole("heading", { name: "Documents du projet", exact: true }).waitFor();
-  const secondaryDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire" });
-  await secondaryDocument.waitFor();
-  await page.evaluate(() => { window.prompt = () => "Doc secondaire renommé"; });
-  await secondaryDocument.getByRole("button", { name: "Renommer" }).click();
-  await page.getByText("Doc secondaire renommé", { exact: true }).waitFor();
-  const renamedDocument = page.locator(".project-library-item").filter({ hasText: "Doc secondaire renommé" });
-  await renamedDocument.getByRole("button", { name: "Archiver" }).click();
-  await renamedDocument.waitFor({ state: "detached" });
-
-  const projectStorage = await page.evaluate(async () => {
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("paillasse-browser");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
-    try {
-      return await new Promise((resolve, reject) => {
-        const request = db.transaction("projects", "readonly").objectStore("projects").getAll();
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
+      const productId = settings.find(item => String(item.key).startsWith("formal-experiments:"))?.productId;
+      if (!productId) throw new Error("Produit de test introuvable dans les paramètres.");
+      const fixture = {
+        schemaVersion: 1, activeBranchId: "legacy-branch",
+        branches: [{ id: "legacy-branch", name: "Historique smoke", parentBranchId: "main", turnIds: ["legacy-run"], sourceTurnId: null }],
+        runs: [{ id: "legacy-run", branchId: "legacy-branch", sourceTurnId: null, userMessage: "Question historique", assistantMessage: "Réponse historique", trace: [], parameters: {} }]
+      };
+      await new Promise((resolve, reject) => {
+        const transaction = db.transaction("settings", "readwrite");
+        transaction.objectStore("settings").put({
+          productId, key: "experiments:" + projectId, projectId, value: fixture,
+          schemaVersion: 1, updatedAt: new Date().toISOString()
+        });
+        transaction.oncomplete = resolve;
+        transaction.onerror = () => reject(transaction.error);
+        transaction.onabort = () => reject(transaction.error);
+      });
+      return { productId, fixture };
     } finally { db.close(); }
-  });
-  const createdProject = projectStorage.find(item => item.title === "Projet navigateur");
-  if (!createdProject || createdProject.localRoleId !== "owner" || createdProject.documentInitialized !== false || createdProject.catalogInitialized !== true) {
-    throw new Error("Le projet créé n'a pas été correctement persisté.");
+  }, migrationProjectId);
+  await page.getByRole("button", { name: "Analyser l'historique", exact: true }).click();
+  await page.getByText(/1 branche\(s\), 1 exécution\(s\)/).waitFor();
+  await page.getByLabel("Experience cible de la migration").selectOption({ label: "Migration cible" });
+  await page.getByLabel("Statut de session pour legacy-branch").selectOption("closed");
+  await page.getByLabel("Décision pour l'exécution legacy-run").selectOption("include");
+  await page.getByRole("button", { name: "Construire et vérifier le plan", exact: true }).click();
+  await page.getByText(/Plan valide : 3 commande\(s\)/).waitFor();
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Confirmer l'import atomique", exact: true }).click();
+  await page.getByText("Import historique terminé. La source historique est restée intacte.", { exact: true }).waitFor();
+  const migrationVerification = await page.evaluate(async ({ productId, projectId, fixture }) => {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("paillasse-browser");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const settings = await new Promise((resolve, reject) => {
+        const request = db.transaction("settings", "readonly").objectStore("settings").getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const legacy = settings.find(item => item.productId === productId && item.key === "experiments:" + projectId);
+      const formal = settings.find(item => item.productId === productId && item.key === "formal-experiments:" + projectId);
+      return {
+        sourceUnchanged: JSON.stringify(legacy?.value) === JSON.stringify(fixture),
+        workSessionImported: formal?.value?.workSessions?.some(item => item.metadata?.migration?.legacyBranchId === "legacy-branch") || false,
+        datasetImported: formal?.value?.datasetRevisions?.some(item => item.sourceWorkSessionId && item.items?.some(entry => entry.id === "legacy-run" || entry.id === "legacy-run:legacy-run")) || false
+      };
+    } finally { db.close(); }
+  }, { productId: migrationFixture.productId, projectId: migrationProjectId, fixture: migrationFixture.fixture });
+  if (!migrationVerification.sourceUnchanged || !migrationVerification.workSessionImported || !migrationVerification.datasetImported) {
+    throw new Error("L'import historique n'a pas conservé la source ou créé les enregistrements formels attendus : " + JSON.stringify(migrationVerification));
   }
-  if (Object.hasOwn(createdProject, "invitationSecret") || Object.hasOwn(createdProject, "secret")) {
-    throw new Error("Un secret de rendez-vous a été persisté dans le projet.");
-  }
-  await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Projets", exact: true }).waitFor();
-  console.log("Project workspace smoke passed: project creation, local persistence, invitation UI and navigation.");
+  console.log("Legacy migration smoke passed: explicit preview and decisions, atomic formal import, historical source unchanged.");
+
+
+
+
 
   const hostPage = page;
   const followerPage = await context.newPage();
@@ -357,11 +420,7 @@ try {
   console.log("Presentation smoke passed: two tabs, real command propagation, opt-out/restore/resume, co-presenter commands, handoff and session end.");
   await followerPage.close();
 
-  if (!sawNostrSubscription || !sawNostrPublication) {
-    throw new Error("Le smoke test n'a pas exercé l'abonnement et la publication sur les relais Nostr déterministes.");
-  }
-  console.log("Nostr smoke passed: deterministic relay subscription and encrypted signaling publication.");
-  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document, anchored comment thread, reply, resolution and Markdown export.");
+  console.log("Browser smoke passed: provider discovery, encrypted credential, chat history, private block document and Markdown export.");
   await context.close();
 } finally {
   await browser.close();

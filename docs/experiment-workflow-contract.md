@@ -25,7 +25,7 @@ Le moteur conserve les propriétés supplémentaires d'un état expérimental lo
 - Chargement : `loadExperimentState(db, productId, projectId)`
 - Sauvegarde : `saveExperimentState(db, productId, projectId, state)`
 
-L'adaptateur de reprise historique copie les enregistrements historiques vers ce magasin sans réécrire leur payload.
+L'adaptateur de reprise ICARE copie les enregistrements historiques vers ce magasin sans réécrire leur payload.
 
 ## Workflows
 
@@ -55,7 +55,7 @@ Le workflow par défaut est une définition générique score → modèle → sc
 
 ## Frontière produit
 
-Le moteur ne contient ni la méthode maïeutique, ni les critères métier du produit, ni leurs libellés, ni leurs consignes. Le produit fournit :
+Le moteur ne contient ni la méthode maïeutique, ni les cinq dimensions ICARE, ni leurs libellés, ni leurs consignes. Le produit fournit :
 
 - ses critères de scoring ;
 - ses profils et fournisseurs d'inférence ;
@@ -68,3 +68,11 @@ Le moteur reçoit ces capacités par ses exécuteurs et ses instantanés de conf
 ## Limites de cette étape
 
 L'éditeur graphique de workflows, l'interface d'arborescence des expériences, la bibliothèque de prompts et le rendu des comparaisons ne sont pas encore raccordés à ces moteurs. Cette PR extrait le cœur métier et ses contrats de stockage ; l'interface viendra ensuite.
+
+### Appels fournisseur et reprise après interruption
+
+Chaque appel de fournisseur est précédé d'un checkpoint durable de l'élément en cours (`inFlightItemId`), écrit dans la même transaction IndexedDB que l'état du Run. Le checkpoint du résultat efface cet état en enregistrant la réponse. Le Run possède aussi un identifiant d'exécution qui sert de bail : toute réponse tardive provenant d'un ancien onglet est rejetée si un autre onglet a récupéré le Run.
+
+Si le navigateur disparaît pendant un appel, le résultat de cet élément est **indéterminé** : le fournisseur a peut-être accepté la requête, même si pAIllasse n'a pas reçu ou persisté la réponse. La récupération déplace l'élément en état indéterminé et bloque toute reprise automatique. L'utilisateur doit autoriser explicitement une nouvelle tentative après avertissement du risque de doublon ou de facturation en double. Les autres éléments déjà checkpointés restent conservés.
+
+Ce mécanisme garantit qu'une interruption ne déclenche pas silencieusement une seconde requête. Il ne prétend pas fournir une exécution exactement-une-fois : celle-ci dépendrait d'une prise en charge contractuelle des clés d'idempotence par chaque fournisseur, qui n'est pas supposée par le registre générique actuel.
