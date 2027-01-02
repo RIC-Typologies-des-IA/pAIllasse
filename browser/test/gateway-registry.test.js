@@ -343,3 +343,41 @@ test("requires a fresh authenticated manifest before granting a capability", asy
     }), /manifeste frais requis/);
   });
 });
+
+
+test("resolves historical storage reads against the exact recorded gateway, independent of the current route", async () => {
+  await withDatabase(async (db, productId) => {
+    async function activateStorage(localId, machineId, endpoint) {
+      const gateway = await discoverGateway(db, productId, descriptor(localId, machineId, endpoint));
+      await trustGateway(db, productId, gateway.gatewayId, { verifyIdentityProof: async () => true });
+      await beginGatewayConnection(db, productId, gateway.gatewayId);
+      await markGatewayConnected(db, productId, gateway.gatewayId);
+      await authenticateGateway(db, productId, gateway.gatewayId, { authenticate: async () => true });
+      await publishGatewayManifest(db, productId, gateway.gatewayId, {
+        manifestRevision: "storage-" + localId,
+        capabilities: [{ id: "document-storage", contractVersion: "1.0.0", operations: ["store-object", "read-object"] }]
+      }, { verifyManifest: async () => true });
+      await grantGatewayCapability(db, productId, gateway.gatewayId, "document-storage", {
+        grantId: "grant-storage-" + localId
+      });
+      return gateway;
+    }
+    const original = await activateStorage("original-storage", machineA, "https://storage-a.example.test");
+    const current = await activateStorage("current-storage", machineB, "https://storage-b.example.test");
+    await setGatewayRoute(db, productId, "document-storage", {
+      mode: "gateway", gatewayId: current.gatewayId
+    });
+    const normalRoute = await resolveGatewayRoute(db, productId, "document-storage");
+    assert.equal(normalRoute.gatewayId, current.gatewayId);
+    const historicalRoute = await resolveGatewayRoute(db, productId, "document-storage", {
+      gatewayId: original.gatewayId
+    });
+    assert.equal(historicalRoute.gatewayId, original.gatewayId);
+    assert.equal(historicalRoute.machineId, machineA);
+    await revokeGatewayCapability(db, productId, original.gatewayId, "document-storage");
+    await assert.rejects(resolveGatewayRoute(db, productId, "document-storage", {
+      gatewayId: original.gatewayId
+    }), /autorisation manquante/);
+    assert.equal((await resolveGatewayRoute(db, productId, "document-storage")).gatewayId, current.gatewayId);
+  });
+});
