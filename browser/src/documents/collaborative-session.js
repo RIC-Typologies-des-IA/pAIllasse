@@ -4,6 +4,8 @@ import { createYjsBlockDocumentAdapter } from "./yjs-adapter.js";
 import { createYjsAnnotationAdapter } from "./yjs-annotations.js";
 
 const ALLOWED_PERMISSIONS = new Set(["read", "write"]);
+const SNAPSHOT_DIGEST = /^[a-f0-9]{64}$/;
+const SNAPSHOT_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 
 function requireVerifiedLocalAccess(value) {
   if (!value || value.allowed !== true || !Array.isArray(value.permissions) ||
@@ -68,6 +70,25 @@ export async function openCollaborativeBlockDocumentSession({
     const blockAdapter = createYjsBlockDocumentAdapter(shared.doc);
     if (initialDocument) blockAdapter.initialize(initialDocument);
     const commentAdapter = createYjsAnnotationAdapter(shared.doc, blockAdapter);
+    // Snapshot references share the authenticated Yjs document transport, while
+    // immutable blobs remain in the independently routed document-storage gateway.
+    const snapshotReferenceMap = shared.doc.getMap("paillasse:snapshot-references");
+    function normalizeSnapshotReference(reference) {
+      if (!reference || reference.projectId !== projectId || reference.resourceId !== resourceId ||
+          !SNAPSHOT_ID.test(reference.revisionId || "") || !SNAPSHOT_DIGEST.test(reference.digest || "") ||
+          (reference.gatewayId !== undefined && !SNAPSHOT_ID.test(reference.gatewayId)) ||
+          (reference.machineId !== undefined && !/^machine:[a-f0-9]{64}$/.test(reference.machineId))) {
+        throw new Error("Référence de snapshot invalide pour cette ressource collaborative.");
+      }
+      return Object.freeze({
+        projectId, resourceId, revisionId: reference.revisionId, digest: reference.digest,
+        ...(reference.gatewayId ? { gatewayId: reference.gatewayId } : {}),
+        ...(reference.machineId ? { machineId: reference.machineId } : {}),
+        byteLength: Number.isSafeInteger(reference.byteLength) && reference.byteLength >= 0
+          ? reference.byteLength : null,
+        createdAt: typeof reference.createdAt === "string" ? reference.createdAt : new Date().toISOString()
+      });
+    }
     const hub = createPeerSyncHub({
       doc: shared.doc,
       localPermissions,
@@ -132,6 +153,29 @@ export async function openCollaborativeBlockDocumentSession({
       applySnapshot(update, options) {
         ensureOpen();
         shared.applySnapshot(update, options);
+      },
+      listSnapshotReferences() {
+        ensureOpen();
+        return [...snapshotReferenceMap.values()].map(reference => normalizeSnapshotReference(reference));
+      },
+      findSnapshotReference(revisionId) {
+        ensureOpen();
+        if (typeof revisionId !== "string" || !SNAPSHOT_ID.test(revisionId)) throw new TypeError("revisionId invalide.");
+        const reference = snapshotReferenceMap.get(revisionId);
+        return reference ? normalizeSnapshotReference(reference) : null;
+      },
+      registerSnapshotReference(reference) {
+        ensureOpen();
+        if (!writable) throw new Error("La permission write est requise pour publier une référence de snapshot.");
+        const normalized = normalizeSnapshotReference(reference);
+        const existing = snapshotReferenceMap.get(normalized.revisionId);
+        if (existing) {
+          const previous = normalizeSnapshotReference(existing);
+          if (previous.digest !== normalized.digest) throw new Error("Cette révision est déjà liée à un autre snapshot immuable.");
+          return previous;
+        }
+        snapshotReferenceMap.set(normalized.revisionId, normalized);
+        return normalized;
       },
       async flush() {
         ensureOpen();
