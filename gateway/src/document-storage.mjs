@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { link, mkdir, open, readFile, stat, unlink } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
-const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 const MAX_OBJECT_BYTES = 5 * 1024 * 1024;
 
