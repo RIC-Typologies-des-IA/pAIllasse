@@ -229,7 +229,7 @@ Le modèle `spec/GatewayStorageAuthorization.tla` complète le cycle de vie par 
 
 ### Vérification formelle des manifestes de snapshots
 
-`spec/GatewaySnapshotManifest.tla` vérifie l'ajout append-only des références immuables, l'unicité d'une référence par révision, l'acquisition avant lecture historique et la conservation des références et contenus déjà acquis après déconnexion ou révocation. Le modèle est exécuté par le workflow formel dédié. Les tests navigateur couvrent l'ajout, l'idempotence, le refus de réécrire une révision, la résolution d'une référence et le compare-and-swap.
+`spec/GatewaySnapshotManifest.tla` vérifie l'ajout append-only des références immuables, l'unicité d'une référence par révision, l'autorisation d'écriture du participant au moment de la publication, la révocation de ce droit pour les publications futures, l'acquisition avant lecture historique et la conservation des références et contenus déjà acquis après déconnexion ou révocation. Le modèle est exécuté par le workflow formel dédié. Les tests navigateur couvrent l'ajout, l'idempotence, le refus de réécrire une révision, la résolution d'une référence et le compare-and-swap.
 
 
 ### Distribution des références entre collaborateurs
