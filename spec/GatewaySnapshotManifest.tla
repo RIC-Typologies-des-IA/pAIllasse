@@ -102,7 +102,9 @@ TypeOK ==
   /\ readable \subseteq acquired
 
 EveryReferenceWasAuthorizedAtPublication ==
-  \A i \in 1..Len(manifest) : manifest[i].writer \in Participants
+  \A i \in 1..Len(manifest) :
+    /\ manifest[i].writer \in Participants
+    /\ manifest[i].authorizedAtPublication = TRUE
 
 OneImmutableReferencePerRevision ==
   \A i, j \in 1..Len(manifest) :
