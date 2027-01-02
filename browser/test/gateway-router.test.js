@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
 import {
   discoverGateway, trustGateway, beginGatewayConnection, markGatewayConnected,
-  authenticateGateway, publishGatewayManifest, grantGatewayCapability, setGatewayRoute
+  authenticateGateway, publishGatewayManifest, grantGatewayCapability, setGatewayRoute, resolveGatewayRoute
 } from "../src/gateways/registry.js";
 import { createCapabilityRouter } from "../src/gateways/router.js";
 
@@ -216,8 +216,6 @@ test("reads can be pinned to a historical gateway without changing the configure
     });
     assert.equal(urls[0].url, "https://router.example.test/v1/capabilities/proof-assistant/invoke");
     assert.equal(urls[0].authorization, "Bearer token-" + historical.gatewayId);
-    assert.equal((await (await import("../src/gateways/registry.js")).resolveGatewayRoute(
-      db, productId, "proof-assistant"
-    )).gatewayId, current.gatewayId);
+    assert.equal((await resolveGatewayRoute(db, productId, "proof-assistant")).gatewayId, current.gatewayId);
   });
 });
