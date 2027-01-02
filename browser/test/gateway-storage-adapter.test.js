@@ -25,8 +25,9 @@ test("routes immutable document snapshots through the selected document-storage 
   const adapter = createGatewayDocumentStorageAdapter({ router });
   const bytes = new TextEncoder().encode("opaque Yjs snapshot");
   const digest = createHash("sha256").update(bytes).digest("hex");
+  const projectId = "project:" + "x".repeat(180);
   const reference = await adapter.putVersion({
-    projectId: "project:one", resourceId: "document:one",
+    projectId, resourceId: "document:one",
     revisionId: "revision:one", content: bytes, requestId: "snapshot-write-001"
   });
   assert.equal(reference.digest, digest);
