@@ -226,7 +226,16 @@ try {
   await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).click();
   await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).waitFor({ timeout: 5000 });
   await promotedPage.locator(".presentation-status").filter({ hasText: "Vous suivez la présentation" }).waitFor({ timeout: 5000 });
-  await promotedPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+  try {
+    await promotedPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
+  } catch (error) {
+    const debug = await promotedPage.evaluate(() => ({
+      workspaces: [...document.querySelectorAll(".chat-workspace, .documents-workspace")].map(item => item.className),
+      status: document.querySelector(".presentation-status")?.textContent,
+      buttons: [...document.querySelectorAll("button")].filter(item => !item.hidden).map(item => item.textContent.trim())
+    }));
+    throw new Error("La reprise n'a pas restauré le chat après le suivi : " + JSON.stringify(debug) + " · " + error.message);
+  }
 
   // Transfer the lead role to the co-presenter, then verify their navigation is sequenced
   // by the original coordinator and applied by the other follower.
