@@ -176,3 +176,48 @@ test("routes scoring and peer discovery independently through two different gate
     assert.notEqual(scoring.machineId, discovery.machineId);
   });
 });
+
+
+test("reads can be pinned to a historical gateway without changing the configured route", async () => {
+  await withDatabase(async (db, productId) => {
+    const historical = await configureGateway(db, productId);
+    const current = await discoverGateway(db, productId, {
+      machineId: "machine:" + "f".repeat(64), localId: "current",
+      name: "Current storage", endpoint: "https://current.example.test"
+    });
+    await trustGateway(db, productId, current.gatewayId, { verifyIdentityProof: async () => true });
+    await beginGatewayConnection(db, productId, current.gatewayId);
+    await markGatewayConnected(db, productId, current.gatewayId);
+    await authenticateGateway(db, productId, current.gatewayId, { authenticate: async () => true });
+    await publishGatewayManifest(db, productId, current.gatewayId, {
+      manifestRevision: "8",
+      capabilities: [{ id: "proof-assistant", contractVersion: "1.0.0", operations: ["prove"] }]
+    }, { verifyManifest: async () => true });
+    await grantGatewayCapability(db, productId, current.gatewayId, "proof-assistant", { grantId: "grant-current" });
+    await setGatewayRoute(db, productId, "proof-assistant", { mode: "gateway", gatewayId: current.gatewayId });
+
+    const urls = [];
+    const router = createCapabilityRouter({
+      db, productId, getSessionToken: async gatewayId => "token-" + gatewayId,
+      fetchImpl: async (url, options) => {
+        urls.push({ url, authorization: options.headers.Authorization });
+        return {
+          ok: true, status: 200, headers: { get: () => null },
+          text: async () => JSON.stringify({
+            protocolVersion: 1, requestId: "req-historical-0001",
+            status: "succeeded", result: { valid: true }
+          })
+        };
+      }
+    });
+    await router.invoke("proof-assistant", {
+      operation: "prove", input: {}, requestId: "req-historical-0001",
+      gatewayId: historical.gatewayId
+    });
+    assert.equal(urls[0].url, "https://router.example.test/v1/capabilities/proof-assistant/invoke");
+    assert.equal(urls[0].authorization, "Bearer token-" + historical.gatewayId);
+    assert.equal((await (await import("../src/gateways/registry.js")).resolveGatewayRoute(
+      db, productId, "proof-assistant"
+    )).gatewayId, current.gatewayId);
+  });
+});
