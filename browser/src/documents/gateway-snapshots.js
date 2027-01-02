@@ -59,12 +59,12 @@ export async function restoreCollaborativeDocumentSnapshot({
   requireRoom(room);
   requireStorage(storage);
   if (reference === null) {
-    if (!database || typeof productId !== "string" || typeof revisionId !== "string") {
-      throw new TypeError("Une référence explicite ou un manifeste de projet est requis.");
+    if (typeof revisionId !== "string" || !revisionId.trim()) {
+      throw new TypeError("Une référence explicite ou un identifiant de révision est requis.");
     }
     reference = typeof room.findSnapshotReference === "function"
       ? room.findSnapshotReference(revisionId) : null;
-    if (!reference && database) {
+    if (!reference && database && typeof productId === "string") {
       reference = await findProjectSnapshotReference(database, productId, room.projectId, room.resourceId, revisionId);
     }
   }
