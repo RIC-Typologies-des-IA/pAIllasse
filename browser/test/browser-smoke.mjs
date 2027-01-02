@@ -216,12 +216,16 @@ try {
   await promotedPage.getByRole("button", { name: "Accepter la co-présentation", exact: true }).click();
   const promotedInitialRoute = promotedPage === appFollowerPage ? "documents" : "chat";
   await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).click();
+  await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).waitFor({ timeout: 5000 });
+  await promotedPage.locator(".presentation-status").filter({ hasText: "Suivi quitté" }).waitFor({ timeout: 5000 });
   await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
   if (promotedInitialRoute === "documents" &&
       await promotedPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
     throw new Error("Le contexte personnel du co-présentateur n'a pas été restauré après le suivi.");
   }
   await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).click();
+  await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).waitFor({ timeout: 5000 });
+  await promotedPage.locator(".presentation-status").filter({ hasText: "Vous suivez la présentation" }).waitFor({ timeout: 5000 });
   await promotedPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
 
   // Transfer the lead role to the co-presenter, then verify their navigation is sequenced
@@ -234,6 +238,7 @@ try {
   await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
   await otherFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
   await promotedPage.getByRole("button", { name: "Terminer", exact: true }).click();
+  await promotedPage.locator(".presentation-status").filter({ hasText: "Présentation terminée" }).waitFor({ timeout: 5000 });
   const otherInitialRoute = otherFollowerPage === appFollowerPage ? "documents" : "chat";
   await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
   await otherFollowerPage.locator(otherInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
