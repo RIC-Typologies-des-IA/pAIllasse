@@ -1,5 +1,5 @@
 const MAX_DOCUMENT_BYTES = 5 * 1024 * 1024;
-const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$/;
+const ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,255}$/;
 const REQUEST_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{7,127}$/;
 const DIGEST = /^[a-f0-9]{64}$/;
 
