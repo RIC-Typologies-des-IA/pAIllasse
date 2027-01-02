@@ -34,7 +34,7 @@ test("routes immutable document snapshots through the selected document-storage 
   assert.equal(reference.gatewayId, "gateway:machine:storage");
   assert.equal(reference.machineId, "machine:" + "b".repeat(64));
   const restored = await adapter.getVersion({
-    projectId: "project:one", resourceId: "document:one",
+    projectId, resourceId: "document:one",
     revisionId: "revision:one", digest, requestId: "snapshot-read-001",
     gatewayId: reference.gatewayId, machineId: reference.machineId
   });
