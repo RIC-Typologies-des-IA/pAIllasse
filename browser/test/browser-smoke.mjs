@@ -166,6 +166,7 @@ try {
 
   // Exercise real workspaces, co-presentation and handoff across independent tabs.
   await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.locator(".chat-workspace").waitFor({ timeout: 5000 });
   await page.getByRole("button", { name: "Présenter", exact: true }).click();
   const appSessionCode = await page.locator(".presentation-session-code").inputValue();
 
@@ -190,6 +191,7 @@ try {
   await observerPage.getByRole("button", { name: "+ Paragraphe", exact: true }).click();
   await observerPage.locator(".block-textarea").fill("Modification non enregistrée conservée pendant le suivi.");
   await observerPage.getByRole("button", { name: "Chat", exact: true }).click();
+  await observerPage.locator(".chat-workspace").waitFor({ timeout: 5000 });
   await observerPage.locator(".presentation-session-code").fill(appSessionCode);
   await observerPage.getByRole("button", { name: "Rejoindre", exact: true }).click();
   await observerPage.getByRole("button", { name: "Suivre", exact: true }).waitFor({ timeout: 5000 });
