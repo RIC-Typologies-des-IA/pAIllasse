@@ -43,7 +43,11 @@ test("stores immutable content-addressed objects and reads them with a separate 
   });
   assert.equal(Buffer.from(read.contentBase64, "base64").toString(), bytes.toString());
   assert.deepEqual(decisions.map(item => item.operation), ["store-object", "read-object"]);
-  const entries = await readFile(join(rootDirectory, input.projectId, "document:protocol", "revision:0001", digest.slice(0, 2), digest.slice(2)));
+  const entries = await readFile(join(rootDirectory,
+    createHash("sha256").update(input.projectId).digest("hex"),
+    createHash("sha256").update(input.resourceId).digest("hex"),
+    createHash("sha256").update(input.revisionId).digest("hex"),
+    digest.slice(0, 2), digest.slice(2)));
   assert.deepEqual(entries, bytes);
   await assert.rejects(handler.invoke({
     operation: "read-object", principal,
