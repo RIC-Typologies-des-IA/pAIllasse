@@ -10,7 +10,7 @@ const principal = { identityId: "participant:alice" };
 const bytes = Buffer.from("opaque encrypted document revision");
 const digest = createHash("sha256").update(bytes).digest("hex");
 const input = {
-  projectId: "project:lab",
+  projectId: "project:" + "x".repeat(180),
   resourceId: "document:protocol",
   revisionId: "revision:0001",
   digest,
@@ -43,7 +43,7 @@ test("stores immutable content-addressed objects and reads them with a separate 
   });
   assert.equal(Buffer.from(read.contentBase64, "base64").toString(), bytes.toString());
   assert.deepEqual(decisions.map(item => item.operation), ["store-object", "read-object"]);
-  const entries = await readFile(join(rootDirectory, "project:lab", "document:protocol", "revision:0001", digest.slice(0, 2), digest.slice(2)));
+  const entries = await readFile(join(rootDirectory, input.projectId, "document:protocol", "revision:0001", digest.slice(0, 2), digest.slice(2)));
   assert.deepEqual(entries, bytes);
   await assert.rejects(handler.invoke({
     operation: "read-object", principal,
