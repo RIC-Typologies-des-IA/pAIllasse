@@ -217,6 +217,52 @@ export async function addSetting(db, productId, key, value, { projectId = null }
   return record;
 }
 
+
+/**
+ * Atomically reads, transforms, and writes one setting record.
+ * The updater must be synchronous and side-effect free. IndexedDB serializes
+ * readwrite transactions on this store across tabs, preventing lost updates.
+ */
+export async function updateSetting(db, productId, key, updater, { projectId = null } = {}) {
+  requireId(productId, "productId");
+  requireId(key, "setting key");
+  if (projectId !== null) requireId(projectId, "projectId");
+  if (typeof updater !== "function") throw new TypeError("A synchronous setting updater is required.");
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction("settings", "readwrite");
+    const store = transaction.objectStore("settings");
+    const request = store.get([productId, key]);
+    let record = null;
+    let failure = null;
+    request.onsuccess = () => {
+      try {
+        const currentValue = request.result?.value ?? null;
+        const nextValue = updater(currentValue);
+        if (nextValue === undefined) throw new TypeError("The setting updater must return a value.");
+        record = {
+          productId,
+          key,
+          projectId,
+          value: nextValue,
+          schemaVersion: STORAGE_SCHEMA_VERSION,
+          updatedAt: new Date().toISOString()
+        };
+        store.put(record);
+      } catch (error) {
+        failure = error;
+        transaction.abort();
+      }
+    };
+    request.onerror = () => {
+      failure = request.error || new Error("Unable to read setting for atomic update.");
+      transaction.abort();
+    };
+    transaction.oncomplete = () => resolve(record);
+    transaction.onabort = () => reject(failure || transaction.error || new Error("Atomic setting update aborted."));
+    transaction.onerror = () => reject(failure || transaction.error || new Error("Atomic setting update failed."));
+  });
+}
+
 export async function deleteSetting(db, productId, key) {
   requireId(productId, "productId");
   requireId(key, "setting key");

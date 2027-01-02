@@ -1,21 +1,28 @@
 # Contrat de stockage pAIllasse
 
-Statut : contrat v1 du runtime navigateur. Les magasins et primitives sont génériques ; les adaptateurs de reprise propres à un produit résident dans le dépôt de ce produit.
+Statut : contrat du stockage navigateur, base IndexedDB version 4. Le schéma métier des payloads reste versionné indépendamment.
 
 ## Base
 
 - Nom : `paillasse-browser`
-- Version : `1`
-- Magasins : `projects`, `turns`, `settings`, `migrationMarkers`
+- Version IndexedDB : `4`
+- Version d'enveloppe générique : `STORAGE_SCHEMA_VERSION = 1`
+- Isolation : les magasins métier utilisent `productId` dans leurs clés primaires ou index.
 
-Les trois magasins de données utilisent une clé composée incluant `productId`. Deux produits peuvent donc employer le même identifiant de projet, de tour ou de paramètre sans collision.
+La base comporte les magasins suivants :
 
 | Magasin | Clé primaire | Index |
 |---|---|---|
 | `projects` | `[productId, id]` | `byProduct` |
 | `turns` | `[productId, id]` | `byProduct`, `byProductProject` |
 | `settings` | `[productId, key]` | `byProduct`, `byProductProject` |
+| `operations` | `[productId, opId]` | `byProduct`, `byProductProject`, `byProductType` |
+| `conversations` | `[productId, id]` | `byProduct`, `byProductProject`, `byProductScope` |
+| `messages` | `[productId, id]` | `byProductConversation`, `byProductCreatedAt` |
+| `documents` | `[productId, id]` | `byProduct`, `byProductProject`, `byProductScope`, `byProductOwner`, `byProductUpdatedAt` |
 | `migrationMarkers` | `id` | — |
+
+Les magasins `projects`, `turns`, `settings`, `operations`, `conversations` et `documents` possèdent des index qui permettent de borner les lectures et suppressions par produit et, lorsque pertinent, par projet. Les messages sont indexés par conversation et date de création.
 
 ## Enveloppes
 
@@ -25,7 +32,7 @@ Projet :
 
 ```json
 {
-  "productId": "org.example.product",
+  "productId": "org.ric.assistant-icare",
   "id": "project-id",
   "schemaVersion": 1,
   "title": "Titre du projet",
@@ -35,24 +42,11 @@ Projet :
 }
 ```
 
-Tour de conversation :
-
-```json
-{
-  "productId": "org.example.product",
-  "id": "turn-id",
-  "projectId": "project-id",
-  "schemaVersion": 1,
-  "kind": "conversation-turn",
-  "payload": {}
-}
-```
-
 Paramètre :
 
 ```json
 {
-  "productId": "org.example.product",
+  "productId": "org.ric.assistant-icare",
   "key": "workspace:project-id",
   "projectId": "project-id",
   "schemaVersion": 1,
@@ -62,34 +56,29 @@ Paramètre :
 
 Le socle n'interprète pas les champs contenus dans `payload` ou `value`. Le produit reste responsable de leur schéma et de leur évolution.
 
-## API générique
+## API et responsabilités
 
-Le module `browser/src/storage/indexeddb.js` expose l'ouverture de la base, les opérations sur les projets, les tours et les paramètres, ainsi que la suppression d'un projet dans le périmètre d'un seul produit.
+`browser/src/storage/indexeddb.js` ouvre la base et fournit les opérations de lecture/écriture des projets, tours, paramètres, opérations, conversations, messages et documents. Les transactions d'écriture sont regroupées par magasin ; les suppressions de projet opèrent dans le périmètre du produit et du projet.
 
-Pour les reprises historiques, le socle fournit uniquement des primitives neutres :
+Les espaces expérimentaux et de travail historiques sont stockés dans des paramètres (`experiments:<projectId>`, `laboratory:workspace:<projectId>`). Le modèle formel est persisté séparément sous `formal-experiments:<projectId>` via `browser/src/experiments/formal-store.js`. Il réutilise le magasin `settings` sans migration ni réécriture des anciens payloads. `updateSetting` effectue lecture, réduction pure et écriture dans une seule transaction IndexedDB `readwrite`, ce qui sérialise les commandes concurrentes entre onglets et évite les mises à jour perdues. La migration des branches historiques vers les nouveaux objets reste à concevoir explicitement et ne se fait pas automatiquement.
 
-- `openExistingDatabaseReadOnly({ name })` ouvre une base existante sans la créer et n'expose que `hasStore`, `get`, `getAll` et `close`.
-- `countProductRecords(db, storeName, productId)` compte les enregistrements déjà présents dans un périmètre produit avant import.
-- `commitProductImportBatch(db, { productId, storeName, records, marker })` ajoute un lot et son marqueur dans une transaction atomique. Les écritures sont add-only ; elles ne remplacent jamais un enregistrement existant.
+## Reprise ICARE
 
-Le socle ne connaît ni le nom d'une base historique, ni les noms de ses magasins, ni les clés de paramètres, ni les transformations de domaine.
+L'adaptateur `browser/src/storage/legacy-icare-migration.js` lit la base `icare-browser` version 1 et convertit chaque enregistrement vers une enveloppe pAIllasse.
 
-## Extensions produit et reprise
+- Le produit cible est `org.ric.assistant-icare`.
+- Les identifiants historiques sont conservés.
+- Les objets d'origine restent intacts dans `payload` ou `value`.
+- Les clés `CryptoKey` et les secrets chiffrés sont copiés comme données structurées, sans les déchiffrer ni les afficher.
+- Chaque magasin possède un marqueur de migration écrit dans la même transaction que ses données.
+- Une migration interrompue peut reprendre magasin par magasin.
+- Une migration ne remplace jamais des données pAIllasse préexistantes sans marqueur.
+- La base historique n'est jamais modifiée ni supprimée.
 
-`browser/src/storage/initialize.js` ouvre le stockage générique puis, si le build a explicitement inclus une extension approuvée, appelle son contrat versionné `PAILLASSE_PRODUCT_EXTENSION` API v1.
-
-- Le descripteur JSON ne charge jamais de code exécutable.
-- Le produit implémente son adaptateur de reprise dans son propre dépôt.
-- L'adaptateur découvre et lit ses sources historiques en lecture seule.
-- Il conserve les identifiants et les payloads d'origine avant de les interpréter.
-- Il utilise des marqueurs idempotents et signale les conflits plutôt que d'écraser des données cibles.
-- La source historique n'est jamais modifiée ni supprimée par pAIllasse.
-- En cas d'échec, le runtime ferme la connexion cible et expose une erreur de reprise.
-
-Les primitives cryptographiques génériques et le coffre de credentials restent dans pAIllasse. Le produit peut conserver ou transformer ses formats historiques chiffrés sans exposer de secrets en clair au descripteur ou aux journaux.
+La copie des préférences localStorage est séparée et non destructive. Les anciennes clés restent présentes. Le shell affiche l'état de la reprise et les volumes copiés ; en cas d'échec, il signale que la base historique est restée intacte.
 
 ## Limites
 
-Le socle ne fournit pas de migration universelle entre produits. Chaque produit doit tester son adaptateur sur une copie de ses données historiques, y compris les reprises partielles, les conflits, les credentials et les interruptions.
+Les magasins et index ci-dessus décrivent la version 4 du code IndexedDB. Ils ne signifient pas que tous les parcours d'interface ou toutes les migrations métier sont achevés.
 
-Le parcours d'import de sauvegardes inter-origines et la restauration complète de la PWA restent des capacités distinctes du simple accès en lecture seule à une base historique.
+Les exports/imports et la future persistance du modèle formel doivent rester indépendants des détails IndexedDB. Les identifiants logiques et les identifiants de révision devront être conservés à l'export, ainsi que les relations de provenance.

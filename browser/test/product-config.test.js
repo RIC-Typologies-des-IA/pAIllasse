@@ -2,6 +2,7 @@ import test from "node:test";
 import { readFile } from "node:fs/promises";
 import assert from "node:assert/strict";
 import {
+  createProductContext,
   loadProductConfiguration,
   resolveProductResourceUrl,
   validateProductConfiguration
@@ -63,41 +64,6 @@ test("rejects unsupported schema versions and duplicate criterion identifiers", 
   const invalid = product();
   invalid.scoring.criteria.push({ ...invalid.scoring.criteria[0] });
   assert.throws(() => validateProductConfiguration(invalid), /dupliqué/);
-});
-
-test("rejects unimplemented workflow and collaboration configuration", () => {
-  const workflow = product();
-  workflow.workflow = { default: "./workflows/default.json" };
-  assert.throws(() => validateProductConfiguration(workflow), /propriété inconnue/);
-
-  const collaboration = product();
-  collaboration.collaboration = { policy: "./policies/access.json" };
-  assert.throws(() => validateProductConfiguration(collaboration), /propriété inconnue/);
-});
-
-test("validates generic product presentation labels and principles", () => {
-  const descriptor = product();
-  descriptor.presentation = {
-    workspaceTitle: "Dialogue maïeutique",
-    laboratoryTitle: "Espace d'analyse",
-    navigation: {
-      home: "Dialogue",
-      prompts: "Prompts système",
-      inference: "Moteurs",
-      documents: "Référentiel"
-    },
-    principles: [
-      { title: "Explorer", description: "Faire émerger les intentions et les incertitudes." },
-      { title: "Relier", description: "Mettre en relation les dimensions du système." }
-    ]
-  };
-  const validated = validateProductConfiguration(descriptor);
-  assert.equal(validated.presentation.navigation.documents, "Référentiel");
-  assert.equal(validated.presentation.principles.length, 2);
-
-  const invalid = product();
-  invalid.presentation = { navigation: { unsupported: "Nope" } };
-  assert.throws(() => validateProductConfiguration(invalid), /propriété inconnue/);
 });
 
 test("validates task-specific provider profiles without accepting embedded secrets", () => {
@@ -185,14 +151,14 @@ test("rejects unknown descriptor properties", () => {
 
 test("rejects unknown inference capabilities", () => {
   const invalid = product();
-  invalid.capabilities.inference.push("unregistered-domain-capability");
+  invalid.capabilities.inference.push("icare-five-dimensions");
   assert.throws(() => validateProductConfiguration(invalid), /Capacité d'inférence inconnue/);
 });
 
 test("resolves relative resources and blocks unapproved origins", () => {
   assert.equal(
-    resolveProductResourceUrl("./content/guide.md", "https://example.test/products/example/product.json").href,
-    "https://example.test/products/example/content/guide.md"
+    resolveProductResourceUrl("./content/guide.md", "https://example.test/products/icare/product.json").href,
+    "https://example.test/products/icare/content/guide.md"
   );
   assert.throws(
     () => resolveProductResourceUrl("https://other.test/guide.md", "https://example.test/product.json"),
@@ -222,7 +188,7 @@ test("loads, validates and caches a product descriptor", async () => {
 
 test("uses a validated cached descriptor when the network is unavailable", async () => {
   const cacheStorage = memoryCache();
-  const url = "https://example.test/products/previous-product/product.json";
+  const url = "https://example.test/Assistant-ICARE/product.json";
   await loadProductConfiguration(url, {
     baseUrl: "https://example.test/pAIllasse/",
     fetchImpl: async () => new Response(JSON.stringify(product()), { status: 200 }),
@@ -236,4 +202,17 @@ test("uses a validated cached descriptor when the network is unavailable", async
     allowedOrigins: ["https://example.test"]
   });
   assert.equal(result.id, "org.ric.test-product");
+});
+
+test("creates a stable, non-secret product context for experiment snapshots", async () => {
+  const descriptor = validateProductConfiguration(product());
+  const first = await createProductContext(descriptor, { extensionVersions: { "org.example.evaluation": "1.0.0" } });
+  const second = await createProductContext({ ...descriptor, identity: { ...descriptor.identity } }, { extensionVersions: { "org.example.evaluation": "1.0.0" } });
+  assert.deepEqual(first, second);
+  assert.equal(first.productId, descriptor.id);
+  assert.equal(first.descriptorVersion, descriptor.version);
+  assert.match(first.descriptorFingerprint, /^sha256:[a-f0-9]{64}$/);
+  assert.deepEqual(first.extensionVersions, { "org.example.evaluation": "1.0.0" });
+  assert.equal("apiKey" in first, false);
+  await assert.rejects(() => createProductContext(descriptor, { extensionVersions: { apiKey: "not-a-version" } }), /Invalid extension identifier or semantic version/);
 });

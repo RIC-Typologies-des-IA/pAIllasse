@@ -213,6 +213,41 @@ export function validateProductConfiguration(input) {
   return deepFreeze(structuredClone(input));
 }
 
+function canonicalProductJson(value) {
+  if (Array.isArray(value)) return "[" + value.map(canonicalProductJson).join(",") + "]";
+  if (value && typeof value === "object") {
+    return "{" + Object.keys(value).sort().map(key => JSON.stringify(key) + ":" + canonicalProductJson(value[key])).join(",") + "}";
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+/**
+ * Produces the non-secret product context pinned by an experiment configuration.
+ * Call with the validated, resource-resolved descriptor used to start the product.
+ */
+export async function createProductContext(configuration, { extensionVersions = {} } = {}) {
+  const descriptor = validateProductConfiguration(configuration);
+  if (!extensionVersions || typeof extensionVersions !== "object" || Array.isArray(extensionVersions)) {
+    throw new TypeError("extensionVersions must be an object.");
+  }
+  for (const [extensionId, version] of Object.entries(extensionVersions)) {
+    if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(extensionId) || typeof version !== "string" || !SEMVER.test(version)) {
+      throw new TypeError("Invalid extension identifier or semantic version: " + extensionId);
+    }
+  }
+  if (!globalThis.crypto?.subtle) throw new Error("Web Crypto SHA-256 is required to fingerprint a product descriptor.");
+  const bytes = new TextEncoder().encode(canonicalProductJson(descriptor));
+  const digest = await globalThis.crypto.subtle.digest("SHA-256", bytes);
+  const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+  return {
+    productId: descriptor.id,
+    descriptorVersion: descriptor.version,
+    descriptorSchemaVersion: descriptor.schemaVersion,
+    descriptorFingerprint: "sha256:" + fingerprint,
+    extensionVersions: structuredClone(extensionVersions)
+  };
+}
+
 export function resolveProductResourceUrl(reference, descriptorUrl, { allowedOrigins = [] } = {}) {
   requireString(reference, "Référence de ressource", { min: 1, max: 2048 });
   const base = new URL(descriptorUrl);

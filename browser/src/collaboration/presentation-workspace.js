@@ -78,6 +78,16 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
   function isLeadPresenter() { return currentSnapshot()?.leadPresenterId === participantId; }
   function closeChannel() { channel?.close(); channel = null; }
 
+  // BroadcastChannel delivery is asynchronous. Keep the channel alive briefly after
+  // the terminal notice so followers can restore their saved local workspace.
+  function closeChannelAfterBroadcast() {
+    const endedChannel = channel;
+    if (!endedChannel) return;
+    setTimeout(() => {
+      if (channel === endedChannel) closeChannel();
+    }, 250);
+  }
+
   function sendToCoordinator(message) {
     if (!channel || host) return false;
     channel.postMessage({ protocol: PROTOCOL, ...message });
@@ -185,7 +195,7 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
         if (message.epoch !== snapshot.epoch) return;
         session.end(message.actorId);
         broadcastControl("ended");
-        closeChannel();
+        closeChannelAfterBroadcast();
         session = null;
         host = false;
         remoteSnapshot = null;
@@ -340,7 +350,7 @@ export function createPresentationWorkspaceControls({ productId, getRoute, navig
     if (host) {
       session.end(participantId);
       broadcastControl("ended");
-      closeChannel();
+      closeChannelAfterBroadcast();
       session = null;
       host = false;
       remoteSnapshot = null;
