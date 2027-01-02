@@ -93,8 +93,12 @@ RevocationPreservesManifest ==
 NoNewAcquisitionAfterRevocation ==
   \A g \in revokedGateways : g \notin activeGateways
 
+IsPrefix(prefix, sequence) ==
+  /\\ Len(prefix) <= Len(sequence)
+  /\\ SubSeq(sequence, 1, Len(prefix)) = prefix
+
 ManifestIsAppendOnly ==
-  [] [Len(manifest) <= Len(manifest')]_vars
+  [] [IsPrefix(manifest, manifest')]_vars
 
 AcquiredHistoryIsMonotonic ==
   [] [acquired \subseteq acquired']_vars
