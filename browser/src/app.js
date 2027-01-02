@@ -117,7 +117,9 @@ async function start() {
       if (route !== "/chat" && route !== "/documents" && route !== "/projects" && route !== "/experiments") return false;
       if (route === "/experiments" && fromPresentation) return false;
       if (route === currentRoute) return true;
-      if (currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
+      // Presentation navigation swaps retained workspace views; it must never strand
+      // a participant on the presented route instead of restoring unsaved local work.
+      if (!fromPresentation && currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
         return false;
       }
 
