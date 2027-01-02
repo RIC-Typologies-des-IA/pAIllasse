@@ -101,6 +101,37 @@ export async function openCollaborativeBlockDocumentSession({
     function ensureOpen() {
       if (closed) throw new Error("La session documentaire collaborative est fermée.");
     }
+    function readSnapshotReferences() {
+      ensureOpen();
+      const byRevision = new Map();
+      for (const raw of snapshotReferenceEvents.toArray()) {
+        const reference = normalizeSnapshotReference(raw);
+        const previous = byRevision.get(reference.revisionId);
+        if (previous && previous.digest !== reference.digest) {
+          throw new Error("Conflit distribué : une révision référence plusieurs snapshots immuables.");
+        }
+        if (!previous) byRevision.set(reference.revisionId, reference);
+      }
+      return [...byRevision.values()];
+    }
+    function findSnapshotReference(revisionId) {
+      if (typeof revisionId !== "string" || !SNAPSHOT_ID.test(revisionId)) throw new TypeError("revisionId invalide.");
+      return readSnapshotReferences().find(reference => reference.revisionId === revisionId) || null;
+    }
+    function appendSnapshotReference(reference) {
+      ensureOpen();
+      if (!writable) throw new Error("La permission write est requise pour publier une référence de snapshot.");
+      const normalized = normalizeSnapshotReference(reference);
+      const existing = findSnapshotReference(normalized.revisionId);
+      if (existing) {
+        if (existing.digest !== normalized.digest) throw new Error("Cette révision est déjà liée à un autre snapshot immuable.");
+        return existing;
+      }
+      // Y.Array preserves concurrent appends. Unlike a Y.Map, it cannot silently
+      // overwrite another participant's conflicting revision/digest pair.
+      snapshotReferenceEvents.push([normalized]);
+      return normalized;
+    }
     const invoke = operation => (...args) => {
       ensureOpen();
       return operation(...args);
@@ -154,38 +185,9 @@ export async function openCollaborativeBlockDocumentSession({
         ensureOpen();
         shared.applySnapshot(update, options);
       },
-      listSnapshotReferences() {
-        ensureOpen();
-        const byRevision = new Map();
-        for (const raw of snapshotReferenceEvents.toArray()) {
-          const reference = normalizeSnapshotReference(raw);
-          const previous = byRevision.get(reference.revisionId);
-          if (previous && previous.digest !== reference.digest) {
-            throw new Error("Conflit distribué : une révision référence plusieurs snapshots immuables.");
-          }
-          if (!previous) byRevision.set(reference.revisionId, reference);
-        }
-        return [...byRevision.values()];
-      },
-      findSnapshotReference(revisionId) {
-        ensureOpen();
-        if (typeof revisionId !== "string" || !SNAPSHOT_ID.test(revisionId)) throw new TypeError("revisionId invalide.");
-        return this.listSnapshotReferences().find(reference => reference.revisionId === revisionId) || null;
-      },
-      registerSnapshotReference(reference) {
-        ensureOpen();
-        if (!writable) throw new Error("La permission write est requise pour publier une référence de snapshot.");
-        const normalized = normalizeSnapshotReference(reference);
-        const existing = this.findSnapshotReference(normalized.revisionId);
-        if (existing) {
-          if (existing.digest !== normalized.digest) throw new Error("Cette révision est déjà liée à un autre snapshot immuable.");
-          return existing;
-        }
-        // Y.Array preserves concurrent appends. Unlike a Y.Map, it cannot silently
-        // overwrite another participant's conflicting revision/digest pair.
-        snapshotReferenceEvents.push([normalized]);
-        return normalized;
-      },
+      listSnapshotReferences: readSnapshotReferences,
+      findSnapshotReference,
+      registerSnapshotReference: appendSnapshotReference,
       async flush() {
         ensureOpen();
         await shared.flush();
