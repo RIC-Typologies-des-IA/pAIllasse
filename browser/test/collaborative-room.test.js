@@ -230,9 +230,10 @@ test("collaborative room registers remote snapshot references in its project man
     const previousRtc = globalThis.RTCPeerConnection;
     globalThis.RTCPeerConnection = FakePeerConnection;
     const signaling = new FakeSignaling("3".repeat(64));
-    const snapshot = new TextEncoder().encode("remote collaborative snapshot");
+    let snapshot = null;
     const storage = {
       async putVersion(input) {
+        snapshot = input.content.slice();
         assert.equal(input.projectId, "manifest-project");
         assert.equal(input.resourceId, "manifest-document");
         assert.equal(input.revisionId, "revision:one");
@@ -244,12 +245,16 @@ test("collaborative room registers remote snapshot references in its project man
           machineId: "machine:" + "b".repeat(64)
         };
       },
-      async getVersion() { return snapshot; }
+      async getVersion(input) {
+        assert.equal(input.revisionId, "revision:one");
+        return snapshot;
+      }
     };
     const room = await openCollaborativeBlockDocumentRoom({
       database, productId, projectId: "manifest-project", resourceId: "manifest-document",
       verifiedLocalAccess, signaling, authorizePeer, identityProofProvider,
-      gatewayStorage: storage
+      gatewayStorage: storage,
+      initialDocument: initialDocument()
     });
     try {
       const reference = await room.publishRemoteSnapshot({
@@ -262,6 +267,18 @@ test("collaborative room registers remote snapshot references in its project man
       assert.equal(manifest.references.length, 1);
       assert.equal(manifest.references[0].digest, "a".repeat(64));
       assert.equal(manifest.references[0].machineId, "machine:" + "b".repeat(64));
+      await room.close();
+      const restoredRoom = await openCollaborativeBlockDocumentRoom({
+        database, productId, projectId: "manifest-project", resourceId: "manifest-document",
+        verifiedLocalAccess, signaling: new FakeSignaling("4".repeat(64)),
+        authorizePeer, identityProofProvider, gatewayStorage: storage,
+        remoteSnapshotRevisionId: "revision:one",
+        remoteSnapshotRequestId: "snapshot-read-room-0001",
+        persistLocally: false
+      });
+      try {
+        assert.equal(restoredRoom.blocks.snapshot().title, "Guide de salle");
+      } finally { await restoredRoom.close(); }
     } finally {
       await room.close();
       if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
