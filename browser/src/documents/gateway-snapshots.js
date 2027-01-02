@@ -1,3 +1,5 @@
+import { appendProjectSnapshotReference, findProjectSnapshotReference } from "./snapshot-manifest.js";
+
 function requireRoom(room) {
   if (!room || typeof room.projectId !== "string" || typeof room.resourceId !== "string" ||
       typeof room.flush !== "function" || typeof room.exportSnapshot !== "function" ||
@@ -21,29 +23,44 @@ function requireText(value, label) {
 
 /** Publish a consistent Yjs snapshot to the selected document-storage gateway. */
 export async function publishCollaborativeDocumentSnapshot({
-  room, storage, revisionId, requestId
+  room, storage, revisionId, requestId, database = null, productId = null
 } = {}) {
   requireRoom(room);
   requireStorage(storage);
+  if ((database === null) !== (productId === null)) throw new TypeError("database et productId doivent être fournis ensemble.");
   const revision = requireText(revisionId, "revisionId");
   const request = requireText(requestId, "requestId");
   await room.flush();
   const content = room.exportSnapshot();
-  return storage.putVersion({
+  const reference = await storage.putVersion({
     projectId: room.projectId,
     resourceId: room.resourceId,
     revisionId: revision,
     content,
     requestId: request
   });
+  if (database) {
+    await appendProjectSnapshotReference(database, productId, {
+      ...reference, projectId: room.projectId, resourceId: room.resourceId,
+      revisionId: revision
+    });
+  }
+  return reference;
 }
 
 /** Restore an explicitly referenced immutable snapshot into the collaborative CRDT. */
 export async function restoreCollaborativeDocumentSnapshot({
-  room, storage, reference, requestId, persistLocally = true
+  room, storage, reference = null, database = null, productId = null,
+  revisionId = null, requestId, persistLocally = true
 } = {}) {
   requireRoom(room);
   requireStorage(storage);
+  if (reference === null) {
+    if (!database || typeof productId !== "string" || typeof revisionId !== "string") {
+      throw new TypeError("Une référence explicite ou un manifeste de projet est requis.");
+    }
+    reference = await findProjectSnapshotReference(database, productId, room.projectId, room.resourceId, revisionId);
+  }
   if (!reference || reference.projectId !== room.projectId ||
       reference.resourceId !== room.resourceId ||
       typeof reference.revisionId !== "string" ||
