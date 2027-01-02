@@ -238,7 +238,7 @@ try {
   await promotedPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
   await otherFollowerPage.locator(".documents-workspace").waitFor({ timeout: 5000 });
   await promotedPage.getByRole("button", { name: "Terminer", exact: true }).click();
-  await promotedPage.locator(".presentation-status").filter({ hasText: "Présentation terminée" }).waitFor({ timeout: 5000 });
+  await promotedPage.locator(".presentation-status").filter({ hasText: /présentation est terminée/i }).waitFor({ timeout: 5000 });
   const otherInitialRoute = otherFollowerPage === appFollowerPage ? "documents" : "chat";
   await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
   await otherFollowerPage.locator(otherInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
