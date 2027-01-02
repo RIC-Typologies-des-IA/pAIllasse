@@ -39,11 +39,14 @@ export async function publishCollaborativeDocumentSnapshot({
     content,
     requestId: request
   });
-  if (database) {
-    await appendProjectSnapshotReference(database, productId, {
-      ...reference, projectId: room.projectId, resourceId: room.resourceId,
-      revisionId: revision
-    });
+  const completeReference = {
+    ...reference, projectId: room.projectId, resourceId: room.resourceId,
+    revisionId: revision
+  };
+  if (database) await appendProjectSnapshotReference(database, productId, completeReference);
+  if (typeof room.registerSnapshotReference === "function") {
+    room.registerSnapshotReference(completeReference);
+    await room.flush();
   }
   return reference;
 }
@@ -59,7 +62,11 @@ export async function restoreCollaborativeDocumentSnapshot({
     if (!database || typeof productId !== "string" || typeof revisionId !== "string") {
       throw new TypeError("Une référence explicite ou un manifeste de projet est requis.");
     }
-    reference = await findProjectSnapshotReference(database, productId, room.projectId, room.resourceId, revisionId);
+    reference = typeof room.findSnapshotReference === "function"
+      ? room.findSnapshotReference(revisionId) : null;
+    if (!reference && database) {
+      reference = await findProjectSnapshotReference(database, productId, room.projectId, room.resourceId, revisionId);
+    }
   }
   if (!reference || reference.projectId !== room.projectId ||
       reference.resourceId !== room.resourceId ||
