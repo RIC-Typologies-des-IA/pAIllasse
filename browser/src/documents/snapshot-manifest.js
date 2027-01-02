@@ -83,20 +83,29 @@ export async function appendProjectSnapshotReference(database, productId, refere
   if (!database || typeof database.transaction !== "function") throw new TypeError("Base IndexedDB requise.");
   const key = manifestKey(projectId, resourceId);
   const transaction = database.transaction("settings", "readwrite");
+  const done = transactionDone(transaction);
   const store = transaction.objectStore("settings");
-  const existing = await readRequest(store.get([productId, key]));
+  let existing;
+  try {
+    existing = await readRequest(store.get([productId, key]));
+  } catch (error) {
+    await done.catch(() => {});
+    throw error;
+  }
   const manifest = normalizeManifest(existing?.value, projectId, resourceId);
   if (expectedManifestRevision !== undefined && manifest.revision !== expectedManifestRevision) {
     transaction.abort();
+    await done.catch(() => {});
     throw new Error("Le manifeste a changé dans un autre onglet ; rechargez-le avant publication.");
   }
   const sameRevision = manifest.references.find(item => item.revisionId === normalized.revisionId);
   if (sameRevision) {
     if (sameRevision.digest !== normalized.digest) {
       transaction.abort();
+      await done.catch(() => {});
       throw new Error("Cette révision est déjà liée à un autre contenu immuable.");
     }
-    await transactionDone(transaction);
+    await done;
     return Object.freeze({ ...manifest, references: Object.freeze([...manifest.references]), idempotent: true });
   }
   const next = {
@@ -110,7 +119,7 @@ export async function appendProjectSnapshotReference(database, productId, refere
     schemaVersion: existing?.schemaVersion ?? 1,
     updatedAt: new Date().toISOString()
   });
-  await transactionDone(transaction);
+  await done;
   return Object.freeze({ ...next, references: Object.freeze([...next.references]), idempotent: false });
 }
 
