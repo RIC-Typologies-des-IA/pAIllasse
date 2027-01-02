@@ -89,6 +89,7 @@ jobs:
           - GatewayNetwork
           - GatewayStorage
           - GatewayStorageAuthorization
+          - GatewaySnapshotManifest
           - GatewayCredentialVault
           - GatewayCredentialExposure
     steps:
