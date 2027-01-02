@@ -43,7 +43,7 @@ export async function openCollaborativeBlockDocumentRoom({
   if ((remoteSnapshotRef || remoteSnapshotRevisionId) && (!gatewayStorage || !remoteSnapshotRequestId)) {
     throw new TypeError("La restauration distante exige gatewayStorage et remoteSnapshotRequestId.");
   }
-  if (remoteSnapshotRef && initialDocument) {
+  if ((remoteSnapshotRef || remoteSnapshotRevisionId) && initialDocument) {
     throw new Error("Un snapshot distant et un document initial ne peuvent pas être fournis ensemble.");
   }
   if (typeof identityProofProvider !== "function") {
