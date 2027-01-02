@@ -17,7 +17,7 @@ test("routes immutable document snapshots through the selected document-storage 
           digest: request.input.digest, immutable: true
         } };
       }
-      return { gatewayId: "gateway:machine:storage", result: {
+      return { gatewayId: "gateway:machine:storage", machineId: "machine:" + "b".repeat(64), result: {
         digest: request.input.digest, contentBase64: stored.get(key)
       } };
     }
