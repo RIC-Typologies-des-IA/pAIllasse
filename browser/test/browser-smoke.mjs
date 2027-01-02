@@ -218,7 +218,16 @@ try {
   await promotedPage.getByRole("button", { name: "Quitter le suivi", exact: true }).click();
   await promotedPage.getByRole("button", { name: "Reprendre", exact: true }).waitFor({ timeout: 5000 });
   await promotedPage.locator(".presentation-status").filter({ hasText: "Suivi quitté" }).waitFor({ timeout: 5000 });
-  await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  try {
+    await promotedPage.locator(promotedInitialRoute === "documents" ? ".documents-workspace" : ".chat-workspace").waitFor({ timeout: 5000 });
+  } catch (error) {
+    const debug = await promotedPage.evaluate(() => ({
+      workspaces: [...document.querySelectorAll(".chat-workspace, .documents-workspace")].map(item => item.className),
+      status: document.querySelector(".presentation-status")?.textContent,
+      buttons: [...document.querySelectorAll("button")].filter(item => !item.hidden).map(item => item.textContent.trim())
+    }));
+    throw new Error("La sortie du suivi n'a pas restauré l'espace personnel : " + JSON.stringify(debug) + " · " + error.message);
+  }
   if (promotedInitialRoute === "documents" &&
       await promotedPage.locator(".document-title-input").inputValue() !== "Brouillon local préservé") {
     throw new Error("Le contexte personnel du co-présentateur n'a pas été restauré après le suivi.");
