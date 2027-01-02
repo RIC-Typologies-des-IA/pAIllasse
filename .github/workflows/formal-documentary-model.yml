@@ -23,6 +23,8 @@ on:
       - "spec/GatewayStorage.cfg"
       - "spec/GatewayStorageAuthorization.tla"
       - "spec/GatewayStorageAuthorization.cfg"
+      - "spec/GatewaySnapshotManifest.tla"
+      - "spec/GatewaySnapshotManifest.cfg"
       - "spec/GatewayCredentialVault.tla"
       - "spec/GatewayCredentialVault.cfg"
       - "spec/GatewayCredentialExposure.tla"
@@ -114,6 +116,9 @@ jobs:
 
       - name: Model-check exact project and resource storage authorization
         run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/GatewayStorageAuthorization.cfg spec/GatewayStorageAuthorization.tla
+
+      - name: Model-check append-only project snapshot manifests and revocation
+        run: java -cp /tmp/tla2tools.jar tlc2.TLC -config spec/GatewaySnapshotManifest.cfg spec/GatewaySnapshotManifest.tla
 
       - name: Model-check local gateway credential vault and browser isolation
         run: |
