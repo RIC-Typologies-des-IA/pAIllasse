@@ -22,6 +22,7 @@ export async function openCollaborativeBlockDocumentRoom({
   persistLocally = true,
   gatewayStorage = null,
   remoteSnapshotRef = null,
+  remoteSnapshotRevisionId = null,
   remoteSnapshotRequestId = null,
   onPersistenceError = () => {},
   onPeerState = () => {},
@@ -36,7 +37,10 @@ export async function openCollaborativeBlockDocumentRoom({
       typeof gatewayStorage.getVersion !== "function")) {
     throw new TypeError("gatewayStorage doit fournir putVersion et getVersion.");
   }
-  if (remoteSnapshotRef && (!gatewayStorage || !remoteSnapshotRequestId)) {
+  if (remoteSnapshotRef && remoteSnapshotRevisionId) {
+    throw new TypeError("Fournissez une référence distante ou un identifiant de révision, pas les deux.");
+  }
+  if ((remoteSnapshotRef || remoteSnapshotRevisionId) && (!gatewayStorage || !remoteSnapshotRequestId)) {
     throw new TypeError("La restauration distante exige gatewayStorage et remoteSnapshotRequestId.");
   }
   if (remoteSnapshotRef && initialDocument) {
@@ -73,11 +77,12 @@ export async function openCollaborativeBlockDocumentRoom({
 
   let mesh;
   try {
-    if (remoteSnapshotRef) {
+    if (remoteSnapshotRef || remoteSnapshotRevisionId) {
       await restoreCollaborativeDocumentSnapshot({
         room: session,
         storage: gatewayStorage,
         reference: remoteSnapshotRef,
+        ...(remoteSnapshotRevisionId ? { database, productId, revisionId: remoteSnapshotRevisionId } : {}),
         requestId: remoteSnapshotRequestId,
         persistLocally
       });
@@ -154,7 +159,8 @@ export async function openCollaborativeBlockDocumentRoom({
       ensureOpen();
       if (!gatewayStorage) throw new Error("Aucune gateway de stockage n'est configurée pour cette salle.");
       return publishCollaborativeDocumentSnapshot({
-        room: session, storage: gatewayStorage, revisionId, requestId
+        room: session, storage: gatewayStorage, revisionId, requestId,
+        database, productId
       });
     },
     async flush() {
