@@ -84,7 +84,8 @@ export function createGatewayDocumentStorageAdapter({ router } = {}) {
       return Object.freeze({
         projectId: project, resourceId: resource, revisionId: revision,
         digest, byteLength: bytes.byteLength,
-        ...(typeof response.gatewayId === "string" ? { gatewayId: response.gatewayId } : {})
+        ...(typeof response.gatewayId === "string" ? { gatewayId: response.gatewayId } : {}),
+        ...(typeof response.machineId === "string" ? { machineId: response.machineId } : {})
       });
     },
     async getVersion({ projectId, resourceId, revisionId, digest, requestId } = {}) {
