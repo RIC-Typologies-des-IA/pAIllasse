@@ -30,8 +30,15 @@ function decodeObject(input) {
   return bytes;
 }
 
+function idPathSegment(value) {
+  // Hash logical identifiers to avoid filesystem NAME_MAX limits and prevent
+  // project/resource names from leaking through the gateway's directory layout.
+  return createHash("sha256").update(value, "utf8").digest("hex");
+}
+
 function objectPath(root, projectId, resourceId, revisionId, digest) {
-  return join(root, projectId, resourceId, revisionId, digest.slice(0, 2), digest.slice(2));
+  return join(root, idPathSegment(projectId), idPathSegment(resourceId),
+    idPathSegment(revisionId), digest.slice(0, 2), digest.slice(2));
 }
 
 /**
