@@ -116,7 +116,14 @@ async function start() {
     async function performNavigation(route, { fromPresentation = false, documentContext = null } = {}) {
       if (route !== "/chat" && route !== "/documents" && route !== "/projects" && route !== "/experiments") return false;
       if (route === "/experiments" && fromPresentation) return false;
-      if (route === currentRoute) return true;
+      if (route === currentRoute) {
+        if (fromPresentation && views.has(route)) {
+          root.replaceChildren(...views.get(route));
+          currentWorkspace = handles.get(route);
+          attachPresentationControls();
+        }
+        return true;
+      }
       // Presentation navigation swaps retained workspace views; it must never strand
       // a participant on the presented route instead of restoring unsaved local work.
       if (!fromPresentation && currentWorkspace?.canSuspend && !currentWorkspace.canSuspend()) {
