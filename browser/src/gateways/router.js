@@ -23,11 +23,11 @@ export function createCapabilityRouter({
 
   return Object.freeze({
     async invoke(capabilityId, {
-      operation, input, requestId, modelId = null, signal
+      operation, input, requestId, modelId = null, signal, gatewayId = null
     } = {}) {
       const capability = requireText(capabilityId, "capabilityId");
       const idempotencyKey = requireText(requestId, "requestId");
-      const route = await resolveGatewayRoute(db, productId, capability);
+      const route = await resolveGatewayRoute(db, productId, capability, { gatewayId });
       const startedAt = Date.now();
       const emit = event => {
         try {
