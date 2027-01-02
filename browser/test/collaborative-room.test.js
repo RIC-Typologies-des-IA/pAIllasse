@@ -3,6 +3,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 import { openPaillasseDatabase } from "../src/storage/indexeddb.js";
+import { loadProjectSnapshotManifest } from "../src/documents/snapshot-manifest.js";
 import { createBlock, createBlockDocument } from "../src/documents/block-model.js";
 import { openCollaborativeBlockDocumentRoom } from "../src/documents/collaborative-room.js";
 
@@ -217,6 +218,52 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       assert.ok(leftStates.some(state => state.state === "closed"));
     } finally {
       await Promise.all([left.close(), right.close()]);
+      if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
+      else globalThis.RTCPeerConnection = previousRtc;
+    }
+  });
+});
+
+
+test("collaborative room registers remote snapshot references in its project manifest", async () => {
+  await withDatabases(async ([database], productId) => {
+    const previousRtc = globalThis.RTCPeerConnection;
+    globalThis.RTCPeerConnection = FakePeerConnection;
+    const signaling = new FakeSignaling("3".repeat(64));
+    const snapshot = new TextEncoder().encode("remote collaborative snapshot");
+    const storage = {
+      async putVersion(input) {
+        assert.equal(input.projectId, "manifest-project");
+        assert.equal(input.resourceId, "manifest-document");
+        assert.equal(input.revisionId, "revision:one");
+        return {
+          projectId: input.projectId, resourceId: input.resourceId,
+          revisionId: input.revisionId, digest: "a".repeat(64),
+          byteLength: snapshot.byteLength,
+          gatewayId: "gateway:machine:storage",
+          machineId: "machine:" + "b".repeat(64)
+        };
+      },
+      async getVersion() { return snapshot; }
+    };
+    const room = await openCollaborativeBlockDocumentRoom({
+      database, productId, projectId: "manifest-project", resourceId: "manifest-document",
+      verifiedLocalAccess, signaling, authorizePeer, identityProofProvider,
+      gatewayStorage: storage
+    });
+    try {
+      const reference = await room.publishRemoteSnapshot({
+        revisionId: "revision:one", requestId: "snapshot-write-room-0001"
+      });
+      assert.equal(reference.gatewayId, "gateway:machine:storage");
+      const manifest = await loadProjectSnapshotManifest(
+        database, productId, "manifest-project", "manifest-document"
+      );
+      assert.equal(manifest.references.length, 1);
+      assert.equal(manifest.references[0].digest, "a".repeat(64));
+      assert.equal(manifest.references[0].machineId, "machine:" + "b".repeat(64));
+    } finally {
+      await room.close();
       if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
       else globalThis.RTCPeerConnection = previousRtc;
     }
