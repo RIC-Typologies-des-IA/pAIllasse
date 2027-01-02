@@ -261,6 +261,8 @@ test("collaborative room registers remote snapshot references in its project man
         revisionId: "revision:one", requestId: "snapshot-write-room-0001"
       });
       assert.equal(reference.gatewayId, "gateway:machine:storage");
+      assert.equal(room.findSnapshotReference("revision:one").digest, "a".repeat(64));
+      assert.equal(room.listSnapshotReferences().length, 1);
       const manifest = await loadProjectSnapshotManifest(
         database, productId, "manifest-project", "manifest-document"
       );
