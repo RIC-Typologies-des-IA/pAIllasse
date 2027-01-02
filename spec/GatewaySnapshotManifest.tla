@@ -45,7 +45,8 @@ AppendReference(p, g, v, d) ==
   /\ ~\E i \in 1..Len(manifest) : manifest[i].version = v
   /\ Len(manifest) < 2
   /\ manifest' = Append(manifest,
-       [writer |-> p, gateway |-> g, version |-> v, digest |-> d])
+       [writer |-> p, gateway |-> g, version |-> v, digest |-> d,
+        authorizedAtPublication |-> TRUE])
   /\ UNCHANGED <<activeGateways, revokedGateways, writers, acquired, readable>>
 
 AcquireReference(g, v) ==
@@ -94,7 +95,8 @@ TypeOK ==
   /\ activeGateways \cap revokedGateways = {}
   /\ writers \subseteq Participants
   /\ manifest \in Seq([writer : Participants, gateway : Gateways,
-                       version : Versions, digest : Digests])
+                       version : Versions, digest : Digests,
+                       authorizedAtPublication : BOOLEAN])
   /\ Len(manifest) <= 2
   /\ acquired \subseteq Versions
   /\ readable \subseteq acquired
