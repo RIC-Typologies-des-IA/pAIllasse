@@ -1,13 +1,14 @@
 -------------------- MODULE GatewaySnapshotManifest --------------------
 EXTENDS Naturals, FiniteSets, Sequences, TLC
 
-CONSTANTS GatewayA, GatewayB, Version1, Version2, Digest1, Digest2
+CONSTANTS GatewayA, GatewayB, WriterA, ReaderA, Version1, Version2, Digest1, Digest2
 Gateways == {GatewayA, GatewayB}
+Participants == {WriterA, ReaderA}
 Versions == {Version1, Version2}
 Digests == {Digest1, Digest2}
 
-VARIABLES activeGateways, revokedGateways, manifest, acquired, readable
-vars == <<activeGateways, revokedGateways, manifest, acquired, readable>>
+VARIABLES activeGateways, revokedGateways, writers, manifest, acquired, readable
+vars == <<activeGateways, revokedGateways, writers, manifest, acquired, readable>>
 
 Init ==
   /\ activeGateways = {}
@@ -21,7 +22,7 @@ Connect(g) ==
   /\ g \notin revokedGateways
   /\ g \notin activeGateways
   /\ activeGateways' = activeGateways \cup {g}
-  /\ UNCHANGED <<revokedGateways, manifest, acquired, readable>>
+  /\ UNCHANGED <<revokedGateways, writers, manifest, acquired, readable>>
 
 AppendReference(g, v, d) ==
   /\ g \in activeGateways
@@ -31,7 +32,7 @@ AppendReference(g, v, d) ==
   /\ ~\E i \in 1..Len(manifest) : manifest[i].version = v
   /\ Len(manifest) < 2
   /\ manifest' = Append(manifest, [gateway |-> g, version |-> v, digest |-> d])
-  /\ UNCHANGED <<activeGateways, revokedGateways, acquired, readable>>
+  /\ UNCHANGED <<activeGateways, revokedGateways, writers, acquired, readable>>
 
 AcquireReference(g, v) ==
   /\ g \in activeGateways
@@ -41,25 +42,25 @@ AcquireReference(g, v) ==
        /\ manifest[i].version = v
   /\ v \notin acquired
   /\ acquired' = acquired \cup {v}
-  /\ UNCHANGED <<activeGateways, revokedGateways, manifest, readable>>
+  /\ UNCHANGED <<activeGateways, revokedGateways, writers, manifest, readable>>
 
 ReadAcquired(v) ==
   /\ v \in acquired
   /\ v \notin readable
   /\ readable' = readable \cup {v}
-  /\ UNCHANGED <<activeGateways, revokedGateways, manifest, acquired>>
+  /\ UNCHANGED <<activeGateways, revokedGateways, writers, manifest, acquired>>
 
 Disconnect(g) ==
   /\ g \in activeGateways
   /\ activeGateways' = activeGateways \ {g}
-  /\ UNCHANGED <<revokedGateways, manifest, acquired, readable>>
+  /\ UNCHANGED <<revokedGateways, writers, manifest, acquired, readable>>
 
 Revoke(g) ==
   /\ g \in Gateways
   /\ g \notin revokedGateways
   /\ activeGateways' = activeGateways \ {g}
   /\ revokedGateways' = revokedGateways \cup {g}
-  /\ UNCHANGED <<manifest, acquired, readable>>
+  /\ UNCHANGED <<writers, manifest, acquired, readable>>
 
 Next ==
   \/ \E g \in Gateways : Connect(g)
@@ -78,6 +79,9 @@ TypeOK ==
   /\ Len(manifest) <= 2
   /\ acquired \subseteq Versions
   /\ readable \subseteq acquired
+
+EveryReferenceWasAuthorizedAtPublication ==
+  \\A i \\in 1..Len(manifest) : manifest[i].writer \\in Participants
 
 OneImmutableReferencePerRevision ==
   \A i, j \in 1..Len(manifest) :
@@ -109,6 +113,7 @@ ReadableHistoryIsMonotonic ==
 Spec == Init /\ [][Next]_vars
 
 THEOREM Spec => []TypeOK
+THEOREM Spec => []EveryReferenceWasAuthorizedAtPublication
 THEOREM Spec => []OneImmutableReferencePerRevision
 THEOREM Spec => []AcquiredReferencesRemainReadable
 THEOREM Spec => []NoNewAcquisitionAfterRevocation
