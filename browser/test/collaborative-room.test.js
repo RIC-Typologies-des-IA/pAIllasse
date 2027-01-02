@@ -212,6 +212,22 @@ test("negotiates authorized WebRTC peers and synchronizes blocks and comments en
       await waitFor(() => right.comments.listComments().some(thread => thread.id === "shared-thread"));
       assert.equal(right.comments.resolveCommentAnchor("shared-thread").quote, "Texte");
       assert.equal(right.comments.listComments()[0].body, "Commentaire synchronisé.");
+      const conflictingRevision = {
+        projectId: "shared-project", resourceId: "guide", revisionId: "revision:concurrent",
+        gatewayId: "gateway:machine:storage-a", machineId: "machine:" + "a".repeat(64),
+        digest: "a".repeat(64)
+      };
+      left.registerSnapshotReference(conflictingRevision);
+      right.registerSnapshotReference({
+        ...conflictingRevision, gatewayId: "gateway:machine:storage-b",
+        machineId: "machine:" + "b".repeat(64), digest: "b".repeat(64)
+      });
+      await waitFor(() => {
+        try { left.listSnapshotReferences(); return false; }
+        catch (error) { return /Conflit distribué/.test(error.message); }
+      }, "Le conflit de références concurrentes n'a pas été propagé.");
+      assert.throws(() => left.findSnapshotReference("revision:concurrent"), /Conflit distribué/);
+      assert.throws(() => right.findSnapshotReference("revision:concurrent"), /Conflit distribué/);
       await Promise.all([left.flush(), right.flush()]);
       assert.equal(await left.closePeer(rightSignal.publicKey), true);
       await waitFor(() => left.peerIds.length === 0);
