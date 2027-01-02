@@ -13,7 +13,7 @@ test("routes immutable document snapshots through the selected document-storage 
         request.input.revisionId, request.input.digest].join("/");
       if (request.operation === "store-object") {
         stored.set(key, request.input.contentBase64);
-        return { gatewayId: "gateway:machine:storage", result: {
+        return { gatewayId: "gateway:machine:storage", machineId: "machine:" + "b".repeat(64), result: {
           digest: request.input.digest, immutable: true
         } };
       }
@@ -31,13 +31,16 @@ test("routes immutable document snapshots through the selected document-storage 
   });
   assert.equal(reference.digest, digest);
   assert.equal(reference.gatewayId, "gateway:machine:storage");
+  assert.equal(reference.machineId, "machine:" + "b".repeat(64));
   const restored = await adapter.getVersion({
     projectId: "project:one", resourceId: "document:one",
-    revisionId: "revision:one", digest, requestId: "snapshot-read-001"
+    revisionId: "revision:one", digest, requestId: "snapshot-read-001",
+    gatewayId: reference.gatewayId, machineId: reference.machineId
   });
   assert.deepEqual(restored, bytes);
   assert.deepEqual(calls.map(call => call.capabilityId), ["document-storage", "document-storage"]);
   assert.deepEqual(calls.map(call => call.request.operation), ["store-object", "read-object"]);
+  assert.equal(calls[1].request.gatewayId, reference.gatewayId);
 });
 
 test("rejects a gateway snapshot whose content does not match the requested digest", async () => {
