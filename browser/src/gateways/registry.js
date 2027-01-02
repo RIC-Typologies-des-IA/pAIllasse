@@ -263,22 +263,34 @@ export async function getGatewayRouteSelection(db, productId, capabilityId) {
   return Object.freeze(routes?.[capability] || { mode: "direct", providerId: null });
 }
 
-export async function resolveGatewayRoute(db, productId, capabilityId, { now = Date.now(), maxManifestAgeMs = 5 * 60 * 1000 } = {}) {
+export async function resolveGatewayRoute(db, productId, capabilityId, {
+  now = Date.now(), maxManifestAgeMs = 5 * 60 * 1000, gatewayId = null
+} = {}) {
   if (!Number.isSafeInteger(now) || !Number.isSafeInteger(maxManifestAgeMs) || maxManifestAgeMs < 1) {
     throw new TypeError("Paramètres de fraîcheur du manifeste invalides.");
   }
+  if (gatewayId !== null && (typeof gatewayId !== "string" || !gatewayId.trim())) {
+    throw new TypeError("gatewayId explicite invalide.");
+  }
   const routes = await getSetting(db, productId, GATEWAY_ROUTES_KEY);
-  const route = routes?.[capabilityId] || { mode: "direct", providerId: null };
-  if (route.mode === "direct") return Object.freeze({ ...route, capabilityId, ready: true });
+  const configuredRoute = routes?.[capabilityId] || { mode: "direct", providerId: null };
+  if (gatewayId === null && configuredRoute.mode === "direct") {
+    return Object.freeze({ ...configuredRoute, capabilityId, ready: true });
+  }
+  const selectedGatewayId = gatewayId ?? configuredRoute.gatewayId;
+  if (typeof selectedGatewayId !== "string" || !selectedGatewayId.trim()) {
+    throw new Error("Aucune gateway explicite n'est disponible pour cette capacité.");
+  }
   const gateways = await listGateways(db, productId);
-  const gateway = gateways.find(item => item.gatewayId === route.gatewayId);
+  const gateway = gateways.find(item => item.gatewayId === selectedGatewayId);
   if (!gateway) throw new Error("Gateway sélectionnée introuvable.");
   const capability = gateway.manifest?.capabilities.find(item => item.id === capabilityId);
   const grant = gateway.grants.find(item => item.capabilityId === capabilityId);
   const manifestAge = now - gateway.manifestObservedAt;
   const manifestFresh = Number.isSafeInteger(gateway.manifestObservedAt) &&
     manifestAge >= -30_000 && manifestAge <= maxManifestAgeMs;
-  const selectedModelId = route.selectedModelId || null;
+  const selectedModelId = configuredRoute.mode === "gateway" &&
+    configuredRoute.gatewayId === selectedGatewayId ? configuredRoute.selectedModelId || null : null;
   const ready = gateway.trustStatus === "trusted" &&
     gateway.connectionStatus === "authenticated" && Boolean(
       capability && grant && grant.contractVersion === capability.contractVersion && manifestFresh
