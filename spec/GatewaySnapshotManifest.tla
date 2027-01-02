@@ -13,6 +13,7 @@ vars == <<activeGateways, revokedGateways, writers, manifest, acquired, readable
 Init ==
   /\ activeGateways = {}
   /\ revokedGateways = {}
+  /\ writers = {}
   /\ manifest = <<>>
   /\ acquired = {}
   /\ readable = {}
@@ -24,14 +25,27 @@ Connect(g) ==
   /\ activeGateways' = activeGateways \cup {g}
   /\ UNCHANGED <<revokedGateways, writers, manifest, acquired, readable>>
 
-AppendReference(g, v, d) ==
+GrantWrite(p) ==
+  /\ p \in Participants
+  /\ p \notin writers
+  /\ writers' = writers \cup {p}
+  /\ UNCHANGED <<activeGateways, revokedGateways, manifest, acquired, readable>>
+
+RevokeWrite(p) ==
+  /\ p \in writers
+  /\ writers' = writers \ {p}
+  /\ UNCHANGED <<activeGateways, revokedGateways, manifest, acquired, readable>>
+
+AppendReference(p, g, v, d) ==
+  /\ p \in writers
   /\ g \in activeGateways
   /\ g \notin revokedGateways
   /\ v \in Versions
   /\ d \in Digests
   /\ ~\E i \in 1..Len(manifest) : manifest[i].version = v
   /\ Len(manifest) < 2
-  /\ manifest' = Append(manifest, [gateway |-> g, version |-> v, digest |-> d])
+  /\ manifest' = Append(manifest,
+       [writer |-> p, gateway |-> g, version |-> v, digest |-> d])
   /\ UNCHANGED <<activeGateways, revokedGateways, writers, acquired, readable>>
 
 AcquireReference(g, v) ==
@@ -64,7 +78,10 @@ Revoke(g) ==
 
 Next ==
   \/ \E g \in Gateways : Connect(g)
-  \/ \E g \in Gateways, v \in Versions, d \in Digests : AppendReference(g, v, d)
+  \/ \E p \in Participants : GrantWrite(p)
+  \/ \E p \in Participants : RevokeWrite(p)
+  \/ \E p \in Participants, g \in Gateways, v \in Versions, d \in Digests :
+       AppendReference(p, g, v, d)
   \/ \E g \in Gateways, v \in Versions : AcquireReference(g, v)
   \/ \E v \in Versions : ReadAcquired(v)
   \/ \E g \in Gateways : Disconnect(g)
@@ -75,13 +92,15 @@ TypeOK ==
   /\ activeGateways \subseteq Gateways
   /\ revokedGateways \subseteq Gateways
   /\ activeGateways \cap revokedGateways = {}
-  /\ manifest \in Seq([gateway : Gateways, version : Versions, digest : Digests])
+  /\ writers \subseteq Participants
+  /\ manifest \in Seq([writer : Participants, gateway : Gateways,
+                       version : Versions, digest : Digests])
   /\ Len(manifest) <= 2
   /\ acquired \subseteq Versions
   /\ readable \subseteq acquired
 
 EveryReferenceWasAuthorizedAtPublication ==
-  \\A i \\in 1..Len(manifest) : manifest[i].writer \\in Participants
+  \A i \in 1..Len(manifest) : manifest[i].writer \in Participants
 
 OneImmutableReferencePerRevision ==
   \A i, j \in 1..Len(manifest) :
@@ -90,16 +109,12 @@ OneImmutableReferencePerRevision ==
 AcquiredReferencesRemainReadable ==
   readable \subseteq acquired
 
-RevocationPreservesManifest ==
-  \A g \in revokedGateways :
-    \A i \in 1..Len(manifest) : manifest[i].gateway = g => manifest[i].version \in Versions
-
 NoNewAcquisitionAfterRevocation ==
   \A g \in revokedGateways : g \notin activeGateways
 
 IsPrefix(prefix, sequence) ==
-  /\\ Len(prefix) <= Len(sequence)
-  /\\ SubSeq(sequence, 1, Len(prefix)) = prefix
+  /\ Len(prefix) <= Len(sequence)
+  /\ SubSeq(sequence, 1, Len(prefix)) = prefix
 
 ManifestIsAppendOnly ==
   [] [IsPrefix(manifest, manifest')]_vars
