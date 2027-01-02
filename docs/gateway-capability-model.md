@@ -230,3 +230,8 @@ Le modèle `spec/GatewayStorageAuthorization.tla` complète le cycle de vie par 
 ### Vérification formelle des manifestes de snapshots
 
 `spec/GatewaySnapshotManifest.tla` vérifie l'ajout append-only des références immuables, l'unicité d'une référence par révision, l'acquisition avant lecture historique et la conservation des références et contenus déjà acquis après déconnexion ou révocation. Le modèle est exécuté par le workflow formel dédié. Les tests navigateur couvrent l'ajout, l'idempotence, le refus de réécrire une révision, la résolution d'une référence et le compare-and-swap.
+
+
+### Distribution des références entre collaborateurs
+
+La référence de snapshot n'est plus seulement une métadonnée locale : chaque session collaborative maintient aussi une `Y.Map` dédiée (`paillasse:snapshot-references`) dans le document CRDT authentifié. Après dépôt du blob et enregistrement du manifeste local, la session publie la référence dans cette map ; les pairs autorisés la reçoivent par le canal de synchronisation Yjs déjà établi. Les références sont immuables par `revisionId` : un second digest pour la même révision est refusé. Les participants en lecture seule peuvent les consulter mais ne peuvent pas en publier. Le manifeste IndexedDB reste un index local de reprise ; il ne remplace pas l'état partagé. Le snapshot distant publié ne peut pas contenir sa propre référence sans circularité, mais cette référence est immédiatement propagée dans l'état collaboratif vivant et sera incluse dans les snapshots ultérieurs.
