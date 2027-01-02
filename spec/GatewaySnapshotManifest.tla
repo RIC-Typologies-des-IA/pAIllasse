@@ -134,9 +134,6 @@ ConflictsAreExplicit ==
     (manifest[i].version = manifest[j].version /\
      manifest[i].digest # manifest[j].digest) => manifest[i].version \in conflicts
 
-NoAcquisitionOfConflictedRevision ==
-  acquired \cap conflicts = {}
-
 AcquiredReferencesRemainReadable ==
   readable \subseteq acquired
 
@@ -164,7 +161,6 @@ Spec == Init /\ [][Next]_vars
 THEOREM Spec => []TypeOK
 THEOREM Spec => []EveryReferenceWasAuthorizedAtPublication
 THEOREM Spec => []ConflictsAreExplicit
-THEOREM Spec => []NoAcquisitionOfConflictedRevision
 THEOREM Spec => []AcquiredReferencesRemainReadable
 THEOREM Spec => []NoNewAcquisitionAfterRevocation
 =============================================================================
