@@ -304,3 +304,27 @@ test("collaborative room registers remote snapshot references in its project man
     }
   });
 });
+
+
+test("read-only collaborators cannot publish snapshot references", async () => {
+  await withDatabases(async ([database], productId) => {
+    const previousRtc = globalThis.RTCPeerConnection;
+    globalThis.RTCPeerConnection = FakePeerConnection;
+    const room = await openCollaborativeBlockDocumentRoom({
+      database, productId, projectId: "read-only-project", resourceId: "document",
+      verifiedLocalAccess: { allowed: true, roleId: "viewer", permissions: ["read"] },
+      signaling: new FakeSignaling("5".repeat(64)),
+      authorizePeer, identityProofProvider
+    });
+    try {
+      assert.throws(() => room.registerSnapshotReference({
+        projectId: "read-only-project", resourceId: "document",
+        revisionId: "revision:one", digest: "a".repeat(64)
+      }), /permission write/);
+    } finally {
+      await room.close();
+      if (previousRtc === undefined) delete globalThis.RTCPeerConnection;
+      else globalThis.RTCPeerConnection = previousRtc;
+    }
+  });
+});
