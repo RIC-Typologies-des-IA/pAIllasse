@@ -79,6 +79,8 @@ export async function restoreCollaborativeDocumentSnapshot({
     resourceId: reference.resourceId,
     revisionId: reference.revisionId,
     digest: reference.digest,
+    gatewayId: reference.gatewayId ?? null,
+    machineId: reference.machineId ?? null,
     requestId: requireText(requestId, "requestId")
   });
   room.applySnapshot(bytes, { persistLocally });
